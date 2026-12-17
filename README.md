@@ -1,7 +1,11 @@
 # 2026-12 오픈웨이트 AI 모델 & 데이터셋 마스터 아카이브 (`279종` · 원본 가중치 기준)
 
-- **인터랙티브 웹 뷰어 (멀티탭 · 필터 · 실시간 용량 합산)**: [https://arknill.github.io/open-weight-model-ark-202612/](https://arknill.github.io/open-weight-model-ark-202612/)
+- **인터랙티브 웹 뷰어 (멀티탭 · 클릭식 PC 맞춤 추천 · 실시간 용량 합산)**: [https://arknill.github.io/open-weight-model-ark-202612/](https://arknill.github.io/open-weight-model-ark-202612/)
 - **원본 엑셀 다운로드**: [OPEN-WEIGHT-MODEL-ARK-20261217.xlsx](./OPEN-WEIGHT-MODEL-ARK-20261217.xlsx)
+
+## 주요 기능
+- **🛠️ 내 PC 맞춤 추천 (100% 마우스 클릭 · 하드웨어 스캔 없음)**: GPU 세대(NVIDIA 50xx/40xx/30xx · Apple Silicon · AMD GPU/Strix Halo · CPU+RAM) · VRAM · 개수 · 시스템 RAM · 컨텍스트 길이를 클릭으로 선택하면 모델별 최적 양자화·추론엔진(`llama.cpp`, `ik_llama.cpp`, `vLLM`, `ExLlamaV3`, `MLX`, `ComfyUI` 등)·추천 조합 3종·실행 커맨드 스니펫을 즉시 생성합니다.
+- **📊 실시간 원본 보관 용량 계산기**: 체크박스로 원하는 모델을 담으면 상단 고정 바에서 10진법 GB/TB와 목표 디스크 대비 %를 실시간 계산하며 CSV 내보내기 및 URL 공유를 지원합니다.
 
 ## 시트별 원본 가중치 요약 (`10진법 · 1 TB = 1,000 GB`)
 
