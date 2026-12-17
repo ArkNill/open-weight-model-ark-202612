@@ -424,7 +424,7 @@ tbody tr.selected-row { background: var(--green-bg); }
   <div class="hero-top">
     <div>
       <h1>2026-12 오픈웨이트 AI 모델 &amp; 데이터셋 마스터 아카이브</h1>
-      <p class="hero-sub">원본 가중치 기준 10진법 GB · BF16/FP16 공식 원본 최우선 · 양자화 무관 단일 모델 279종 (한국 모델 14종·NSFW 분리 제외)</p>
+      <p class="hero-sub">원본 가중치 기준 10진법 GB · BF16/FP16 공식 원본 최우선 · 양자화 무관 단일 모델 279종</p>
     </div>
     <div class="hero-actions">
       <a class="btn btn-primary" href="./OPEN-WEIGHT-MODEL-ARK-20261217.xlsx" download>📥 엑셀(.xlsx) 다운로드</a>
@@ -693,12 +693,11 @@ function renderSummary() {
     </div>
 
     <div class="panel">
-      <div class="panel-hdr"><span>3. 원본 가중치 산정 기준 &amp; 제외 안내</span></div>
+      <div class="panel-hdr"><span>3. 원본 가중치 산정 기준</span></div>
       <ul class="rules-list">
         <li><span class="rule-tag">정밀도 최우선</span><span>공식 <strong>BF16 / FP16</strong> 원본 레포를 최우선으로 집계했습니다(GLM-5.3, MiniMax-M3, Step-5, Qwen3.8-2.4T, ERNIE-5.5, Nemotron-3.5 등 공식 BF16 채택, FP8 용량은 비고 병기). 공식 BF16이 미존재하는 모델(DeepSeek-V4*, Kimi-K3.1, Mistral-Large-4, MiMo-V2.6, Ring-2.6, Ling-3.2, gpt-oss-120b)은 공식 네이티브 배포 원본을 채택했습니다.</span></li>
         <li><span class="rule-tag">원본 미공개</span><span>무검열·Cyber LLM 중 BF16 원본이 미공개(401 / GGUF·NVFP4 전용)인 모델은 레포 내 <strong>최고화질 단일벌 1개</strong>만 계상하고 노란색 배지로 구분했습니다(다중 GGUF·중복 샤드 합산 뻥튀기 전량 제거).</span></li>
         <li><span class="rule-tag">멀티컴포넌트</span><span>이미지·영상·음성 모델은 중복 양자화(INT8/FP8/FP4/ONNX/bin)·optimizer·중복 파생을 제거하고 <strong>단일 BF16/FP16 자급 풀셋(본체 + 필수 TE/VAE)</strong> 기준으로 산정했습니다.</span></li>
-        <li><span class="rule-tag">제외 범위</span><span>한국 모델 14종(EXAONE·K-EXAONE·A.X·Solar·Raon·KURE·Supertone·Kanana 등)과 NSFW 전용 모델은 별도 분리 정책에 따라 본 목록에 포함되지 않습니다.</span></li>
       </ul>
     </div>
   `;

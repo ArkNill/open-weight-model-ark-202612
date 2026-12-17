@@ -20,11 +20,3 @@
 1. **원본 가중치 최우선**: 공식 BF16/FP16 원본 레포를 기준으로 집계했습니다(FP8/MXFP8 병존 시 비고에 병기). 공식 BF16이 없는 네이티브 FP8/MXFP4 모델(DeepSeek-V4*, Kimi-K3.1-Pro, Mistral-Large-4 등)은 공식 네이티브 원본을 채택했습니다.
 2. **멀티컴포넌트 단일 풀셋**: 이미지·영상·음성 모델은 중복 양자화(INT8/FP8/FP4/ONNX/bin)·optimizer·중복 파생을 제거하고 단일 BF16/FP16 자급 풀셋(본체 + 필수 TE/VAE)만 계상했습니다.
 3. **원본 미공개 구분**: 무검열·Cyber LLM 중 BF16이 미공개(GGUF/NVFP4 전용)인 모델은 레포 내 최고화질 단일벌 1개만 계상하고 표에 명시했습니다.
-4. **제외 항목**: 한국 모델 14종(EXAONE·K-EXAONE·A.X·Solar·Raon·KURE·Supertone·Kanana 등) 및 NSFW 전용 모델은 별도 분리 정책에 따라 제외했습니다.
-
-## GitHub Pages로 1분 만에 띄우기
-1. GitHub에 새 Public 저장소를 만듭니다 (예: `open-weight-model-ark-202612`).
-2. 이 폴더의 `index.html`, `OPEN-WEIGHT-MODEL-ARK-20261217.xlsx`, `README.md` 3개 파일을 업로드(또는 `git push`)합니다.
-3. 저장소 상단 **Settings → Pages → Build and deployment → Source: `Deploy from a branch` → Branch: `main` / `/ (root)` → Save**.
-4. 약 30초 뒤 생성되는 `https://arknill.github.io/open-weight-model-ark-202612/` 링크를 아카라이브 등에 공유하면 됩니다.
-*(Hugging Face Static Space에도 `index.html`과 `OPEN-WEIGHT-MODEL-ARK-20261217.xlsx` 2개 파일만 올리면 동일하게 동작합니다.)*
