@@ -1,7 +1,7 @@
 /* Live CLI Command Builder (supports Strata, Basalt, Maya, Infernix, TensorFold, Colibri, ik_llama, llama.cpp, vLLM, SGLang, EXL3, MLX, ComfyUI) */
 (function () {
   const APP = window.ARK_APP;
-  const { TAX, getHwBudget, getRepoId, fmtCtx, fmtCtxK } = APP;
+  const { TAX, getHwBudget, getRepoId, fmtCtx, fmtCtxK, isLlmRole } = APP;
 
   function ggufTagFromQuant(qLabel, qId) {
     const s = String(qLabel || qId || "");
@@ -231,7 +231,7 @@ ${inf.is_vlm ? "mlx_vlm.server" : "mlx_lm.server"} \\
     }
 
     if (engineId === "comfyui") {
-      const isVid = inf.role === "vid_dit" || inf.role === "vid_avatar";
+      const isVid = inf.role === "vid_dit" || inf.role === "vid_avatar" || inf.role === "world_model";
       const vFlag = cfg.scenario.offloadMode === "hybrid" ? "--lowvram" : ((budget.vramTotal || 24) >= 32 ? "--highvram" : "--normalvram");
       const attnFlag = (attnId === "sage_attn" || attnId === "radial_sparse") ? " --use-sage-attention" : "";
       return `# ComfyUI 권장 실행 설정 (${row.model} · ${cfg.quant.label})
@@ -259,7 +259,7 @@ huggingface-cli download ${repo} --local-dir ./models/${slug}`;
       : "";
     cmds.push({ id: primaryEng, name: `선택 엔진: ${engName}`, code: hfHint + buildSingleEngineCmd(primaryEng, row, cfg, perf) });
 
-    if (inf.role === "llm_dense" || inf.role === "llm_moe") {
+    if (isLlmRole(inf.role)) {
       // Offer ONLY alternative engines compatible with the selected quantization!
       const compat = (cfg.quantCompatEngines && cfg.quantCompatEngines.length)
         ? cfg.quantCompatEngines
@@ -277,6 +277,14 @@ huggingface-cli download ${repo} --local-dir ./models/${slug}`;
         id: "tei",
         name: "1순위: TEI / vLLM",
         code: `# Hugging Face Text Embeddings Inference (TEI) 또는 vLLM\ntext-embeddings-router --model-id ${repo} --port 8081 --dtype float16\n\n# 또는 vLLM\nvllm serve ${repo} --task ${isRr ? "score" : "embed"} --port 8081`,
+      };
+    } else if (inf.role === "gen_3d" || inf.role === "vision_geo" || inf.role === "bio_science") {
+      const repo = getRepoId(row);
+      const slug = row.model.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      cmds[0] = {
+        id: "python_hf",
+        name: inf.role === "gen_3d" ? "1순위: Python / Diffusers 3D" : inf.role === "bio_science" ? "1순위: Python / Bio CLI" : "1순위: PyTorch / Transformers",
+        code: `# ${row.model} 공식 HF 체크포인트 다운로드 & 실행\nhuggingface-cli download ${repo} --local-dir ./models/${slug}\n# 상세 파이프라인은 모델 카드 참조: https://huggingface.co/${repo}`,
       };
     }
     return cmds;

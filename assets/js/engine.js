@@ -1,7 +1,7 @@
 /* Core Evaluation Engine + 4-Tier Scenario Solver (Extreme Squeeze -> Optimal) */
 (function () {
   const APP = window.ARK_APP;
-  const { TAX, ALL_ROWS, state, getHwBudget, getArchFamily, fmtCtxK } = APP;
+  const { TAX, ALL_ROWS, state, getHwBudget, getArchFamily, fmtCtxK, isLlmRole, isMediaRole } = APP;
 
   let EVAL_CACHE = { key: "", map: {} };
   function hwCacheKey(hw) {
@@ -447,7 +447,7 @@
   function evaluateMedia(row, inf, hw, budget) {
     const bf16 = inf.bf16_eq_gb || 16;
     const te = inf.te_gb || 0;
-    const isVid = inf.role === "vid_dit" || inf.role === "vid_avatar";
+    const isVid = inf.role === "vid_dit" || inf.role === "vid_avatar" || inf.role === "world_model";
     const actOverhead = isVid ? 4.5 : 2.5;
     const cands = [
       { id: "bf16", label: "BF16 원본", wGb: bf16, bpw: 16, fmt: "bf16", qRank: 10 },
@@ -512,8 +512,17 @@
     const isRag = inf.role === "rag_embed" || inf.role === "rag_rerank";
     const isAsr = inf.role === "audio_asr";
     const isOmni = inf.role === "audio_omni";
+    const is3d = inf.role === "gen_3d";
+    const isGeo = inf.role === "vision_geo";
+    const isBio = inf.role === "bio_science";
     const eng = isRag
       ? { primary: "TEI / vLLM", primaryId: "vllm", secondary: "llama.cpp / SentenceTransformers", gui: "HTTP API" }
+      : is3d
+      ? { primary: "Diffusers / ComfyUI 3D", primaryId: "comfyui", secondary: "PyTorch / Gradio 3D", gui: "ComfyUI / Gradio" }
+      : isGeo
+      ? { primary: "PyTorch / Transformers", primaryId: "llamacpp", secondary: "ONNX / ComfyUI", gui: "Python / Gradio" }
+      : isBio
+      ? { primary: "PyTorch / BioNeMo·Boltz", primaryId: "vllm", secondary: "Docker / CLI", gui: "CLI / Notebook" }
       : isAsr && row.model.includes("Whisper")
       ? { primary: "faster-whisper", primaryId: "llamacpp", secondary: "whisper.cpp", gui: "CLI / Gradio" }
       : isOmni
@@ -565,8 +574,8 @@
       };
     }
     const budget = getHwBudget(hw);
-    if (inf.role === "llm_dense" || inf.role === "llm_moe") return evaluateLlm(row, inf, hw, budget);
-    if (inf.role.startsWith("img_") || inf.role.startsWith("vid_")) return evaluateMedia(row, inf, hw, budget);
+    if (isLlmRole(inf.role)) return evaluateLlm(row, inf, hw, budget);
+    if (isMediaRole(inf.role)) return evaluateMedia(row, inf, hw, budget);
     return evaluateAudioOrRag(row, inf, hw, budget);
   }
 
@@ -610,11 +619,11 @@
       return [];
     }
 
-    // Media DiT Scenarios
-    if (inf.role.startsWith("img_") || inf.role.startsWith("vid_")) {
+    // Media DiT / World Model Scenarios
+    if (isMediaRole(inf.role)) {
       const bf16 = inf.bf16_eq_gb || 16;
       const te = inf.te_gb || 0;
-      const isVid = inf.role === "vid_dit" || inf.role === "vid_avatar";
+      const isVid = inf.role === "vid_dit" || inf.role === "vid_avatar" || inf.role === "world_model";
       const q4Gb = bf16 * 0.31;
       const fp8Gb = bf16 * 0.52;
       const minVram = Math.max(8, Math.min(12, Math.ceil(q4Gb * 0.45 + (isVid ? 4 : 2.5))));
@@ -718,8 +727,8 @@
       ];
     }
 
-    // Audio / RAG Scenarios
-    if (!["llm_dense", "llm_moe"].includes(inf.role)) {
+    // Audio / RAG / 3D / Vision Geo / Bio Scenarios
+    if (!isLlmRole(inf.role)) {
       const bf16 = inf.bf16_eq_gb || 3.0;
       const q4Gb = bf16 * 0.35;
       const engId = evNow.eng.primaryId || "llamacpp";
@@ -963,11 +972,11 @@
   }
 
   function getQuantCompatEngines(cand, arch, role) {
-    if (role && (role.startsWith("img_") || role.startsWith("vid_"))) return ["comfyui"];
-    if (role === "rag_embed" || role === "rag_rerank") {
+    if (role && (isMediaRole(role) || role === "gen_3d")) return ["comfyui"];
+    if (role === "rag_embed" || role === "rag_rerank" || role === "bio_science") {
       return cand.fmt === "gguf" ? ["llamacpp"] : ["vllm", "llamacpp"];
     }
-    if (role && role.startsWith("audio_") && role !== "audio_omni") {
+    if (role && ((role.startsWith("audio_") && role !== "audio_omni") || role === "vision_geo")) {
       return ["llamacpp"];
     }
     const fmt = cand.fmt || "gguf";
@@ -1064,7 +1073,7 @@
   function buildAllModelQuants(row, hw) {
     const inf = row.inf || {};
     const bf16 = inf.bf16_eq_gb || 16;
-    if (inf.role === "llm_dense" || inf.role === "llm_moe") {
+    if (isLlmRole(inf.role)) {
       // Gather full ladder including platform-agnostic formats so user can inspect & compare ALL quant types!
       const cands = buildLlmCandidates(inf, hw, true);
       const ids = new Set(cands.map(c => c.id));
@@ -1091,7 +1100,7 @@
       cands.sort((a, b) => (b.bpw - a.bpw) || (b.qRank - a.qRank));
       return cands;
     }
-    if (inf.role.startsWith("img_") || inf.role.startsWith("vid_")) {
+    if (isMediaRole(inf.role)) {
       return [
         { id: "bf16", label: "BF16 원본 (무손실)", wGb: bf16, fmt: "bf16", bpw: 16.0, qRank: 10 },
         { id: "gguf_q8", label: "GGUF Q8_0", wGb: bf16 * 0.54, fmt: "gguf", bpw: 8.5, qRank: 8.4 },
@@ -1126,7 +1135,7 @@
     const arch = getArchFamily(row);
     const budget = getHwBudget(hw);
     const quants = buildAllModelQuants(row, hw);
-    const isLlm = inf.role === "llm_dense" || inf.role === "llm_moe";
+    const isLlm = isLlmRole(inf.role);
     const kvBase = inf.kv_mb || 96;
     const mm = inf.mmproj_gb || 0;
     const act = 0.7 + Math.min(3.5, (inf.active_b || 8) * 0.045);
@@ -1169,8 +1178,8 @@
           fitStatus = "over";
           fitLabel = "🔴 메모리 초과";
         }
-      } else if (inf.role.startsWith("img_") || inf.role.startsWith("vid_")) {
-        const isVid = inf.role === "vid_dit" || inf.role === "vid_avatar";
+      } else if (isMediaRole(inf.role)) {
+        const isVid = inf.role === "vid_dit" || inf.role === "vid_avatar" || inf.role === "world_model";
         const peak = cand.wGb + (isVid ? 4.5 : 2.5);
         if (!budget.isCpuOnly && peak <= budget.usableVram) {
           fitStatus = "full"; fitLabel = "🟢 풀 VRAM";
@@ -1381,12 +1390,16 @@
         addSlot("RAG 임베딩", (r, ev) => statusOk(ev) && r.inf.role === "rag_embed", byFastFull);
         addSlot("RAG 리랭커", (r, ev) => statusOk(ev) && r.inf.role === "rag_rerank", byFastFull);
       }
+      if (domActive("ocr")) addSlot("전용 OCR 파서", (r, ev) => statusOk(ev) && r.inf.role === "vlm_ocr", byFastFull);
+      if (domActive("gui")) addSlot("GUI/CUA 에이전트", (r, ev) => statusOk(ev) && r.inf.role === "vlm_gui", opts.sorter);
       if (domActive("image")) addSlot("이미지 생성 DiT", (r, ev) => statusOk(ev) && r.inf.role === "img_dit", opts.sorter);
       if (domActive("video")) addSlot("영상 생성 DiT", (r, ev) => statusOk(ev) && r.inf.role === "vid_dit", opts.sorter);
+      if (domActive("3d")) addSlot("3D · 비전 · 월드", (r, ev) => statusOk(ev) && (r.inf.role === "gen_3d" || r.inf.role === "vision_geo" || r.inf.role === "world_model"), byFastFull);
       if (domActive("audio")) {
         addSlot("음성 인식 ASR", (r, ev) => statusOk(ev) && r.inf.role === "audio_asr", byFastFull);
         addSlot("음성 합성 TTS", (r, ev) => statusOk(ev) && r.inf.role === "audio_tts", byFastFull);
       }
+      if (domActive("science")) addSlot("수학 · 과학 · VLA", (r, ev) => statusOk(ev) && (r.inf.role === "math_prover" || r.inf.role === "bio_science" || r.inf.role === "vla_robot"), opts.sorter);
 
       const totOrigGb = items.reduce((s, x) => s + (x.r.orig_gb || 0), 0);
       const totRunGb = items.reduce((s, x) => s + (x.ev.wGb || 0), 0);

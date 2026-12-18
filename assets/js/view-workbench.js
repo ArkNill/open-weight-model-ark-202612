@@ -11,20 +11,24 @@
     state, getHwBudget, getArchFamily, resolveWorkbenchConfig, buildQuantMatrix, estimatePerformance,
     buildWorkbenchCommands, renderArchBlueprintSvg,
     escHtml, fmtGB, fmtMem, fmtRam, fmtCtx, fmtCtxK, fmtNum, fmtSecMs, modBadge, precBadge,
-    activePresetId,
+    activePresetId, isLlmRole,
   } = APP;
 
   const FEATURED_WB_MODELS = [
+    "Mistral 5 Flash (NemoChonk-Flash)",
+    "Amazon Ergo (1.1T-A55B)",
+    "Google DiffusionGemma 26B-A4B",
     "Qwen3.8-Flash-Next",
     "Qwen4-35B-A3B",
     "DeepSeek-V4.1-Flash-1214",
     "GLM-5.3",
     "Inkling-2-Mini",
-    "Qwen3.8-27B",
-    "Gemma 4 31B Instruct",
-    "NVIDIA Nemotron 3.5 Super VL (120B-A12B)",
-    "Kimi-K3.1-Pro",
-    "OpenAI gpt-oss-120b",
+    "Meta Muse-Glimmer-30B",
+    "DeepSeek-OCR-2",
+    "XLang OpenCUA-32B",
+    "Microsoft TRELLIS.2-4B",
+    "NVIDIA Cosmos3-Super (64B)",
+    "DeepSeek-Math-V2",
     "Wan 2.2 I2V 14B",
   ];
 
@@ -155,7 +159,7 @@
   function renderSubScenarios(row, cfg, perf) {
     const inf = row.inf;
     const arch = cfg.arch;
-    const isLlm = inf.role === "llm_dense" || inf.role === "llm_moe";
+    const isLlm = isLlmRole(inf.role);
 
     const cardsHtml = cfg.scenarios.map(sc => {
       const active = sc.id === cfg.scenario.id;
@@ -297,7 +301,7 @@
   /* Sub-panel 2 (NEW): Full Per-Quantization Matrix (Engines, Context, Roofline Perf, Spec/Attn, Quality, HF Link) */
   function renderSubQuants(row, cfg, perf) {
     const inf = row.inf;
-    const isLlm = inf.role === "llm_dense" || inf.role === "llm_moe";
+    const isLlm = isLlmRole(inf.role);
     const budget = getHwBudget(state.hw);
     const matrix = buildQuantMatrix(row, state.hw, state);
 
@@ -658,7 +662,7 @@
           ${arch && arch.kvNote ? ` · ${escHtml(arch.kvNote)}` : ""}
         </div>
         <div class="opt-grid">${attnCardsHtml}</div>
-        ${(row.inf.role === "llm_dense" || row.inf.role === "llm_moe") ? `
+        ${isLlmRole(row.inf.role) ? `
           <div class="chip-row">
             <span class="chip-label">📦 KV 정밀도</span>
             ${(eng.kvTypes || ["FP16", "Q8_0", "Q4_0"]).map(k => `<button class="chip ${cfg.kv === k ? "active" : ""}" data-wb-kv="${k}">${k}</button>`).join("")}

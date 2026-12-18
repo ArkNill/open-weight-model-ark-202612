@@ -12,6 +12,15 @@
     const map = {
       llm_dense: "Dense LLM",
       llm_moe: "MoE LLM",
+      llm_dllm: "확산/Flow LLM",
+      vlm_ocr: "전용 OCR",
+      vlm_gui: "GUI/CUA 에이전트",
+      vla_robot: "로보틱스 VLA",
+      math_prover: "수학/형식증명",
+      bio_science: "과학/바이오",
+      gen_3d: "3D 생성",
+      vision_geo: "비전 기하/분할",
+      world_model: "월드 모델",
       rag_embed: "RAG 임베딩",
       rag_rerank: "RAG 리랭커",
       img_dit: "이미지 DiT",
@@ -364,7 +373,7 @@
         <input type="search" id="searchBox" placeholder="모델명, 레포, 아키텍처, 라이선스 검색..." value="${escHtml(state.search)}">
         <select id="modFilter">
           <option value="전체">모달리티: 전체</option>
-          ${["텍스트", "멀티모달", "음성", "이미지/영상"].map(m => `<option value="${m}" ${state.mod === m ? "selected" : ""}>${m}</option>`).join("")}
+          ${["텍스트", "멀티모달", "음성", "이미지/영상", "3D/비전", "과학/바이오"].map(m => `<option value="${m}" ${state.mod === m ? "selected" : ""}>${m}</option>`).join("")}
         </select>
         <select id="catFilter">
           <option value="전체">카테고리: 전체</option>

@@ -273,6 +273,8 @@ a:hover { text-decoration: underline; }
 .b-mm { background: #ede9fe; color: #5b21b6; }
 .b-audio { background: #ccfbf1; color: #115e59; }
 .b-img { background: #fce7f3; color: #9d174d; }
+.b-3d { background: #ffedd5; color: #9a3412; }
+.b-sci { background: #d1fae5; color: #065f46; }
 .b-bf16 { background: #dcfce7; color: #166534; }
 .b-nat { background: #e0f2fe; color: #075985; }
 .b-priv { background: #fef3c7; color: #92400e; }
@@ -285,6 +287,8 @@ a:hover { text-decoration: underline; }
 [data-theme="dark"] .b-mm { background: #3b1d6c; color: #ddd6fe; }
 [data-theme="dark"] .b-audio { background: #134e4a; color: #99f6e4; }
 [data-theme="dark"] .b-img { background: #501537; color: #fbcfe8; }
+[data-theme="dark"] .b-3d { background: #431407; color: #fed7aa; }
+[data-theme="dark"] .b-sci { background: #064e3b; color: #a7f3d0; }
 [data-theme="dark"] .b-bf16 { background: #143624; color: #86efac; }
 [data-theme="dark"] .b-nat { background: #0c3b5c; color: #7dd3fc; }
 [data-theme="dark"] .b-priv { background: #452c0c; color: #fde68a; }

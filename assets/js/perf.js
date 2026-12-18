@@ -1,7 +1,7 @@
 /* Roofline Physics Performance Simulator (Prefill tok/s, Decode tok/s, TTFT, TPOT, Memory Breakdown) */
 (function () {
   const APP = window.ARK_APP;
-  const { TAX, activePresetId, getHwBudget, kvMultiplier } = APP;
+  const { TAX, activePresetId, getHwBudget, kvMultiplier, isLlmRole, isMediaRole } = APP;
 
   function resolveHwPhysics(hw) {
     const pid = activePresetId(hw);
@@ -60,9 +60,9 @@
     const spec = (TAX.specDecoders && TAX.specDecoders[cfg.specId]) || TAX.specDecoders.none;
     const attn = (TAX.attentionKernels && TAX.attentionKernels[cfg.attnId]) || TAX.attentionKernels.auto;
 
-    // 1. Image / Video DiT estimator
-    if (inf.role.startsWith("img_") || inf.role.startsWith("vid_")) {
-      const isVid = inf.role === "vid_dit" || inf.role === "vid_avatar";
+    // 1. Image / Video / World Model DiT estimator
+    if (isMediaRole(inf.role)) {
+      const isVid = inf.role === "vid_dit" || inf.role === "vid_avatar" || inf.role === "world_model";
       const bpw = cfg.quant.bpw || 8.3;
       const wGb = cfg.quant.wGb || inf.bf16_eq_gb * 0.52;
       const steps = isVid ? (row.model.includes("5s") || row.model.includes("Distill") ? 6 : 20) : (row.model.includes("Turbo") ? 6 : 24);
@@ -97,9 +97,9 @@
       };
     }
 
-    // 2. RAG / Audio estimator
-    if (!["llm_dense", "llm_moe"].includes(inf.role)) {
-      const isRag = inf.role === "rag_embed" || inf.role === "rag_rerank";
+    // 2. RAG / Audio / 3D / Vision Geo / Bio estimator
+    if (!isLlmRole(inf.role)) {
+      const isRag = inf.role === "rag_embed" || inf.role === "rag_rerank" || inf.role === "vision_geo" || inf.role === "bio_science";
       const effTf = Math.max(5, phys.fp16Tf * (budget.isCpuOnly ? 0.35 : 0.55));
       const wGb = cfg.quant.wGb || inf.bf16_eq_gb || 3;
       if (isRag) {

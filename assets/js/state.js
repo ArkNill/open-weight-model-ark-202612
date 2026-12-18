@@ -91,15 +91,24 @@
   ];
   const DOMAIN_OPTS = [
     { id: "all", label: "전체" },
-    { id: "general", label: "🧠 범용·VLM" },
+    { id: "general", label: "🧠 범용·VLM·확산" },
     { id: "coding", label: "💻 코딩·에이전트" },
     { id: "uncensored", label: "🔓 무검열·RP" },
     { id: "cyber", label: "🛡️ 보안·Cyber" },
     { id: "rag", label: "🔎 RAG" },
+    { id: "ocr", label: "📄 전용 OCR" },
+    { id: "gui", label: "🖱️ GUI·CUA" },
     { id: "image", label: "🎨 이미지" },
     { id: "video", label: "🎬 영상" },
+    { id: "3d", label: "🧊 3D·비전·월드" },
     { id: "audio", label: "🎙️ 음성·음악" },
+    { id: "science", label: "🧬 수학·과학·VLA" },
   ];
+
+  const LLM_ROLES = new Set(["llm_dense", "llm_moe", "llm_dllm", "vlm_ocr", "vlm_gui", "vla_robot", "math_prover"]);
+  const MEDIA_ROLES = new Set(["img_dit", "vid_dit", "vid_avatar", "vid_sr", "world_model"]);
+  function isLlmRole(role) { return LLM_ROLES.has(role); }
+  function isMediaRole(role) { return MEDIA_ROLES.has(role); }
 
   const DEFAULT_HW = { plat: "ada", vram: 24, gpus: 1, ram: 64, ctx: 32768, mode: "balanced" };
   const DEFAULT_WB_MODEL = (ROW_BY_NAME["Qwen3.8-Flash-Next"] || ROW_BY_NAME["Qwen4-35B-A3B"] || ALL_ROWS[0])?.id || "1_4";
@@ -228,11 +237,19 @@
   }
 
   function modBadge(m) {
-    const cls = m === "텍스트" ? "b-text" : m === "멀티모달" ? "b-mm" : m === "음성" ? "b-audio" : "b-img";
+    const cls = m === "텍스트" ? "b-text"
+      : m === "멀티모달" ? "b-mm"
+      : m === "음성" ? "b-audio"
+      : m === "3D/비전" ? "b-3d"
+      : m === "과학/바이오" ? "b-sci"
+      : "b-img";
     return `<span class="badge ${cls}">${escHtml(m)}</span>`;
   }
   function precBadge(p, grp) {
-    const cls = grp === "bf16" ? "b-bf16" : grp === "native" ? "b-nat" : (grp === "unreleased" || grp === "private") ? "b-priv" : "b-data";
+    const cls = grp === "bf16" ? "b-bf16"
+      : grp === "native" ? "b-nat"
+      : (grp === "unreleased" || grp === "private" || grp === "compound") ? "b-priv"
+      : "b-data";
     return `<span class="badge ${cls}">${escHtml(p)}</span>`;
   }
 
@@ -344,6 +361,8 @@
     showToast,
     modBadge,
     precBadge,
+    isLlmRole,
+    isMediaRole,
     activePresetId,
     getHwBudget,
     getRepoId,
