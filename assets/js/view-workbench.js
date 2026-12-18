@@ -8,7 +8,7 @@
   const APP = window.ARK_APP;
   const {
     TAX, ALL_ROWS, ROW_BY_ID, ROW_BY_NAME, HW_PRESETS, PROMPT_LEN_OPTS, CTX_OPTS,
-    state, getHwBudget, getArchFamily, resolveWorkbenchConfig, estimatePerformance,
+    state, getHwBudget, getArchFamily, resolveWorkbenchConfig, buildQuantMatrix, estimatePerformance,
     buildWorkbenchCommands, renderArchBlueprintSvg,
     escHtml, fmtGB, fmtMem, fmtRam, fmtCtx, fmtCtxK, fmtNum, fmtSecMs, modBadge, precBadge,
     activePresetId,
@@ -66,39 +66,45 @@
     const presetOptionsHtml = HW_PRESETS.map(p => `<option value="${p.id}" ${p.id === curPid ? "selected" : ""}>${escHtml(p.label)} (${escHtml(p.sub)})</option>`).join("");
 
     // Compact live perf ribbon visible across ALL subtabs so every click gives instant feedback!
+    const qBadge = cfg.quantQuality ? `<span class="badge ${cfg.quantQuality.cls}">${escHtml(cfg.quantQuality.badge)}</span>` : "";
     const perfRibbonHtml = perf.kind === "llm" ? `
       <div class="hw-summary-strip" style="margin-top:8px;padding-top:8px;">
         <span class="badge b-ok">⚡ Decode ${fmtNum(perf.decodeTps)} tok/s</span>
         <span class="badge b-nat">🚀 Prefill ${fmtNum(perf.prefillTps, 0)} tok/s</span>
         <span class="badge b-warn">⏱️ TTFT ${fmtSecMs(perf.ttftSec)} (${fmtCtx(perf.promptLen)} 입력)</span>
         <span class="badge b-custom">⚙️ ${escHtml(cfg.engine.name)} · ${escHtml(cfg.quant.label)}</span>
+        ${qBadge}
         <span class="badge ${perf.bottleneck.cls}">${escHtml(perf.bottleneck.label)}</span>
       </div>
     ` : perf.kind === "media" ? `
       <div class="hw-summary-strip" style="margin-top:8px;padding-top:8px;">
         <span class="badge b-ok">⏱️ 예상 생성 ${fmtSecMs(perf.totalSec)} (${perf.steps}스텝)</span>
         <span class="badge b-nat">⚙️ ${escHtml(cfg.engine.name)} · ${escHtml(cfg.quant.label)}</span>
+        ${qBadge}
         <span class="badge ${perf.bottleneck.cls}">${escHtml(perf.bottleneck.label)}</span>
       </div>
     ` : `
       <div class="hw-summary-strip" style="margin-top:8px;padding-top:8px;">
         <span class="badge b-ok">${perf.kind === "rag" ? `⚡ ${fmtNum(perf.docsPerSec, 0)} 청크/초` : `🎙️ RTF ${perf.rtf.toFixed(2)}×`}</span>
         <span class="badge b-nat">⚙️ ${escHtml(cfg.engine.name)} · ${escHtml(cfg.quant.label)}</span>
+        ${qBadge}
       </div>
     `;
 
     // Build active subtab content
     let subHtml = "";
     if (state.wbSubTab === "scenarios") subHtml = renderSubScenarios(row, cfg, perf);
+    else if (state.wbSubTab === "quants") subHtml = renderSubQuants(row, cfg, perf);
     else if (state.wbSubTab === "perf") subHtml = renderSubPerf(row, cfg, perf);
     else if (state.wbSubTab === "options") subHtml = renderSubOptions(row, cfg, perf);
     else subHtml = renderSubBlueprint(row, cfg, arch);
 
     const subTabs = [
-      { id: "scenarios", label: "① 구동 시나리오 (최저~최상 · 커스텀 엔진)" },
-      { id: "perf", label: "② 예상 퍼포먼스 (Prefill · Decode · TTFT)" },
-      { id: "options", label: "③ 투기적 디코딩 · 어텐션 옵션 & 실행 커맨드" },
-      { id: "blueprint", label: "④ 아키텍처 설계도 & 공식 문서" },
+      { id: "scenarios", label: "① 시나리오 (최저~최상 · 엔진)" },
+      { id: "quants", label: `② 양자화별 전체 비교 (${cfg.allCands.length}종)` },
+      { id: "perf", label: "③ 예상 퍼포먼스 (Prefill·Decode·TTFT)" },
+      { id: "options", label: "④ 투기적 디코딩 · 어텐션 & CLI" },
+      { id: "blueprint", label: "⑤ 아키텍처 설계도 & 공식 문서" },
     ];
 
     return `
@@ -273,7 +279,142 @@
     `;
   }
 
-  /* Sub-panel 2: Roofline Performance Simulator (Prefill, Decode, TTFT, TPOT, Memory Breakdown) */
+  /* Shared compact Quantization Quick-Switch Chip Bar for Perf & Options panels */
+  function renderQuantChipStrip(cfg) {
+    if (!cfg.allCands || !cfg.allCands.length) return "";
+    return `
+      <div class="card" style="padding:10px 14px;">
+        <div class="chip-row" style="margin:0;">
+          <span class="chip-label">📦 양자화 빠른 전환</span>
+          ${cfg.allCands.map(c => `<button class="chip ${c.id === cfg.quant.id ? "active" : ""}" data-wb-quant="${escHtml(c.id)}" title="${escHtml(c.label)} (~${fmtMem(c.wGb)} · ${c.bpw}bpw)">${escHtml(c.label.split(" (")[0])} (${fmtMem(c.wGb)})</button>`).join("")}
+          ${cfg.quantHf ? `<a class="btn btn-outline btn-xs" style="margin-left:auto;" href="${escHtml(cfg.quantHf.url)}" target="_blank" rel="noopener">🤗 ${escHtml(cfg.quantHf.label)}</a>` : ""}
+        </div>
+        ${cfg.quantWarn ? `<div class="ctx-warn-box" style="margin:8px 0 0;padding:6px 10px;">⚠️ ${escHtml(cfg.quantWarn)}</div>` : ""}
+      </div>
+    `;
+  }
+
+  /* Sub-panel 2 (NEW): Full Per-Quantization Matrix (Engines, Context, Roofline Perf, Spec/Attn, Quality, HF Link) */
+  function renderSubQuants(row, cfg, perf) {
+    const inf = row.inf;
+    const isLlm = inf.role === "llm_dense" || inf.role === "llm_moe";
+    const budget = getHwBudget(state.hw);
+    const matrix = buildQuantMatrix(row, state.hw, state);
+
+    const compatEngChips = (cfg.quantCompatEngines || []).map(eid => {
+      const e = TAX.engines && TAX.engines[eid];
+      if (!e) return "";
+      const isAct = eid === cfg.engineId;
+      const platOk = e.platforms.includes(cfg.simHw.plat);
+      return `<button class="chip ${isAct ? "active" : ""} ${platOk ? "" : "disabled"}" data-wb-eng="${eid}" title="${escHtml(e.tagline)}">${escHtml(e.name)}${platOk ? "" : " (타 플랫폼)"}</button>`;
+    }).join("");
+
+    const rowsHtml = matrix.map(item => {
+      const c = item.cand;
+      const isCur = c.id === cfg.quant.id;
+      const p = item.perf;
+      const fitCls = item.fitStatus === "full" ? "fit-full" : (item.fitStatus === "hybrid" || item.fitStatus === "nvme") ? "fit-hybrid" : "fit-over";
+      const ctxCell = isLlm && item.ctxCap
+        ? (item.ctxCap.maxQ4K >= 4
+          ? `<div style="font-weight:700;font-size:.78rem;">FP16 ${fmtCtxK(item.ctxCap.maxFp16K)} · Q8 ${fmtCtxK(item.ctxCap.maxQ8K)}</div>
+             <div class="tiny-meta">Q4 최대 ${fmtCtxK(item.ctxCap.maxQ4K)}</div>`
+          : `<span class="ctx-no" style="font-size:.76rem;">${item.fitStatus === "nvme" ? "NVMe 8K 체험" : "초과"}</span>`)
+        : `<span class="tiny-meta">-</span>`;
+
+      const perfCell = (item.fitStatus === "blocked" || item.fitStatus === "over")
+        ? `<span class="tiny-meta" style="color:var(--danger);font-weight:700;">${item.fitStatus === "blocked" ? "플랫폼 미지원" : "풀VRAM 전용 (용량 초과)"}</span>`
+        : p && p.kind === "llm"
+        ? `<div><strong>${fmtNum(p.decodeTps)} tok/s</strong> <span class="tiny-meta">(${fmtNum(p.decodeRange[0])}~${fmtNum(p.decodeRange[1])})</span></div>
+           <div class="tiny-meta">Prefill ${fmtNum(p.prefillTps, 0)} · TTFT ${fmtSecMs(p.ttftSec)}</div>`
+        : p && p.kind === "media"
+        ? `<div><strong>${fmtSecMs(p.totalSec)}</strong> <span class="tiny-meta">(${p.steps}스텝)</span></div>`
+        : p && p.kind === "rag"
+        ? `<div><strong>${fmtNum(p.docsPerSec, 0)} docs/s</strong></div>`
+        : p && p.kind === "audio"
+        ? `<div><strong>RTF ${p.rtf.toFixed(2)}×</strong></div>`
+        : "-";
+
+      const engNames = item.compatEngines.slice(0, 3).map(id => TAX.engines[id]?.name || id).join(", ") + (item.compatEngines.length > 3 ? ` +${item.compatEngines.length - 3}` : "");
+      const specSummary = item.compatSpecs.length
+        ? item.compatSpecs.slice(0, 3).map(s => TAX.specDecoders[s]?.short || s).join("·")
+        : "OFF/N-gram";
+
+      return `
+        <tr class="${isCur ? "ctx-cur" : ""}" style="cursor:pointer;" data-wb-quant="${escHtml(c.id)}" data-wb-quant-rig="1">
+          <td>
+            <div style="font-weight:800;">${escHtml(c.label)}${isCur ? " ◀" : ""}</div>
+            <div class="tiny-meta">~${c.bpw} bpw ${item.hwWarn ? `· <span style="color:var(--warn);">주의</span>` : ""}</div>
+          </td>
+          <td><span class="badge ${item.quality.cls}">${escHtml(item.quality.short)}</span></td>
+          <td class="num"><strong>${fmtMem(c.wGb)}</strong></td>
+          <td><span class="fit-pill ${fitCls}">${escHtml(item.fitLabel)}</span></td>
+          ${isLlm ? `<td>${ctxCell}</td>` : ""}
+          <td>${perfCell}</td>
+          <td>
+            <div style="font-weight:700;font-size:.77rem;">${escHtml(engNames)}</div>
+            <div class="tiny-meta">Spec: ${escHtml(specSummary)}</div>
+          </td>
+          <td class="center">
+            <a class="btn btn-outline btn-xs" href="${escHtml(item.hf.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${item.hf.isDirect ? "원본 ↗" : "검색 ↗"}</a>
+          </td>
+        </tr>
+      `;
+    }).join("");
+
+    return `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;">
+          <div>
+            <h2 style="margin:0 0 4px;">📦 선택 양자화 요약: ${escHtml(cfg.quant.label)} (~${fmtMem(cfg.quant.wGb)} · ${cfg.quant.bpw} bpw)</h2>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+              <span class="badge ${cfg.quantQuality.cls}">${escHtml(cfg.quantQuality.badge)}</span>
+              <span class="tiny-meta">${escHtml(cfg.quantQuality.note)}</span>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <a class="btn btn-outline btn-sm" href="${escHtml(cfg.quantHf.url)}" target="_blank" rel="noopener">🤗 ${escHtml(cfg.quantHf.label)}</a>
+            <button class="btn btn-outline btn-sm" data-wb-jump-sub="perf">③ 성능 상세 →</button>
+            <button class="btn btn-wb btn-sm" data-wb-jump-sub="options">④ 투기적 디코딩·CLI →</button>
+          </div>
+        </div>
+
+        <div class="chip-row" style="margin-top:10px;">
+          <span class="chip-label">⚙️ 호환 추론 엔진</span>
+          ${compatEngChips}
+        </div>
+        ${cfg.quantWarn ? `<div class="ctx-warn-box" style="margin-top:8px;">⚠️ ${escHtml(cfg.quantWarn)}</div>` : ""}
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+          <div>
+            <h2 style="margin:0;">📊 전 양자화 비교 매트릭스 (${matrix.length}종 · 내 PC: ${escHtml(budget.effectiveGpuLabel)})</h2>
+            <div class="tiny-meta">원하는 양자화 행을 클릭하면 <strong>호환 엔진 · 허용 투기적 디코딩/어텐션/KV · Roofline 성능 · 실행 CLI</strong>가 해당 양자화 기준으로 일괄 연동됩니다. (${fmtCtx(cfg.promptLen)} 입력 기준)</div>
+          </div>
+        </div>
+        <div class="table-wrap" style="box-shadow:none;">
+          <table>
+            <thead>
+              <tr>
+                <th>양자화 · 비트폭</th>
+                <th>품질 등급</th>
+                <th class="num">실행 용량</th>
+                <th>내 PC 판정</th>
+                ${isLlm ? `<th>최대 컨텍스트</th>` : ""}
+                <th>예상 성능 (Roofline)</th>
+                <th>호환 엔진 · Spec</th>
+                <th class="center">HF 포맷</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+        <div class="tiny-meta" style="margin-top:8px;">※ 공식 원본/네이티브(BF16/FP8/MXFP4)는 실측 바이트를, 커뮤니티 파생 양자화(GGUF/EXL3/NVFP4/MLX/Strata)는 bpw 기반 추정 용량과 실시간 HF 검색 링크를 제공합니다.</div>
+      </div>
+    `;
+  }
+
+  /* Sub-panel 3: Roofline Performance Simulator (Prefill, Decode, TTFT, TPOT, Memory Breakdown) */
   function renderSubPerf(row, cfg, perf) {
     const isLlm = perf.kind === "llm";
     const totalMemUsed = (perf.vramWeightGb || 0) + (perf.vramKvGb || 0) + (perf.vramSpecGb || 0) + (perf.ramOffloadGb || 0) + (perf.ssdSpillGb || 0);
@@ -344,6 +485,7 @@
         .join("");
 
       return `
+        ${renderQuantChipStrip(cfg)}
         <div class="card" style="padding:12px 16px;">
           <div class="chip-row" style="margin:0;">
             <span class="chip-label">📝 입력 프롬프트 길이</span>
@@ -403,6 +545,7 @@
 
     if (perf.kind === "media") {
       return `
+        ${renderQuantChipStrip(cfg)}
         <div class="perf-kpi-grid">
           <div class="perf-kpi k-decode">
             <div class="pk-label">⏱️ 예상 총 생성 시간 (${perf.isVid ? "5초 720p 클립" : "1024px 이미지"})</div>
@@ -425,6 +568,7 @@
     }
 
     return `
+      ${renderQuantChipStrip(cfg)}
       <div class="perf-kpi-grid">
         <div class="perf-kpi k-decode">
           <div class="pk-label">${perf.kind === "rag" ? "⚡ 예상 배치 처리량 (512t 청크)" : "🎙️ 예상 실시간 배수 (RTF)"}</div>
@@ -500,9 +644,10 @@
     const activeCmd = cmds[state.wbCmdIdx] || cmds[0] || { name: "-", code: "" };
 
     return `
+      ${renderQuantChipStrip(cfg)}
       <div class="card">
         <h2>🚀 투기적 디코딩 (Speculative Decoding) 선택 옵션</h2>
-        <div class="tiny-meta">선택 시 <strong>② 예상 퍼포먼스(Decode tok/s)</strong>와 아래 <strong>실행 CLI 커맨드</strong>에 실시간 반영됩니다. 현재 엔진: <strong>${escHtml(eng.name)}</strong></div>
+        <div class="tiny-meta">선택 시 <strong>③ 예상 퍼포먼스(Decode tok/s)</strong>와 아래 <strong>실행 CLI 커맨드</strong>에 실시간 반영됩니다. 현재 조합: <strong>${escHtml(cfg.quant.label)}</strong> · <strong>${escHtml(eng.name)}</strong></div>
         <div class="opt-grid">${specCardsHtml}</div>
       </div>
 

@@ -207,12 +207,31 @@
     const selEng = document.getElementById("wbSelEngine");
     if (selEng) selEng.onchange = () => { state.wbEngine = selEng.value; state.wbCmdIdx = 0; render(); };
     const selQuant = document.getElementById("wbSelQuant");
-    if (selQuant) selQuant.onchange = () => { state.wbQuantId = selQuant.value; render(); };
+    if (selQuant) selQuant.onchange = () => {
+      state.wbQuantId = selQuant.value;
+      state.wbEngine = null;
+      state.wbKv = null;
+      state.wbCmdIdx = 0;
+      render();
+    };
     const selKv = document.getElementById("wbSelKv");
     if (selKv) selKv.onchange = () => { state.wbKv = selKv.value; render(); };
     const selPrompt = document.getElementById("wbSelPrompt");
     if (selPrompt) selPrompt.onchange = () => { state.wbPromptLen = Number(selPrompt.value); render(); };
 
+    main.querySelectorAll("[data-wb-quant]").forEach(el => {
+      el.onclick = () => {
+        state.wbQuantId = el.dataset.wbQuant;
+        if (el.dataset.wbQuantRig === "1") state.wbScenario = "my_rig";
+        state.wbEngine = null;
+        state.wbKv = null;
+        state.wbCmdIdx = 0;
+        render();
+      };
+    });
+    main.querySelectorAll("[data-wb-jump-sub]").forEach(btn => {
+      btn.onclick = () => { state.wbSubTab = btn.dataset.wbJumpSub; render(); };
+    });
     main.querySelectorAll("[data-wb-eng]").forEach(card => {
       card.onclick = () => { state.wbEngine = card.dataset.wbEng; state.wbCmdIdx = 0; render(); };
     });

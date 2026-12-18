@@ -254,15 +254,21 @@ huggingface-cli download ${repo} --local-dir ./models/${slug}`;
     const cmds = [];
     const primaryEng = cfg.engineId;
     const engName = (TAX.engines[primaryEng] && TAX.engines[primaryEng].name) || primaryEng;
-    cmds.push({ id: primaryEng, name: `선택 엔진: ${engName}`, code: buildSingleEngineCmd(primaryEng, row, cfg, perf) });
+    const hfHint = cfg.quantHf && !cfg.quantHf.isDirect
+      ? `# 🔎 ${cfg.quant.label} 파생본 HF 검색: ${cfg.quantHf.url}\n`
+      : "";
+    cmds.push({ id: primaryEng, name: `선택 엔진: ${engName}`, code: hfHint + buildSingleEngineCmd(primaryEng, row, cfg, perf) });
 
     if (inf.role === "llm_dense" || inf.role === "llm_moe") {
-      const extras = (cfg.arch && cfg.arch.customEngines) ? cfg.arch.customEngines : ["llamacpp", "vllm"];
-      for (const eid of extras) {
+      // Offer ONLY alternative engines compatible with the selected quantization!
+      const compat = (cfg.quantCompatEngines && cfg.quantCompatEngines.length)
+        ? cfg.quantCompatEngines
+        : ((cfg.arch && cfg.arch.customEngines) ? cfg.arch.customEngines : ["llamacpp", "vllm"]);
+      for (const eid of compat) {
         if (eid === primaryEng || cmds.length >= 4) continue;
         const e = TAX.engines[eid];
         if (!e) continue;
-        cmds.push({ id: eid, name: `대안: ${e.name}`, code: buildSingleEngineCmd(eid, row, cfg, perf) });
+        cmds.push({ id: eid, name: `호환 대안: ${e.name}`, code: hfHint + buildSingleEngineCmd(eid, row, cfg, perf) });
       }
     } else if (inf.role === "rag_embed" || inf.role === "rag_rerank") {
       const repo = getRepoId(row);

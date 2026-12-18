@@ -933,7 +933,303 @@
     ];
   }
 
-  /* Resolve unified Workbench Config from Scenario + Manual Overrides */
+  /* =========================================================================
+     First-Class Per-Quantization Rules, Compatibility & Comparison Matrix
+     ========================================================================= */
+  function getQuantQualityInfo(bpw, fmt, isMoe) {
+    if (fmt === "safetensors" || bpw >= 15) {
+      return { badge: "🟢 무손실 원본", cls: "b-bf16", short: "무손실", note: "양자화 손실 0 · 기준선 정밀도" };
+    }
+    if (bpw >= 8.0) {
+      return { badge: "🟢 준무손실", cls: "b-bf16", short: "준무손실", note: "원본 대비 사실상 무손실 · 코딩/추론 최상" };
+    }
+    if (bpw >= 5.5) {
+      return { badge: "🟢 고정밀", cls: "b-ok", short: "고정밀", note: "장문·코딩·에이전트 도구 호출 매우 안정적" };
+    }
+    if (bpw >= 4.0) {
+      return {
+        badge: "🔵 4-bit 실전 하한",
+        cls: "b-nat",
+        short: "4-bit 실전",
+        note: isMoe
+          ? "실전 품질/메모리 최적점 (대형 MoE는 밀집 트렁크 8-bit/BF16 유지 권장)"
+          : "품질 대비 VRAM 효율 최적점 (실전 주력 권장)",
+      };
+    }
+    if (bpw >= 3.0) {
+      return { badge: "🟡 3-bit 경계", cls: "b-warn", short: "3-bit 경계", note: "일반 대화·요약은 실용적이나 정밀 코딩·수학 정확도 일부 저하" };
+    }
+    return { badge: "🟠 <3-bit 똥꼬쇼", cls: "b-err", short: "극한 압축", note: "극한 압축 체험 컷 — imatrix 필수 · 정밀 코딩/에이전트 환각 증가 주의" };
+  }
+
+  function getQuantCompatEngines(cand, arch, role) {
+    if (role && (role.startsWith("img_") || role.startsWith("vid_"))) return ["comfyui"];
+    if (role === "rag_embed" || role === "rag_rerank") {
+      return cand.fmt === "gguf" ? ["llamacpp"] : ["vllm", "llamacpp"];
+    }
+    if (role && role.startsWith("audio_") && role !== "audio_omni") {
+      return ["llamacpp"];
+    }
+    const fmt = cand.fmt || "gguf";
+    const id = cand.id || "";
+    let byFmt;
+    if (fmt === "safetensors" || fmt === "bf16") {
+      byFmt = ["vllm", "sglang", "tensorfold", "llamacpp", "mlx"];
+    } else if (fmt === "fp8") {
+      byFmt = ["vllm", "sglang", "basalt", "infernix", "tensorfold", "strata"];
+    } else if (fmt === "nvfp4" || fmt === "nvfp4_only") {
+      byFmt = ["basalt", "infernix", "vllm", "sglang", "tensorfold", "strata", "maya"];
+    } else if (fmt === "exl") {
+      byFmt = ["exl3", "maya", "tensorfold"];
+    } else if (fmt === "awq") {
+      byFmt = ["vllm", "sglang"];
+    } else if (fmt === "mlx") {
+      byFmt = ["mlx"];
+    } else if (id === "iq1_s") {
+      byFmt = ["ik_llama", "strata", "colibri"];
+    } else if (id === "iq2_xxs" || id === "q2") {
+      byFmt = ["strata", "ik_llama", "llamacpp", "maya", "colibri"];
+    } else if (fmt === "gguf" || fmt === "gguf_fixed") {
+      byFmt = ["llamacpp", "ik_llama", "strata", "maya", "colibri"];
+    } else if (fmt === "safetensors_fixed") {
+      byFmt = ["vllm", "sglang", "ik_llama", "llamacpp"];
+    } else {
+      byFmt = ["llamacpp", "ik_llama", "vllm"];
+    }
+
+    const archEngs = (arch && arch.customEngines && arch.customEngines.length) ? arch.customEngines : null;
+    if (!archEngs) return byFmt;
+    // Keep engines that match format AND architecture; fallback to byFmt if strict intersection is empty
+    const inter = byFmt.filter(e => archEngs.includes(e));
+    // Always preserve format-canonical engines (e.g., exl3 for EXL3, mlx for MLX, ik_llama for IQ1_S)
+    if (fmt === "exl" && !inter.includes("exl3")) inter.unshift("exl3");
+    if (fmt === "mlx" && !inter.includes("mlx")) inter.unshift("mlx");
+    if (id === "iq1_s" && !inter.includes("ik_llama")) inter.unshift("ik_llama");
+    return inter.length ? inter : byFmt;
+  }
+
+  function getQuantHfSearchInfo(row, cand) {
+    const inf = row.inf || {};
+    const maxN = inf.max_native || "bf16";
+    const isDirect = !!inf.fixed_quant ||
+      (cand.id === "bf16" && (maxN === "bf16" || maxN === "fp32")) ||
+      ((cand.id === "fp8_nat" || cand.id === "fp8") && maxN === "fp8") ||
+      ((cand.id === "nvfp4" || cand.id === "mxfp4_gguf") && (maxN === "mxfp4" || maxN === "nvfp4"));
+    if (isDirect && row.link_url) {
+      return { url: row.link_url, label: "공식 원본 레포 ↗", isDirect: true };
+    }
+    const cleanName = String(row.model || "")
+      .replace(/\([^)]*\)/g, "")
+      .replace(/Instruct|Preview|Uncensored|Abliterated|Obliterated|Heretic/gi, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    const fmtKw = cand.fmt === "exl" ? "EXL3"
+      : cand.fmt === "mlx" ? "MLX"
+      : cand.fmt === "nvfp4" || cand.fmt === "nvfp4_only" ? "NVFP4"
+      : cand.fmt === "fp8" ? "FP8"
+      : cand.fmt === "awq" ? "AWQ"
+      : cand.id === "iq1_s" || cand.id === "iq2_xxs" ? "GGUF IQ2"
+      : "GGUF";
+    const q = encodeURIComponent(`${cleanName} ${fmtKw}`);
+    return {
+      url: `https://huggingface.co/models?search=${q}`,
+      label: `HF ${fmtKw} 찾기 ↗`,
+      isDirect: false,
+      fmtKw,
+    };
+  }
+
+  function getQuantHwWarning(cand, hw) {
+    const plat = hw.plat;
+    const fmt = cand.fmt;
+    if ((fmt === "nvfp4" || fmt === "nvfp4_only") && plat !== "blackwell") {
+      return "Blackwell(RTX 50xx/PRO 6000/B200) 외 GPU에서는 네이티브 FP4 Tensor Core 미지원(에뮬레이션 또는 GGUF Q4/FP8 권장).";
+    }
+    if (fmt === "fp8" && (plat === "ampere" || plat === "apple" || plat === "amd_apu" || plat === "cpu")) {
+      return "선택한 플랫폼은 하드웨어 네이티브 FP8 가속이 없으므로 GGUF Q8_0 / MLX 8-bit / Q4 계열을 권장합니다.";
+    }
+    if (fmt === "exl" && !["blackwell", "ada", "ampere"].includes(plat)) {
+      return "EXL3는 NVIDIA CUDA 전용 포맷입니다(Apple은 MLX, AMD/CPU는 GGUF·Strata 권장).";
+    }
+    if (fmt === "mlx" && plat !== "apple") {
+      return "MLX 포맷은 Apple Silicon 통합메모리 전용입니다.";
+    }
+    if (cand.bpw < 3.0) {
+      return "3-bit 미만 초압축: 정밀 코딩·에이전트 도구 호출 정확도 저하 주의(imatrix 필수).";
+    }
+    return "";
+  }
+
+  /* Build COMPLETE list of quantizations for any runnable model (LLM, DiT, Audio, RAG) */
+  function buildAllModelQuants(row, hw) {
+    const inf = row.inf || {};
+    const bf16 = inf.bf16_eq_gb || 16;
+    if (inf.role === "llm_dense" || inf.role === "llm_moe") {
+      // Gather full ladder including platform-agnostic formats so user can inspect & compare ALL quant types!
+      const cands = buildLlmCandidates(inf, hw, true);
+      const ids = new Set(cands.map(c => c.id));
+      const maxN = inf.max_native || "bf16";
+      const natGb = inf.native_gb;
+      if (!inf.fixed_quant) {
+        // Ensure FP8 / NVFP4 / EXL3 / MLX appear in the full comparison matrix when relevant
+        if (!ids.has("fp8") && !ids.has("fp8_nat") && (maxN === "bf16" || maxN === "fp8")) {
+          cands.push({ id: "fp8", label: "FP8 (E4M3)", wGb: Math.max(0.3, natGb && maxN === "fp8" ? natGb : bf16 * 0.52), fmt: "fp8", bpw: 8.3, qRank: 8.9, extreme: false, archNote: "", archPenalty: false });
+          ids.add("fp8");
+        }
+        if (!ids.has("nvfp4") && (maxN === "bf16" || maxN === "fp8" || maxN === "mxfp4")) {
+          cands.push({ id: "nvfp4", label: maxN === "mxfp4" ? "MXFP4 / NVFP4 (네이티브)" : "NVFP4 (Blackwell)", wGb: Math.max(0.3, natGb && maxN === "mxfp4" ? natGb : bf16 * 0.29), fmt: "nvfp4", bpw: 4.5, qRank: 7.7, extreme: false, archNote: "", archPenalty: false });
+          ids.add("nvfp4");
+        }
+        if (!ids.has("exl5") && maxN !== "mxfp4" && maxN !== "nvfp4" && inf.params_b >= 9) {
+          cands.push({ id: "exl5", label: "EXL3 5.0bpw", wGb: Math.max(0.3, bf16 * 0.34), fmt: "exl", bpw: 5.0, qRank: 7.5, extreme: false, archNote: "", archPenalty: false });
+          ids.add("exl5");
+        }
+        if (!ids.has("mlx4") && hw.plat !== "apple") {
+          // Include MLX 4-bit only on Apple to avoid cluttering NVIDIA matrix, or keep clean
+        }
+      }
+      cands.sort((a, b) => (b.bpw - a.bpw) || (b.qRank - a.qRank));
+      return cands;
+    }
+    if (inf.role.startsWith("img_") || inf.role.startsWith("vid_")) {
+      return [
+        { id: "bf16", label: "BF16 원본 (무손실)", wGb: bf16, fmt: "bf16", bpw: 16.0, qRank: 10 },
+        { id: "gguf_q8", label: "GGUF Q8_0", wGb: bf16 * 0.54, fmt: "gguf", bpw: 8.5, qRank: 8.4 },
+        { id: "fp8", label: "FP8 (E4M3FN)", wGb: bf16 * 0.52, fmt: "fp8", bpw: 8.3, qRank: 8.6 },
+        { id: "gguf_q5", label: "GGUF Q5_K_M", wGb: bf16 * 0.37, fmt: "gguf", bpw: 5.7, qRank: 7.0 },
+        { id: "nvfp4", label: "NVFP4 (Blackwell)", wGb: bf16 * 0.31, fmt: "nvfp4", bpw: 4.5, qRank: 7.8 },
+        { id: "gguf_q4", label: "GGUF Q4_K_M (BlockSwap)", wGb: bf16 * 0.31, fmt: "gguf", bpw: 4.7, qRank: 6.2 },
+      ];
+    }
+    return [
+      { id: "bf16", label: "BF16 / FP16 원본", wGb: bf16, fmt: "safetensors", bpw: 16.0, qRank: 10 },
+      { id: "q8", label: "INT8 / GGUF Q8_0", wGb: bf16 * 0.54, fmt: "gguf", bpw: 8.5, qRank: 8.5 },
+      { id: "q4", label: "GGUF Q4_K_M", wGb: bf16 * 0.33, fmt: "gguf", bpw: 4.7, qRank: 6.8 },
+    ];
+  }
+
+  function pickBestEngineForQuant(compatEngines, plat, isOffload) {
+    const platEngines = compatEngines.filter(eid => {
+      const e = TAX.engines && TAX.engines[eid];
+      return e && e.platforms.includes(plat);
+    });
+    const pool = platEngines.length ? platEngines : compatEngines;
+    if (isOffload) {
+      const offOk = pool.find(eid => TAX.engines[eid] && TAX.engines[eid].supportsOffload);
+      if (offOk) return offOk;
+    }
+    return pool[0] || "llamacpp";
+  }
+
+  function buildQuantMatrix(row, hw, wbState) {
+    const inf = row.inf || {};
+    const arch = getArchFamily(row);
+    const budget = getHwBudget(hw);
+    const quants = buildAllModelQuants(row, hw);
+    const isLlm = inf.role === "llm_dense" || inf.role === "llm_moe";
+    const kvBase = inf.kv_mb || 96;
+    const mm = inf.mmproj_gb || 0;
+    const act = 0.7 + Math.min(3.5, (inf.active_b || 8) * 0.045);
+    const modelMaxK = inf.max_ctx_k || 128;
+
+    return quants.map(cand => {
+      const compatEngines = getQuantCompatEngines(cand, arch, inf.role);
+      const baseMem = cand.wGb + mm + act;
+      const isOffloadOnRig = budget.isCpuOnly || baseMem > budget.usableVram * 0.96;
+      const bestEngineId = pickBestEngineForQuant(compatEngines, hw.plat, isOffloadOnRig);
+      const bestEng = (TAX.engines && TAX.engines[bestEngineId]) || TAX.engines.llamacpp;
+
+      // Platform compatibility check
+      const anyPlatEngine = compatEngines.some(eid => TAX.engines[eid] && TAX.engines[eid].platforms.includes(hw.plat));
+      const hwWarn = getQuantHwWarning(cand, hw);
+
+      // Context caps on user's current hardware
+      const freeV = budget.usableVram - baseMem;
+      const freeT = budget.usableTotal - baseMem;
+      const ctxCapV = isLlm ? computeCtxCap(freeV, kvBase, modelMaxK) : null;
+      const ctxCapT = isLlm ? computeCtxCap(freeT, kvBase, modelMaxK) : null;
+
+      // Determine fit status on user's hardware
+      let fitStatus = "full";
+      let fitLabel = budget.isUnified ? "🟢 통합 풀상주" : "🟢 풀 VRAM";
+      if (!anyPlatEngine && (cand.fmt === "mlx" || cand.fmt === "exl")) {
+        fitStatus = "blocked";
+        fitLabel = "⛔ 플랫폼 미지원";
+      } else if (isLlm) {
+        if (!budget.isCpuOnly && ctxCapV.maxQ4K >= 4) {
+          fitStatus = "full";
+          fitLabel = budget.isUnified ? "🟢 통합 풀상주" : "🟢 풀 VRAM";
+        } else if (!budget.isUnified && bestEng.supportsOffload && ctxCapT.maxQ4K >= 4) {
+          fitStatus = "hybrid";
+          fitLabel = budget.isCpuOnly ? "🟡 CPU+RAM" : (inf.is_moe ? "🟡 MoE 오프로드" : "🟡 RAM 오프로드");
+        } else if (!budget.isUnified && bestEng.supportsNvme) {
+          fitStatus = "nvme";
+          fitLabel = "🟠 NVMe 스트리밍";
+        } else {
+          fitStatus = "over";
+          fitLabel = "🔴 메모리 초과";
+        }
+      } else if (inf.role.startsWith("img_") || inf.role.startsWith("vid_")) {
+        const isVid = inf.role === "vid_dit" || inf.role === "vid_avatar";
+        const peak = cand.wGb + (isVid ? 4.5 : 2.5);
+        if (!budget.isCpuOnly && peak <= budget.usableVram) {
+          fitStatus = "full"; fitLabel = "🟢 풀 VRAM";
+        } else if (!budget.isCpuOnly && budget.usableVram >= 8 && (budget.usableVram + budget.usableRam) >= cand.wGb + (inf.te_gb || 0) * 0.5 + 4) {
+          fitStatus = "hybrid"; fitLabel = "🟡 BlockSwap";
+        } else {
+          fitStatus = "over"; fitLabel = "🔴 VRAM 부족";
+        }
+      }
+
+      // Compute Roofline Performance for this exact quantization on user's current hardware
+      const kvPick = (bestEng.kvTypes && bestEng.kvTypes.includes("Q8_0")) ? "Q8_0"
+        : (bestEng.kvTypes && bestEng.kvTypes.includes("INT8")) ? "INT8"
+        : (bestEng.kvTypes && bestEng.kvTypes.includes("FP8")) ? "FP8" : "FP16";
+      const archSpecs = new Set((arch && arch.specSupport) || ["none"]);
+      const engSpecs = new Set((bestEng && bestEng.specMethods) || ["none"]);
+      const compatSpecs = [...archSpecs].filter(s => s !== "none" && engSpecs.has(s));
+      const specPick = (wbState && wbState.wbSpec && (wbState.wbSpec === "none" || (archSpecs.has(wbState.wbSpec) && engSpecs.has(wbState.wbSpec))))
+        ? wbState.wbSpec
+        : (fitStatus === "full" && arch && arch.recommendedSpec && engSpecs.has(arch.recommendedSpec) ? arch.recommendedSpec : "none");
+      const archAttns = new Set((arch && arch.attnKernels) || ["auto"]);
+      const engAttns = new Set((bestEng && bestEng.attnKernels) || ["auto"]);
+      const compatAttns = [...archAttns].filter(a => a !== "auto" && engAttns.has(a) && TAX.attentionKernels[a]?.platforms.includes(hw.plat));
+      const attnPick = compatAttns[0] || "auto";
+
+      const rowCfg = {
+        scenario: { id: "my_rig", title: "내 PC 맞춤", offloadMode: fitStatus === "full" ? "full" : "hybrid" },
+        engineId: bestEngineId,
+        engine: bestEng,
+        quant: cand,
+        kv: kvPick,
+        ctx: Math.min(modelMaxK * 1024, Math.max(hw.ctx || 32768, wbState?.wbPromptLen || 8192)),
+        specId: specPick,
+        attnId: attnPick,
+        promptLen: Math.min(wbState?.wbPromptLen || 8192, Math.max(512, modelMaxK * 1024)),
+        simHw: hw,
+        arch,
+      };
+      const perf = APP.estimatePerformance ? APP.estimatePerformance(row, rowCfg) : null;
+
+      return {
+        cand,
+        quality: getQuantQualityInfo(cand.bpw, cand.fmt, inf.is_moe),
+        compatEngines,
+        bestEngineId,
+        bestEng,
+        fitStatus,
+        fitLabel,
+        ctxCap: fitStatus === "full" ? ctxCapV : ctxCapT,
+        compatSpecs,
+        compatAttns,
+        perf,
+        hf: getQuantHfSearchInfo(row, cand),
+        hwWarn,
+      };
+    });
+  }
+
+  /* Resolve unified Workbench Config from Scenario + Manual Overrides (with full Quantization reconciliation) */
   function resolveWorkbenchConfig(row, hw, wbState) {
     const inf = row.inf || {};
     const arch = getArchFamily(row);
@@ -941,12 +1237,7 @@
     const activeSc = scenarios.find(s => s.id === wbState.wbScenario) || scenarios.find(s => s.id === "my_rig") || scenarios[0];
     if (!activeSc) return null;
 
-    const allCands = (inf.role === "llm_dense" || inf.role === "llm_moe")
-      ? buildLlmCandidates(inf, hw, true)
-      : [];
-
-    const engineId = wbState.wbEngine || activeSc.engineId;
-    const engine = (TAX.engines && TAX.engines[engineId]) || TAX.engines.llamacpp;
+    const allCands = buildAllModelQuants(row, hw);
 
     let quantObj = allCands.find(c => c.id === (wbState.wbQuantId || activeSc.quantId));
     if (!quantObj) {
@@ -959,21 +1250,20 @@
       };
     }
 
-    const kv = wbState.wbKv || activeSc.kv || "Q8_0";
+    // Reconcile compatible engines for the selected quantization
+    const quantCompatEngines = getQuantCompatEngines(quantObj, arch, inf.role);
+
+    // Determine simulation hardware FIRST so engine compatibility respects simHw.plat
     const modelMaxTokens = (inf.max_ctx_k || 128) * 1024;
     const promptLen = Math.min(wbState.wbPromptLen || 8192, Math.max(512, modelMaxTokens));
     const ctx = Math.min(modelMaxTokens, Math.max(activeSc.ctx || hw.ctx || 32768, promptLen));
-    const specId = wbState.wbSpec !== null ? wbState.wbSpec : activeSc.specDefault;
-    const attnId = wbState.wbAttn && wbState.wbAttn !== "auto" ? wbState.wbAttn : (activeSc.attnDefault || "auto");
 
-    // Determine effective hardware used for performance simulation:
-    // - If scenario is "my_rig", strictly use user's actual state.hw
-    // - If scenario is "extreme" / "sweet" / "optimal", simulate on THAT scenario's target hardware spec
+    let rawEngId = wbState.wbEngine || activeSc.engineId;
     let simHw = { ...hw };
     let simLabel = getHwBudget(hw).effectiveGpuLabel;
     if (activeSc.id !== "my_rig") {
       if (activeSc.id === "extreme") {
-        simHw = { plat: engineId === "basalt" || engineId === "infernix" ? "blackwell" : "ada", vram: Math.max(8, activeSc.vramReq), gpus: 1, ram: activeSc.ramReq, ctx: ctx || 8192, mode: "balanced" };
+        simHw = { plat: rawEngId === "basalt" || rawEngId === "infernix" ? "blackwell" : "ada", vram: Math.max(8, activeSc.vramReq), gpus: 1, ram: activeSc.ramReq, ctx: ctx || 8192, mode: "balanced" };
         simLabel = `최저 컷 가상 스펙 (${simHw.vram}G VRAM + RAM ${APP.fmtRam(simHw.ram)}${activeSc.nvmeSpillGb > 0 ? " + NVMe" : ""})`;
       } else if (activeSc.id === "sweet") {
         const gpus = activeSc.vramReq > 96 ? Math.ceil(activeSc.vramReq / 96) : 1;
@@ -981,7 +1271,6 @@
         simHw = { plat: hw.plat === "cpu" ? "blackwell" : hw.plat, vram: perGpu, gpus, ram: activeSc.ramReq, ctx: ctx || 65536, mode: "balanced" };
         simLabel = `실용 컷 가상 스펙 (${gpus > 1 ? gpus + "×" : ""}${perGpu}G VRAM + RAM ${APP.fmtRam(simHw.ram)})`;
       } else if (activeSc.id === "optimal") {
-        // Guarantee full-VRAM placement on realistic Blackwell / H200 / B200 topology (zero accidental RAM spill)
         const needV = Math.ceil(activeSc.vramReq * 1.12);
         let gpus = 1, perGpu = 32;
         if (needV <= 24) { gpus = 1; perGpu = 24; }
@@ -998,12 +1287,47 @@
       }
     }
 
+    // If user explicitly picked a quant and the current engine does NOT read that quant format, auto-switch to best compatible engine!
+    const simBudget = getHwBudget(simHw);
+    const needsOffload = simBudget.isCpuOnly || (quantObj.wGb + (inf.mmproj_gb || 0) + 1.5 > simBudget.usableVram);
+    let engineId = rawEngId;
+    if (!wbState.wbEngine && !quantCompatEngines.includes(engineId)) {
+      engineId = pickBestEngineForQuant(quantCompatEngines, simHw.plat, needsOffload);
+    }
+    const engine = (TAX.engines && TAX.engines[engineId]) || TAX.engines.llamacpp;
+
+    // Reconcile KV precision against engine's allowed kvTypes
+    const engKvTypes = (engine && engine.kvTypes && engine.kvTypes.length) ? engine.kvTypes : ["FP16", "Q8_0"];
+    let kv = wbState.wbKv || activeSc.kv || engKvTypes[0];
+    if (!engKvTypes.includes(kv)) {
+      kv = engKvTypes.includes("Q8_0") ? "Q8_0" : engKvTypes.includes("INT8") ? "INT8" : engKvTypes.includes("FP8") ? "FP8" : engKvTypes[0];
+    }
+
+    // Reconcile Speculative Decoding against model + engine support
+    const archSpecs = new Set((arch && arch.specSupport) || ["none"]);
+    const engSpecs = new Set((engine && engine.specMethods) || ["none"]);
+    let specId = wbState.wbSpec !== null ? wbState.wbSpec : activeSc.specDefault;
+    if (specId && specId !== "none" && (!archSpecs.has(specId) || !engSpecs.has(specId))) {
+      specId = "none";
+    }
+
+    // Reconcile Attention Kernel against engine + platform
+    let attnId = wbState.wbAttn && wbState.wbAttn !== "auto" ? wbState.wbAttn : (activeSc.attnDefault || "auto");
+    const akObj = TAX.attentionKernels && TAX.attentionKernels[attnId];
+    if (attnId !== "auto" && (!akObj || !akObj.platforms.includes(simHw.plat))) {
+      attnId = "auto";
+    }
+
     return {
       scenarios,
       scenario: activeSc,
       engineId,
       engine,
       quant: quantObj,
+      quantQuality: getQuantQualityInfo(quantObj.bpw, quantObj.fmt, inf.is_moe),
+      quantCompatEngines,
+      quantHf: getQuantHfSearchInfo(row, quantObj),
+      quantWarn: getQuantHwWarning(quantObj, simHw),
       allCands,
       kv,
       ctx,
@@ -1097,6 +1421,12 @@
     buildLlmCandidates,
     pickLlmEngines,
     buildModelScenarios,
+    getQuantQualityInfo,
+    getQuantCompatEngines,
+    getQuantHfSearchInfo,
+    getQuantHwWarning,
+    buildAllModelQuants,
+    buildQuantMatrix,
     resolveWorkbenchConfig,
     buildRecommendedStacks,
     countRunnableForHw,
