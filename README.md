@@ -1,11 +1,14 @@
 # 2026-12 오픈웨이트 AI 모델 & 데이터셋 마스터 아카이브 (`279종` · 원본 가중치 기준)
 
-- **인터랙티브 웹 뷰어 (멀티탭 · 클릭식 PC 맞춤 추천 · 실시간 용량 합산)**: [https://arknill.github.io/open-weight-model-ark-202612/](https://arknill.github.io/open-weight-model-ark-202612/)
+- **인터랙티브 웹 뷰어 (모델 워크벤치 · 커스텀 엔진 시나리오 · 성능 시뮬레이터 · 아키텍처 설계도)**: [https://arknill.github.io/open-weight-model-ark-202612/](https://arknill.github.io/open-weight-model-ark-202612/)
 - **원본 엑셀 다운로드**: [OPEN-WEIGHT-MODEL-ARK-20261217.xlsx](./OPEN-WEIGHT-MODEL-ARK-20261217.xlsx)
 
-## 주요 기능
-- **🛠️ 내 PC 맞춤 추천 (100% 마우스 클릭 · 하드웨어 스캔 없음)**: GPU 세대(NVIDIA 50xx/40xx/30xx · Apple Silicon · AMD GPU/Strix Halo · CPU+RAM) · VRAM · 개수 · 시스템 RAM · 컨텍스트 길이를 클릭으로 선택하면 모델별 최적 양자화·추론엔진(`llama.cpp`, `ik_llama.cpp`, `vLLM`, `ExLlamaV3`, `MLX`, `ComfyUI` 등)·추천 조합 3종·실행 커맨드 스니펫을 즉시 생성합니다.
-- **📊 실시간 원본 보관 용량 계산기**: 체크박스로 원하는 모델을 담으면 상단 고정 바에서 10진법 GB/TB와 목표 디스크 대비 %를 실시간 계산하며 CSV 내보내기 및 URL 공유를 지원합니다.
+## 주요 기능 (v2 모듈형 아키텍처)
+- **🔬 모델 워크벤치 (4단계 시나리오 · 커스텀 추론 엔진)**: 모델을 선택하면 최상 풀VRAM 스펙뿐 아니라 **🔥 똥꼬쇼 최저 구동 컷(초저비트/RAM·NVMe 오프로드)** · **⚖️ 실용 하이브리드(4비트 하한)** · **🖥️ 내 현재 PC 맞춤** · **👑 최상 컨디션** 4가지 시나리오를 비교하고, **`Strata` · `Basalt` · `Project Maya` · `Infernix` · `TensorFold` · `Colibri` · `ik_llama.cpp` · `llama.cpp` · `vLLM` · `SGLang` · `ExLlamaV3` · `MLX` · `ComfyUI`** 등 커스텀·표준 엔진별 설정을 자유롭게 시뮬레이션할 수 있습니다.
+- **⚡ 예상 퍼포먼스 시뮬레이터 (Roofline 물리 추정)**: 선택한 하드웨어·엔진·양자화·프롬프트 길이(`512`~`256K`)에 맞춰 **Decode (`tok/s`) · Prefill (`tok/s`) · TTFT (`ms/s`) · TPOT (`ms/tok`) · 메모리 계층 분배(VRAM/RAM/NVMe) · 병목 진단**을 투명한 공식과 함께 추정합니다.
+- **🚀 투기적 디코딩 & 어텐션 선택기**: 모델·엔진별 호환 **투기적 디코딩(`Native MTP` · `DFlash2` · `DSpine` · `DSpark` · `DMTP` · `LiLiCorr` · `EAGLE-3` · `N-gram`)** 및 **어텐션 커널(`FA4` · `FA3` · `FA2` · `FlashMLA` · `FlashInfer` · `Chunked GDN / PV8` · `SageAttention`) + KV 정밀도**를 클릭으로 선택하면 성능 추정치와 CLI 실행 커맨드가 실시간 갱신됩니다.
+- **📐 SVG 아키텍처 설계도 & 🗺️ 2024→2026 진화 로드맵**: 각 모델의 레이어·어텐션·MoE·Engram/Looped 구조를 인터랙티브 SVG 설계도로 시각화하고, Hugging Face `config.json` 원문 및 공식 기술문서·논문·엔진 레포 링크를 제공합니다.
+- **🛠️ 내 PC 맞춤 추천 (100% 마우스 클릭 · 하드웨어 스캔 없음)** & **📊 실시간 원본 보관 용량 계산기**: 25종 프리셋·세부 칩 클릭 매칭, 추천 조합 3종, CSV 내보내기, URL 공유를 지원합니다.
 
 ## 시트별 원본 가중치 요약 (`10진법 · 1 TB = 1,000 GB`)
 
