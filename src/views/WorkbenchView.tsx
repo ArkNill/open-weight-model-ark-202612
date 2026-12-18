@@ -1,0 +1,714 @@
+import React, { useMemo, useState } from "react";
+import { buildQuantMatrix, resolveWorkbenchConfig } from "@core/engine";
+import { buildContextCurve, estimatePerformance } from "@core/perf";
+import { buildWorkbenchCommands } from "@core/commands";
+import {
+  HW_PRESETS,
+  PROMPT_LEN_OPTS,
+  activePresetId,
+  fmtCtx,
+  fmtCtxK,
+  fmtGB,
+  fmtNum,
+  fmtRam,
+  fmtSecMs,
+  getHwBudget,
+  getRepoId,
+  isLlmRole,
+} from "@core/presets";
+import type {
+  CatalogRow,
+  HwSpec,
+  ScenarioId,
+  TaxonomyV3,
+  WorkbenchOverrides,
+  WorkbenchSubTab,
+} from "@core/types";
+import { ModBadge, PrecBadge } from "@components/Badges";
+import { BlueprintSvg } from "@components/BlueprintSvg";
+import { ContextCurveChart } from "@components/ContextCurveChart";
+
+const FEATURED_MODELS = [
+  "Mistral 5 Flash (NemoChonk-Flash)",
+  "Amazon Ergo (1.1T-A55B)",
+  "Google DiffusionGemma 26B-A4B",
+  "Qwen3.8-Flash-Next",
+  "Qwen4-35B-A3B",
+  "DeepSeek-V4.1-Flash-1214",
+  "GLM-5.3",
+  "Inkling-2-Mini",
+  "DeepSeek-OCR-2",
+  "XLang OpenCUA-32B",
+  "Microsoft TRELLIS.2-4B",
+  "NVIDIA Cosmos3-Super (64B)",
+  "DeepSeek-Math-V2",
+  "Wan 2.2 I2V 14B",
+];
+
+interface Props {
+  allRows: CatalogRow[];
+  row: CatalogRow;
+  hw: HwSpec;
+  taxonomy: TaxonomyV3;
+  subTab: WorkbenchSubTab;
+  overrides: WorkbenchOverrides;
+  selected: Set<string>;
+  onSelectModel: (row: CatalogRow) => void;
+  onChangeHw: (hw: HwSpec) => void;
+  onChangeSubTab: (sub: WorkbenchSubTab) => void;
+  onChangeOverrides: (next: WorkbenchOverrides) => void;
+  onToggleSelect: (id: string) => void;
+  onAddCompare: (row: CatalogRow) => void;
+  onGoHwSetup: () => void;
+  onCopyShareLink: () => void;
+  onNotify: (msg: string) => void;
+}
+
+export const WorkbenchView: React.FC<Props> = ({
+  allRows,
+  row,
+  hw,
+  taxonomy,
+  subTab,
+  overrides,
+  selected,
+  onSelectModel,
+  onChangeHw,
+  onChangeSubTab,
+  onChangeOverrides,
+  onToggleSelect,
+  onAddCompare,
+  onGoHwSetup,
+  onCopyShareLink,
+  onNotify,
+}) => {
+  const [stageIdx, setStageIdx] = useState(0);
+  const [cmdIdx, setCmdIdx] = useState(0);
+
+  const runnableRows = useMemo(() => allRows.filter((r) => r.inf?.runnable), [allRows]);
+  const byName = useMemo(() => Object.fromEntries(runnableRows.map((r) => [r.model, r])), [runnableRows]);
+  const groups = useMemo(() => {
+    const g: Record<string, CatalogRow[]> = {};
+    for (const r of runnableRows) {
+      const k = `${r.sheetKey === "s2" ? "2. " : "1. "}${r.cat}`;
+      (g[k] ||= []).push(r);
+    }
+    return Object.entries(g);
+  }, [runnableRows]);
+
+  const cfg = useMemo(() => resolveWorkbenchConfig(row, hw, overrides, taxonomy), [row, hw, overrides, taxonomy]);
+  const perf = useMemo(() => (cfg ? estimatePerformance(row, cfg, taxonomy) : null), [row, cfg, taxonomy]);
+  const matrix = useMemo(() => buildQuantMatrix(row, hw, overrides, taxonomy), [row, hw, overrides, taxonomy]);
+  const cmds = useMemo(() => (cfg ? buildWorkbenchCommands(row, cfg, perf, taxonomy) : []), [row, cfg, perf, taxonomy]);
+  const curve = useMemo(() => (cfg ? buildContextCurve(row, cfg, taxonomy) : []), [row, cfg, taxonomy]);
+
+  if (!cfg || !perf) {
+    return <div className="rounded-xl border border-[var(--border)] p-8 text-center text-sm text-[var(--muted)]">분석 가능한 모델을 선택해 주세요.</div>;
+  }
+
+  const budget = getHwBudget(hw);
+  const curPid = activePresetId(hw);
+  const isLlm = isLlmRole(row.inf.role);
+  const repoId = getRepoId(row);
+  const activeCmd = cmds[Math.min(cmdIdx, Math.max(0, cmds.length - 1))];
+
+  const pickQuant = (quantId: string) => {
+    onChangeOverrides({
+      ...overrides,
+      wbQuantId: quantId,
+      wbEngine: null, // auto-reconcile engine for chosen quant format
+    });
+    setCmdIdx(0);
+  };
+
+  const pickScenario = (sc: ScenarioId) => {
+    onChangeOverrides({
+      ...overrides,
+      wbScenario: sc,
+      wbEngine: null,
+      wbQuantId: null,
+      wbKv: null,
+      wbSpec: null,
+      wbAttn: "auto",
+    });
+    setCmdIdx(0);
+  };
+
+  const copyText = (text: string, msg: string) => {
+    navigator.clipboard?.writeText(text).then(
+      () => onNotify(msg),
+      () => onNotify("클립보드 복사에 실패했습니다."),
+    );
+  };
+
+  const subTabs: { id: WorkbenchSubTab; label: string }[] = [
+    { id: "scenarios", label: "① 시나리오 (최저~최상 · 엔진)" },
+    { id: "quants", label: `② 양자화별 전체 비교 (${cfg.allCands.length}종)` },
+    { id: "perf", label: "③ 예상 퍼포먼스 & 문맥 절벽" },
+    { id: "options", label: "④ 투기적 디코딩 · 어텐션 & CLI" },
+    { id: "blueprint", label: "⑤ 아키텍처 설계도 & 공식 문서" },
+  ];
+
+  return (
+    <div className="space-y-4">
+      {/* Header & Live Performance Ribbon */}
+      <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="text-xs font-extrabold">🔬 분석 모델</label>
+            <select
+              value={row.id}
+              onChange={(e) => {
+                const next = runnableRows.find((r) => r.id === e.target.value);
+                if (next) {
+                  setStageIdx(0);
+                  setCmdIdx(0);
+                  onSelectModel(next);
+                }
+              }}
+              className="max-w-full rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 text-xs font-semibold"
+            >
+              {groups.map(([g, list]) => (
+                <optgroup key={g} label={g}>
+                  {list.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.model} ({fmtGB(r.orig_gb)} GB{r.inf.is_moe ? ` · ${r.inf.params_b}B-A${r.inf.active_b}B` : ""})
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+            <ModBadge mod={row.mod} />
+            <PrecBadge prec={row.prec} grp={row.p_grp} />
+            {cfg.arch && <span className="badge b-custom">{cfg.arch.attentionBadge}</span>}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onToggleSelect(row.id)}
+              className={`rounded-lg px-2.5 py-1 text-xs font-bold ${
+                selected.has(row.id) ? "border border-[var(--border)] bg-[var(--surface2)]" : "bg-[var(--accent)] text-white"
+              }`}
+            >
+              {selected.has(row.id) ? "✅ 장바구니 담김" : "+ 장바구니"}
+            </button>
+            <button
+              type="button"
+              onClick={() => onAddCompare(row)}
+              className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs font-semibold hover:bg-[var(--surface2)]"
+            >
+              ⚖️ VS 비교
+            </button>
+            <button
+              type="button"
+              onClick={onCopyShareLink}
+              className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs font-semibold hover:bg-[var(--surface2)]"
+            >
+              🔗 딥링크 복사
+            </button>
+            <a
+              href={row.link_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs font-semibold hover:bg-[var(--surface2)]"
+            >
+              HF 원문 ↗
+            </a>
+          </div>
+        </div>
+
+        {/* Quick Model Switcher Pills */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-bold text-[var(--muted)]">주요 모델:</span>
+          {FEATURED_MODELS.map((name) => byName[name])
+            .filter(Boolean)
+            .map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => {
+                  setStageIdx(0);
+                  setCmdIdx(0);
+                  onSelectModel(r);
+                }}
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                  r.id === row.id
+                    ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                    : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
+                }`}
+              >
+                {r.model.replace(" Instruct", "").replace(" (+M3.1-Flash)", "")}
+              </button>
+            ))}
+        </div>
+
+        {/* PC Quick Selector Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <strong>🖥️ 내 PC:</strong>
+            <select
+              value={curPid || ""}
+              onChange={(e) => {
+                const p = HW_PRESETS.find((x) => x.id === e.target.value);
+                if (p) onChangeHw({ ...p.hw });
+              }}
+              className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 text-xs"
+            >
+              <option value="">커스텀 ({budget.effectiveGpuLabel})</option>
+              {HW_PRESETS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label} ({p.sub})
+                </option>
+              ))}
+            </select>
+            <button type="button" onClick={onGoHwSetup} className="rounded-md border border-[var(--border)] px-2 py-1 text-[11px]">
+              세부 스펙 수정 →
+            </button>
+          </div>
+          <span className="text-[var(--muted)]">
+            원본 <strong>{fmtGB(row.orig_gb)} GB</strong> ·{" "}
+            {row.inf.is_moe ? (
+              <>
+                <strong>{row.inf.params_b}B (활성 {row.inf.active_b}B)</strong>
+              </>
+            ) : (
+              <strong>{row.inf.params_b || "-"}B</strong>
+            )}{" "}
+            · 최대 문맥 <strong>{row.inf.max_ctx_k ? fmtCtxK(row.inf.max_ctx_k) : "-"}</strong>
+          </span>
+        </div>
+
+        {/* Live Perf Ribbon */}
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--border)] pt-2.5">
+          {perf.kind === "llm" ? (
+            <>
+              <span className="badge b-ok">⚡ Decode {fmtNum(perf.decodeTps)} tok/s</span>
+              <span className="badge b-nat">🚀 Prefill {fmtNum(perf.prefillTps, 0)} tok/s</span>
+              <span className="badge b-warn">⏱️ TTFT {fmtSecMs(perf.ttftSec)} ({fmtCtx(perf.promptLen)})</span>
+            </>
+          ) : perf.kind === "media" ? (
+            <span className="badge b-ok">⏱️ 예상 생성 {fmtSecMs(perf.totalSec)} ({perf.steps}스텝)</span>
+          ) : perf.kind === "rag" ? (
+            <span className="badge b-ok">⚡ {fmtNum(perf.docsPerSec, 0)} 청크/초</span>
+          ) : (
+            <span className="badge b-ok">🎙️ RTF {perf.rtf.toFixed(2)}×</span>
+          )}
+          <span className="badge b-custom">⚙️ {cfg.engine.name} · {cfg.quant.label}</span>
+          <span className={`badge ${cfg.quantQuality.cls}`}>{cfg.quantQuality.badge}</span>
+          <span className={`badge ${perf.bottleneck.cls}`}>{perf.bottleneck.label}</span>
+        </div>
+      </section>
+
+      {/* Sub-navigation */}
+      <nav className="flex flex-wrap gap-1.5">
+        {subTabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => onChangeSubTab(t.id)}
+            className={`rounded-xl border px-3 py-1.5 text-xs font-bold ${
+              subTab === t.id
+                ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                : "border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface2)]"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
+
+      {/* Quick Quant Switcher Bar on Perf & Options */}
+      {(subTab === "perf" || subTab === "options") && (
+        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5 text-xs">
+          <span className="font-bold text-[var(--muted)]">양자화 빠른 전환:</span>
+          {cfg.allCands.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => pickQuant(c.id)}
+              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                cfg.quant.id === c.id
+                  ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                  : "border-[var(--border)] bg-[var(--surface2)]"
+              }`}
+            >
+              {c.label} ({c.wGb.toFixed(1)}G)
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* SUBTAB 1: 4 Scenarios & Engine Picker */}
+      {subTab === "scenarios" && (
+        <div className="space-y-4">
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+            {cfg.scenarios.map((sc) => {
+              const active = sc.id === cfg.scenario.id;
+              return (
+                <button
+                  key={sc.id}
+                  type="button"
+                  onClick={() => pickScenario(sc.id)}
+                  className={`flex flex-col justify-between rounded-xl border p-4 text-left transition ${
+                    active
+                      ? "border-[var(--accent)] bg-[var(--accent-soft)] ring-2 ring-[var(--accent)]/30"
+                      : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]"
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-sm font-extrabold">{sc.icon} {sc.title}</span>
+                    </div>
+                    <span className={`badge mt-1.5 ${sc.tagCls}`}>{sc.tag}</span>
+                    <div className="mt-2.5 space-y-1 text-xs">
+                      <div><strong>양자화:</strong> {sc.quantLabel} ({sc.wGb.toFixed(1)}G)</div>
+                      <div><strong>엔진:</strong> {taxonomy.engines[sc.engineId]?.name || sc.engineId}</div>
+                      <div><strong>요구:</strong> VRAM {sc.vramReq.toFixed(0)}G · RAM {fmtRam(sc.ramReq)}{sc.nvmeSpillGb > 0 ? ` + NVMe ${sc.nvmeSpillGb.toFixed(0)}G` : ""}</div>
+                    </div>
+                    <p className="mt-2 text-[11px] leading-relaxed text-[var(--muted)]">{sc.desc}</p>
+                  </div>
+                  {sc.warn && <div className="mt-2 rounded-lg bg-amber-500/10 p-2 text-[11px] text-[var(--warn)]">{sc.warn}</div>}
+                </button>
+              );
+            })}
+          </div>
+
+          <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+            <h3 className="mb-2 text-sm font-extrabold">⚙️ 추론 엔진 선택 (호환 엔진 하이라이트)</h3>
+            <div className="flex flex-wrap gap-1.5">
+              {Object.values(taxonomy.engines).map((e) => {
+                const compat = cfg.quantCompatEngines.includes(e.id);
+                const isSel = cfg.engineId === e.id;
+                return (
+                  <button
+                    key={e.id}
+                    type="button"
+                    onClick={() => {
+                      onChangeOverrides({ ...overrides, wbEngine: e.id });
+                      setCmdIdx(0);
+                    }}
+                    className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${
+                      isSel
+                        ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                        : compat
+                          ? "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
+                          : "border-[var(--border)] opacity-45"
+                    }`}
+                    title={e.tagline}
+                  >
+                    {e.name} {compat ? "✓" : ""}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-xs text-[var(--muted)]">
+              선택 엔진: <strong>{cfg.engine.name}</strong> — {cfg.engine.tagline}{" "}
+              <a href={cfg.engine.url} target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline">
+                공식 저장소 ↗
+              </a>
+            </p>
+          </section>
+        </div>
+      )}
+
+      {/* SUBTAB 2: Full Quantization Matrix */}
+      {subTab === "quants" && (
+        <section className="overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-extrabold">② 양자화별 전체 비교 매트릭스 (클릭 시 전 기능 자동 연동)</h3>
+              <p className="text-xs text-[var(--muted)]">행을 클릭하면 호환 엔진 · KV · 투기적 디코딩 · 예상 속도 · CLI 커맨드가 자동 정합됩니다.</p>
+            </div>
+          </div>
+          <table className="w-full border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-[var(--border)] bg-[var(--surface2)] text-[var(--muted)]">
+                <th className="p-2.5">양자화 포맷</th>
+                <th className="p-2.5">품질 등급</th>
+                <th className="p-2.5 text-right">가중치</th>
+                <th className="p-2.5">내 PC 적합도</th>
+                <th className="p-2.5">추천 엔진</th>
+                <th className="p-2.5">예상 속도</th>
+                <th className="p-2.5">최대 문맥 (Q8/Q4)</th>
+                <th className="p-2.5">링크</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border)]">
+              {matrix.map((m) => {
+                const isAct = m.cand.id === cfg.quant.id;
+                return (
+                  <tr
+                    key={m.cand.id}
+                    onClick={() => pickQuant(m.cand.id)}
+                    className={`cursor-pointer transition ${isAct ? "bg-[var(--accent-soft)]" : "hover:bg-[var(--surface2)]"}`}
+                  >
+                    <td className="p-2.5 font-bold">
+                      {isAct ? "▶ " : ""}
+                      {m.cand.label}
+                      <div className="text-[11px] font-normal text-[var(--muted)]">{m.cand.bpw} bpw</div>
+                      {m.hwWarn && <div className="text-[10px] text-[var(--warn)]">⚠ {m.hwWarn}</div>}
+                    </td>
+                    <td className="p-2.5"><span className={`badge ${m.quality.cls}`}>{m.quality.short}</span></td>
+                    <td className="p-2.5 text-right font-mono font-bold">{m.cand.wGb.toFixed(1)} GB</td>
+                    <td className="p-2.5 font-bold whitespace-nowrap">{m.fitLabel}</td>
+                    <td className="p-2.5">{m.bestEng.name}</td>
+                    <td className="p-2.5 font-mono">
+                      {m.perf?.kind === "llm"
+                        ? `${fmtNum(m.perf.decodeTps)} tok/s`
+                        : m.perf?.kind === "media"
+                          ? fmtSecMs(m.perf.totalSec)
+                          : m.perf?.kind === "rag"
+                            ? `${fmtNum(m.perf.docsPerSec, 0)}/s`
+                            : m.perf?.kind === "audio"
+                              ? `RTF ${m.perf.rtf.toFixed(2)}×`
+                              : "-"}
+                    </td>
+                    <td className="p-2.5 font-mono text-[11px]">
+                      {m.ctxCap ? `${fmtCtxK(m.ctxCap.maxQ8K)} / ${fmtCtxK(m.ctxCap.maxQ4K)}` : "-"}
+                    </td>
+                    <td className="p-2.5" onClick={(e) => e.stopPropagation()}>
+                      <a href={m.hf.url} target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline">
+                        {m.hf.label}
+                      </a>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      {/* SUBTAB 3: Roofline Performance & Context-Cliff Curve */}
+      {subTab === "perf" && (
+        <div className="space-y-4">
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-extrabold">③ Roofline 물리 성능 추정 ({cfg.simLabel})</h3>
+              {isLlm && (
+                <div className="flex flex-wrap items-center gap-1 text-xs">
+                  <span className="font-bold text-[var(--muted)]">프롬프트 길이:</span>
+                  {PROMPT_LEN_OPTS.map((opt) => (
+                    <button
+                      key={opt.v}
+                      type="button"
+                      onClick={() => onChangeOverrides({ ...overrides, wbPromptLen: opt.v })}
+                      className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                        cfg.promptLen === opt.v
+                          ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                          : "border-[var(--border)] bg-[var(--surface2)]"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {perf.kind === "llm" && (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-xl bg-[var(--surface2)] p-3">
+                  <div className="text-xs text-[var(--muted)]">Decode 속도</div>
+                  <div className="mt-1 text-xl font-extrabold text-[var(--ok)]">{fmtNum(perf.decodeTps)} tok/s</div>
+                  <div className="text-[11px] text-[var(--muted)]">TPOT {perf.tpotMs.toFixed(1)} ms · 범위 {fmtNum(perf.decodeRange[0])}~{fmtNum(perf.decodeRange[1])}</div>
+                </div>
+                <div className="rounded-xl bg-[var(--surface2)] p-3">
+                  <div className="text-xs text-[var(--muted)]">Prefill 속도</div>
+                  <div className="mt-1 text-xl font-extrabold text-[var(--accent)]">{fmtNum(perf.prefillTps, 0)} tok/s</div>
+                  <div className="text-[11px] text-[var(--muted)]">입력 {fmtCtx(perf.promptLen)} 기준</div>
+                </div>
+                <div className="rounded-xl bg-[var(--surface2)] p-3">
+                  <div className="text-xs text-[var(--muted)]">첫 토큰 지연 (TTFT)</div>
+                  <div className="mt-1 text-xl font-extrabold text-[var(--warn)]">{fmtSecMs(perf.ttftSec)}</div>
+                  <div className="text-[11px] text-[var(--muted)]">범위 {fmtSecMs(perf.ttftRange[0])} ~ {fmtSecMs(perf.ttftRange[1])}</div>
+                </div>
+                <div className="rounded-xl bg-[var(--surface2)] p-3">
+                  <div className="text-xs text-[var(--muted)]">메모리 계층 분배</div>
+                  <div className="mt-1 text-sm font-bold">
+                    VRAM {(perf.vramWeightGb + perf.vramKvGb + perf.vramSpecGb).toFixed(1)}G
+                  </div>
+                  <div className="text-[11px] text-[var(--muted)]">
+                    RAM {perf.ramOffloadGb.toFixed(1)}G · NVMe {perf.ssdSpillGb.toFixed(1)}G
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3 text-xs">
+              <div className="font-bold">{perf.bottleneck.label}</div>
+              <p className="mt-1 text-[var(--muted)]">{perf.bottleneck.detail}</p>
+              <ul className="mt-2 list-disc space-y-1 pl-4 text-[11px] text-[var(--muted)]">
+                {perf.formulaNotes.map((n, i) => (
+                  <li key={i}>{n}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          {isLlm && curve.length >= 2 && (
+            <ContextCurveChart
+              points={curve}
+              activePromptLen={cfg.promptLen}
+              onSelectPromptLen={(len) => onChangeOverrides({ ...overrides, wbPromptLen: len })}
+            />
+          )}
+        </div>
+      )}
+
+      {/* SUBTAB 4: Speculative Decoding, Attention, KV & Live CLI */}
+      {subTab === "options" && (
+        <div className="space-y-4">
+          <div className="grid gap-3 lg:grid-cols-3">
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+              <h4 className="mb-2 text-xs font-extrabold">🚀 투기적 디코딩 (9종)</h4>
+              <div className="flex flex-wrap gap-1.5">
+                {Object.values(taxonomy.specDecoders).map((sp) => {
+                  const ok =
+                    sp.id === "none" ||
+                    (cfg.arch?.specSupport.includes(sp.id) && cfg.engine.specMethods.includes(sp.id));
+                  return (
+                    <button
+                      key={sp.id}
+                      type="button"
+                      disabled={!ok}
+                      onClick={() => onChangeOverrides({ ...overrides, wbSpec: sp.id })}
+                      className={`rounded-lg border px-2 py-1 text-[11px] font-semibold disabled:opacity-35 ${
+                        cfg.specId === sp.id
+                          ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                          : "border-[var(--border)] bg-[var(--surface2)]"
+                      }`}
+                      title={sp.desc}
+                    >
+                      {sp.short}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+              <h4 className="mb-2 text-xs font-extrabold">⚡ 어텐션 커널 (10종)</h4>
+              <div className="flex flex-wrap gap-1.5">
+                {Object.values(taxonomy.attentionKernels).map((ak) => {
+                  const ok = ak.id === "auto" || ak.platforms.includes(cfg.simHw.plat);
+                  return (
+                    <button
+                      key={ak.id}
+                      type="button"
+                      disabled={!ok}
+                      onClick={() => onChangeOverrides({ ...overrides, wbAttn: ak.id })}
+                      className={`rounded-lg border px-2 py-1 text-[11px] font-semibold disabled:opacity-35 ${
+                        cfg.attnId === ak.id
+                          ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                          : "border-[var(--border)] bg-[var(--surface2)]"
+                      }`}
+                      title={ak.desc}
+                    >
+                      {ak.short}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+              <h4 className="mb-2 text-xs font-extrabold">🧊 KV 캐시 정밀도</h4>
+              <div className="flex flex-wrap gap-1.5">
+                {cfg.engine.kvTypes.map((kv) => (
+                  <button
+                    key={kv}
+                    type="button"
+                    onClick={() => onChangeOverrides({ ...overrides, wbKv: kv })}
+                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
+                      cfg.kv === kv
+                        ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                        : "border-[var(--border)] bg-[var(--surface2)]"
+                    }`}
+                  >
+                    {kv}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5">
+                {cmds.map((c, idx) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setCmdIdx(idx)}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${
+                      idx === cmdIdx
+                        ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                        : "border-[var(--border)] bg-[var(--surface2)]"
+                    }`}
+                  >
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+              {activeCmd && (
+                <button
+                  type="button"
+                  onClick={() => copyText(activeCmd.code, "실행 CLI 커맨드를 복사했습니다!")}
+                  className="rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-bold text-white"
+                >
+                  📋 CLI 복사
+                </button>
+              )}
+            </div>
+            {activeCmd && (
+              <pre className="overflow-x-auto rounded-xl bg-slate-950 p-4 font-mono text-xs leading-relaxed text-slate-100">
+                <code>{activeCmd.code}</code>
+              </pre>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* SUBTAB 5: SVG Architecture Blueprint & Verified Official Docs */}
+      {subTab === "blueprint" && (
+        <div className="space-y-4">
+          <BlueprintSvg row={row} arch={cfg.arch} activeIdx={stageIdx} onSelectStage={setStageIdx} />
+
+          {cfg.arch && (
+            <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 text-xs space-y-2">
+              <h3 className="text-sm font-extrabold">📐 {cfg.arch.name}</h3>
+              <p className="text-[var(--muted)]">{cfg.arch.summary}</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <div className="rounded-lg bg-[var(--surface2)] p-2.5"><strong>KV/메모리:</strong> {cfg.arch.kvNote}</div>
+                <div className="rounded-lg bg-[var(--surface2)] p-2.5"><strong>성능 핵심:</strong> {cfg.arch.perfNote}</div>
+              </div>
+              <div className="flex flex-wrap gap-2 pt-2">
+                <a
+                  href={`https://huggingface.co/${repoId}/raw/main/config.json`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-lg border border-[var(--border)] px-2.5 py-1 font-semibold text-[var(--accent)] hover:bg-[var(--surface2)]"
+                >
+                  HF config.json 원문 ↗
+                </a>
+                {cfg.arch.docs.map((d, i) => (
+                  <a
+                    key={i}
+                    href={d.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-lg border border-[var(--border)] px-2.5 py-1 font-semibold hover:bg-[var(--surface2)]"
+                  >
+                    {d.label} ↗
+                  </a>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

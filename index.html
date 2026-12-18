@@ -1,67 +1,16 @@
 <!doctype html>
-<html lang="ko">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>2026-12 오픈웨이트 AI 모델 &amp; 데이터셋 마스터 아카이브 (434종 · 50.92 TB)</title>
-  <link rel="stylesheet" href="assets/css/app.css">
-</head>
-<body>
-<header class="hero">
-  <div class="hero-inner">
-    <div>
-      <h1>2026-12 오픈웨이트 AI 모델 &amp; 데이터셋 마스터 아카이브</h1>
-      <p>원본 가중치(BF16/FP16 최우선 · 네이티브 FP8/MXFP4) 실측 · <strong>모델별 최저(극한)~최상 시나리오 · 커스텀 엔진(Strata/Basalt/Maya/Infernix) · 투기적 디코딩·어텐션 · 성능 시뮬레이터 · 아키텍처 설계도</strong></p>
-    </div>
-    <div class="hero-actions">
-      <a class="btn btn-primary" href="./OPEN-WEIGHT-MODEL-ARK-20261218.xlsx" download>⬇ 엑셀 (.xlsx)</a>
-      <button class="btn btn-ghost" id="btnExportCsv">📄 선택 CSV</button>
-      <button class="btn btn-ghost" id="btnShareUrl">🔗 선택 URL</button>
-      <button class="btn btn-ghost" id="btnTheme">🌙 다크모드</button>
-    </div>
-  </div>
-</header>
-
-<div class="sticky-bar">
-  <div class="basket-inner">
-    <div class="basket-stats">
-      <span class="stat-pill" id="selSummary">✅ 선택 0종 · 0.00 GB (0.00 TB)</span>
-      <span class="stat-pill muted" id="allSummary">전체 434종 · 50,921.73 GB (50.92 TB)</span>
-      <div class="budget-box">
-        <span>목표 용량</span>
-        <input type="number" id="targetTb" value="30" min="1" max="500" step="1" aria-label="목표 용량 TB">
-        <span>TB</span>
-        <div class="progress-track"><div class="progress-fill" id="budgetBar"></div></div>
-        <strong id="budgetPct">0.0%</strong>
-      </div>
-    </div>
-    <div class="basket-actions">
-      <button class="btn btn-outline btn-sm" id="btnOnlySelGlobal">체크 항목만 보기</button>
-      <button class="btn btn-outline btn-sm" id="btnClearSel">선택 초기화</button>
-    </div>
-  </div>
-  <nav class="tabs-wrap" id="tabsBar" aria-label="주요 뷰 탐색"></nav>
-</div>
-
-<main class="main" id="appMain"></main>
-
-<div class="modal-backdrop" id="cmdModal" role="dialog" aria-modal="true" aria-label="실행 명령 및 호환성 빠른 보기">
-  <div class="modal-box" id="cmdModalBox"></div>
-</div>
-
-<div class="toast" id="toast" role="status" aria-live="polite"></div>
-
-<!-- Static data bundles (compatible with both GitHub Pages HTTPS and offline file://) -->
-<script src="data/taxonomy.js"></script>
-<script src="data/catalog.js"></script>
-<!-- Modular application scripts -->
-<script src="assets/js/state.js"></script>
-<script src="assets/js/engine.js"></script>
-<script src="assets/js/perf.js"></script>
-<script src="assets/js/commands.js"></script>
-<script src="assets/js/blueprint.js"></script>
-<script src="assets/js/views-catalog.js"></script>
-<script src="assets/js/view-workbench.js"></script>
-<script src="assets/js/main.js"></script>
-</body>
+<html lang="ko" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>2026-12 오픈웨이트 AI 모델 방주 · 워크벤치 & PC 맞춤 추천 (434종)</title>
+    <meta
+      name="description"
+      content="434종 오픈웨이트 AI 모델 원본 가중치 아카이브, 클릭식 PC 맞춤 추천, 모델 워크벤치(최저~최상 시나리오·13종 커스텀 엔진·양자화 매트릭스·Roofline 성능 시뮬레이터·SVG 아키텍처 설계도)"
+    />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
 </html>
