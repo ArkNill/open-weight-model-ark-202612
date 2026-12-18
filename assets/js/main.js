@@ -42,18 +42,34 @@
     const bar = document.getElementById("tabsBar");
     if (!bar) return;
     const cnts = countRunnableForHw();
-    const tabs = [
-      { key: "summary", label: "📊 0. 요약", count: ALL_ROWS.length, cls: "" },
+    const sheetShort = {
+      s1: "1. 일반·MoE·미디어",
+      s2: "2. 무검열·Cyber",
+      s3: "3. 어댑터·LoRA",
+      s4: "4. 데이터셋",
+    };
+    const primaryTabs = [
+      { key: "summary", label: "📊 0. 요약", count: `${ALL_ROWS.length}`, cls: "" },
       { key: "rec", label: "🛠️ 내 PC 맞춤 추천", count: `${cnts.ok}종`, cls: "tab-rec" },
-      { key: "workbench", label: "🔬 모델 워크벤치", count: "시나리오·성능·설계도", cls: "tab-wb" },
+      { key: "workbench", label: "🔬 모델 워크벤치", count: `${cnts.total}종`, cls: "tab-wb" },
       { key: "roadmap", label: "🗺️ 아키텍처 로드맵", count: "2024→2026", cls: "tab-map" },
-      ...SHEETS.map(s => ({ key: s.key, label: `${s.icon} ${s.label}`, count: s.rows.length, cls: "" })),
     ];
-    bar.innerHTML = tabs.map(t => `
+    const sheetTabs = SHEETS.map(s => ({
+      key: s.key,
+      label: `${s.icon} ${sheetShort[s.key] || s.label}`,
+      count: `${s.rows.length}`,
+      cls: "",
+    }));
+    const mkBtn = t => `
       <button class="tab-btn ${t.cls} ${state.tab === t.key ? "active" : ""}" data-tab="${t.key}">
-        ${escHtml(t.label)} <span class="tab-cnt">${escHtml(t.count)}</span>
-      </button>
-    `).join("");
+        <span>${escHtml(t.label)}</span><span class="tab-cnt">${escHtml(t.count)}</span>
+      </button>`;
+
+    bar.innerHTML = `
+      <div class="tab-group">${primaryTabs.map(mkBtn).join("")}</div>
+      <span class="tab-sep" aria-hidden="true"></span>
+      <div class="tab-group">${sheetTabs.map(mkBtn).join("")}</div>
+    `;
 
     bar.querySelectorAll(".tab-btn").forEach(btn => {
       btn.onclick = () => {
