@@ -192,7 +192,11 @@
     if (v >= 1000) return v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     return v.toFixed(2);
   }
+  const DECIMAL_TB_TO_TIB = 1e12 / Math.pow(1024, 4);
+  const DECIMAL_GB_TO_TIB = 1e9 / Math.pow(1024, 4);
   function fmtTB(gb) { return (gb / 1000).toFixed(2); }
+  function fmtTiB(gb) { return (gb * DECIMAL_GB_TO_TIB).toFixed(2); }
+  function fmtTbAsTiB(tb) { return (tb * DECIMAL_TB_TO_TIB).toFixed(2); }
   function fmtMem(gb) {
     if (gb >= 1000) return `${(gb / 1024).toFixed(2)} TB`;
     return `${gb.toFixed(1)} GB`;
@@ -351,6 +355,8 @@
     saveWb,
     fmtGB,
     fmtTB,
+    fmtTiB,
+    fmtTbAsTiB,
     fmtMem,
     fmtRam,
     fmtCtxK,

@@ -5,7 +5,7 @@
     SHEETS, ALL_ROWS, ROW_BY_ID, LORA_ROWS,
     HW_PRESETS, PRESET_GROUPS, PLATFORMS, PLAT_BY_ID, VRAM_OPTS, GPU_CNT_OPTS, RAM_OPTS, CTX_OPTS, MODE_OPTS, DOMAIN_OPTS,
     state, getEval, getHwBudget, getArchFamily, activePresetId, buildRecommendedStacks, buildCommands,
-    escHtml, fmtGB, fmtTB, fmtMem, fmtRam, fmtCtx, fmtCtxK, modBadge, precBadge,
+    escHtml, fmtGB, fmtTB, fmtTiB, fmtMem, fmtRam, fmtCtx, fmtCtxK, modBadge, precBadge,
   } = APP;
 
   function roleLabel(inf) {
@@ -74,7 +74,7 @@
       const sgb = s.rows.reduce((a, r) => a + r.orig_gb, 0);
       return `
         <div class="bar-row">
-          <div class="bar-top"><span>${s.icon} ${escHtml(s.label)} (${s.rows.length}종)</span><span>${fmtGB(sgb)} GB (${fmtTB(sgb)} TB · ${(sgb / totGb * 100).toFixed(1)}%)</span></div>
+          <div class="bar-top"><span>${s.icon} ${escHtml(s.label)} (${s.rows.length}종)</span><span>${fmtGB(sgb)} GB (${fmtTB(sgb)} TB · ${fmtTiB(sgb)} TiB · ${(sgb / totGb * 100).toFixed(1)}%)</span></div>
           <div class="bar-bg"><div class="bar-fg" style="width:${Math.max(1.5, sgb / totGb * 100).toFixed(1)}%"></div></div>
         </div>`;
     }).join("");
@@ -117,9 +117,16 @@
 
       <div class="kpi-grid">
         <div class="kpi"><div class="label">전체 공개 아카이브</div><div class="val">${ALL_ROWS.length}종</div><div class="sub">4개 시트 · 원본 가중치 실측</div></div>
-        <div class="kpi"><div class="label">전체 원본 합계 (10진법)</div><div class="val">${fmtTB(totGb)} TB</div><div class="sub">${fmtGB(totGb)} GB (1 TB = 1,000 GB)</div></div>
-        <div class="kpi"><div class="label">현재 체크 선택 합계</div><div class="val">${fmtTB(selGb)} TB</div><div class="sub">${selRows.length}종 선택 · ${fmtGB(selGb)} GB</div></div>
+        <div class="kpi"><div class="label">전체 원본 합계 (10진법)</div><div class="val">${fmtTB(totGb)} TB</div><div class="sub">${fmtGB(totGb)} GB · OS ≈ ${fmtTiB(totGb)} TiB (1 TB = 1,000 GB)</div></div>
+        <div class="kpi"><div class="label">현재 체크 선택 합계</div><div class="val">${fmtTB(selGb)} TB</div><div class="sub">${selRows.length}종 선택 · ${fmtGB(selGb)} GB · OS ≈ ${fmtTiB(selGb)} TiB</div></div>
         <div class="kpi"><div class="label">내 PC 기준 구동 가능</div><div class="val">${cnts.ok} / ${cnts.total}종</div><div class="sub">풀상주 ${cnts.full} · 하이브리드 ${cnts.hybrid}</div></div>
+      </div>
+
+      <div class="card" style="padding:12px 16px;margin-bottom:16px;font-size:.82rem;line-height:1.55;color:var(--muted);">
+        <strong style="color:var(--text);">💡 용량 단위 안내 (10진법 TB vs Windows/OS 표기 TiB):</strong>
+        방주의 모든 원본 보관 용량은 HDD 제조사 스펙과 동일한 <strong>10진법(1 TB = 1,000 GB)</strong>입니다.
+        예를 들어 <strong>24 TB HDD</strong>는 Windows 탐색기에서 2진법 환산치인 <strong>약 21.8 TB(21.83 TiB)</strong>로 표시되지만,
+        다운로드한 모델 폴더도 똑같이 ~9.1% 작게 표시되므로 상단 계산기에는 <strong>HDD 스펙 그대로(예: 24 TB, 파일시스템 여유 고려 23~23.5 TB)</strong> 입력해 비교하시면 됩니다.
       </div>
 
       <div class="summary-grid">

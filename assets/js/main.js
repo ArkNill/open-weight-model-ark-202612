@@ -5,7 +5,7 @@
     SHEETS, ALL_ROWS, ROW_BY_ID, HW_PRESETS, PLAT_BY_ID, THEME_KEY,
     state, initState, saveSelections, saveHw, saveWb, getEval, countRunnableForHw,
     buildRecommendedStacks, resetWorkbenchOverridesForModel,
-    fmtGB, fmtTB, fmtCtxK, escHtml, showToast,
+    fmtGB, fmtTB, fmtTiB, fmtTbAsTiB, fmtCtxK, escHtml, showToast,
   } = APP;
 
   function openWorkbenchForModel(modelId, subTab) {
@@ -26,7 +26,9 @@
     const pct = (selTb / target) * 100;
 
     const sumEl = document.getElementById("selSummary");
-    if (sumEl) sumEl.textContent = `✅ 선택 ${selRows.length}종 · ${fmtGB(selGb)} GB (${selTb.toFixed(2)} TB)`;
+    if (sumEl) sumEl.textContent = `✅ 선택 ${selRows.length}종 · ${fmtGB(selGb)} GB (${selTb.toFixed(2)} TB · OS ≈ ${fmtTiB(selGb)} TiB)`;
+    const tibHintEl = document.getElementById("targetTibHint");
+    if (tibHintEl) tibHintEl.textContent = `(OS ≈ ${fmtTbAsTiB(target)} TiB)`;
     const pctEl = document.getElementById("budgetPct");
     if (pctEl) pctEl.textContent = `${pct.toFixed(1)}%`;
     const bar = document.getElementById("budgetBar");
