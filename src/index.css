@@ -1,18 +1,71 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: var(--ark-font-sans);
+  --font-mono: var(--ark-font-mono);
+  --text-3xs: calc(0.625rem * var(--ark-scale));
+  --text-3xs--line-height: 1.4;
+  --text-2xs: calc(0.6875rem * var(--ark-scale));
+  --text-2xs--line-height: 1.45;
+  --text-xs: calc(0.75rem * var(--ark-scale));
+  --text-xs--line-height: 1.45;
+  --text-sm: calc(0.875rem * var(--ark-scale));
+  --text-sm--line-height: 1.5;
+  --text-base: calc(1rem * var(--ark-scale));
+  --text-base--line-height: 1.55;
+  --text-lg: calc(1.125rem * var(--ark-scale));
+  --text-lg--line-height: 1.5;
+  --text-xl: calc(1.25rem * var(--ark-scale));
+  --text-xl--line-height: 1.4;
+  --text-2xl: calc(1.5rem * var(--ark-scale));
+  --text-2xl--line-height: 1.3;
+  --text-3xl: calc(1.875rem * var(--ark-scale));
+  --text-3xl--line-height: 1.25;
+}
+
 :root {
+  /* Display & typography tokens (root html stays 16px so layout spacing/breakpoints never drift) */
+  --ark-scale: 1;
+  --ark-limit: 112rem;
+  --ark-cell-y: 0.625rem;
+  --ark-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  --ark-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+
+  /* Light palette (WCAG 4.5:1 verified on both --surface and --surface2) */
   --bg: #f8fafc;
   --surface: #ffffff;
   --surface2: #f1f5f9;
-  --border: #e2e8f0;
+  --border: #cbd5e1;
   --text: #0f172a;
   --muted: #475569;
-  --accent: #2563eb;
+  --accent: #1d4ed8;
   --on-accent: #ffffff;
   --accent-soft: #eff6ff;
-  --ok: #16a34a;
-  --warn: #d97706;
-  --err: #dc2626;
+  --ok: #15803d;
+  --warn: #b45309;
+  --err: #b91c1c;
+
+  /* Semantic badge tokens (Light >= 4.86:1 on both --surface and --surface2) */
+  --b-ok-bg: rgba(22, 163, 74, 0.14);
+  --b-ok-fg: #166534;
+  --b-nat-bg: rgba(37, 99, 235, 0.14);
+  --b-nat-fg: #1e40af;
+  --b-warn-bg: rgba(217, 119, 6, 0.16);
+  --b-warn-fg: #92400e;
+  --b-err-bg: rgba(220, 38, 38, 0.14);
+  --b-err-fg: #991b1b;
+  --b-custom-bg: rgba(139, 92, 246, 0.14);
+  --b-custom-fg: #5b21b6;
+  --b-audio-bg: rgba(6, 182, 212, 0.14);
+  --b-audio-fg: #155e75;
+  --b-img-bg: rgba(236, 72, 153, 0.14);
+  --b-img-fg: #9d174d;
+  --b-3d-bg: rgba(20, 184, 166, 0.14);
+  --b-3d-fg: #115e59;
+  --b-sci-bg: rgba(249, 115, 22, 0.14);
+  --b-sci-fg: #9a3412;
+  --b-data-bg: rgba(100, 116, 139, 0.14);
+  --b-data-fg: #334155;
 }
 
 [data-theme="dark"] {
@@ -28,30 +81,72 @@
   --ok: #4ade80;
   --warn: #fbbf24;
   --err: #f87171;
+
+  /* Semantic badge tokens (Dark >= 5.18:1 on both --surface and --surface2) */
+  --b-ok-bg: rgba(22, 163, 74, 0.18);
+  --b-ok-fg: #4ade80;
+  --b-nat-bg: rgba(37, 99, 235, 0.20);
+  --b-nat-fg: #93c5fd;
+  --b-warn-bg: rgba(217, 119, 6, 0.20);
+  --b-warn-fg: #fbbf24;
+  --b-err-bg: rgba(220, 38, 38, 0.20);
+  --b-err-fg: #fecaca;
+  --b-custom-bg: rgba(139, 92, 246, 0.20);
+  --b-custom-fg: #c4b5fd;
+  --b-audio-bg: rgba(6, 182, 212, 0.20);
+  --b-audio-fg: #67e8f9;
+  --b-img-bg: rgba(236, 72, 153, 0.20);
+  --b-img-fg: #fbcfe8;
+  --b-3d-bg: rgba(20, 184, 166, 0.20);
+  --b-3d-fg: #5eead4;
+  --b-sci-bg: rgba(249, 115, 22, 0.20);
+  --b-sci-fg: #fed7aa;
+  --b-data-bg: rgba(100, 116, 139, 0.22);
+  --b-data-fg: #cbd5e1;
+}
+
+/* Display preference data-attribute overrides */
+[data-font-scale="lg"] {
+  --ark-scale: 1.125;
+}
+[data-font-scale="xl"] {
+  --ark-scale: 1.25;
+}
+
+[data-layout-width="focused"] {
+  --ark-limit: 80rem;
+}
+[data-layout-width="wide"] {
+  --ark-limit: min(96vw, 138rem);
+}
+
+[data-density="compact"] {
+  --ark-cell-y: 0.35rem;
+}
+
+[data-font-face="pretendard"] {
+  --ark-font-sans: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --border: #64748b;
+    --muted: #334155;
+  }
+  [data-theme="dark"] {
+    --border: #64748b;
+    --muted: #cbd5e1;
+  }
 }
 
 html,
 body {
   background-color: var(--bg);
   color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Pretendard", "Noto Sans KR", sans-serif;
+  font-family: var(--ark-font-sans);
   margin: 0;
   min-height: 100vh;
-  scroll-padding-top: 96px;
-}
-
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
-}
-
-.nvme-hatch {
-  background-image: repeating-linear-gradient(
-    -45deg,
-    rgba(239, 68, 68, 0.85),
-    rgba(239, 68, 68, 0.85) 5px,
-    rgba(185, 28, 28, 0.45) 5px,
-    rgba(185, 28, 28, 0.45) 10px
-  );
+  scroll-padding-top: calc(6.5rem + (var(--ark-scale) - 1) * 4rem);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -62,24 +157,102 @@ body {
   }
 }
 
-/* Semantic badge classes shared with core engine cls tokens */
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border-radius: 9999px;
-  font-size: 0.72rem;
-  font-weight: 700;
-  white-space: nowrap;
+@layer components {
+  .ark-shell {
+    width: 100%;
+    max-width: var(--ark-limit);
+    margin-inline: auto;
+  }
+
+  .ark-dock {
+    container: dock / inline-size;
+    font-size: calc(1rem * var(--ark-scale));
+  }
+
+  .ark-dock-compact {
+    display: block;
+  }
+  .ark-dock-full {
+    display: none;
+  }
+
+  @container dock (min-width: 58em) {
+    .ark-dock-compact {
+      display: none;
+    }
+    .ark-dock-full {
+      display: block;
+    }
+  }
+
+  .ark-catalog-scope {
+    container: catalog / inline-size;
+    font-size: calc(1rem * var(--ark-scale));
+  }
+
+  .ark-cat-summary-auto {
+    display: block;
+  }
+  .ark-cat-table-auto {
+    display: none;
+  }
+
+  @container catalog (min-width: 56em) {
+    .ark-cat-summary-auto {
+      display: none;
+    }
+    .ark-cat-table-auto {
+      display: block;
+    }
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .nvme-hatch {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      rgba(239, 68, 68, 0.85),
+      rgba(239, 68, 68, 0.85) 5px,
+      rgba(185, 28, 28, 0.45) 5px,
+      rgba(185, 28, 28, 0.45) 10px
+    );
+  }
+
+  /* Semantic badge classes shared with core engine cls tokens */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 9999px;
+    font-size: calc(0.72rem * var(--ark-scale));
+    line-height: 1.35;
+    font-weight: 700;
+    white-space: nowrap;
+    max-width: 100%;
+  }
+
+  .badge-wrap {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .b-ok, .b-bf16 { background: var(--b-ok-bg); color: var(--b-ok-fg); }
+  .b-nat, .b-text { background: var(--b-nat-bg); color: var(--b-nat-fg); }
+  .b-warn, .b-priv { background: var(--b-warn-bg); color: var(--b-warn-fg); }
+  .b-err { background: var(--b-err-bg); color: var(--b-err-fg); }
+  .b-custom, .b-mm { background: var(--b-custom-bg); color: var(--b-custom-fg); }
+  .b-audio { background: var(--b-audio-bg); color: var(--b-audio-fg); }
+  .b-img { background: var(--b-img-bg); color: var(--b-img-fg); }
+  .b-3d { background: var(--b-3d-bg); color: var(--b-3d-fg); }
+  .b-sci { background: var(--b-sci-bg); color: var(--b-sci-fg); }
+  .b-data { background: var(--b-data-bg); color: var(--b-data-fg); }
 }
-.b-ok, .b-bf16 { background: rgba(22, 163, 74, 0.16); color: var(--ok); }
-.b-nat, .b-text { background: rgba(37, 99, 235, 0.16); color: var(--accent); }
-.b-warn, .b-priv { background: rgba(217, 119, 6, 0.18); color: var(--warn); }
-.b-err { background: rgba(220, 38, 38, 0.18); color: var(--err); }
-.b-custom, .b-mm { background: rgba(139, 92, 246, 0.18); color: #a78bfa; }
-.b-audio { background: rgba(6, 182, 212, 0.18); color: #22d3ee; }
-.b-img { background: rgba(236, 72, 153, 0.18); color: #f472b6; }
-.b-3d { background: rgba(20, 184, 166, 0.18); color: #2dd4bf; }
-.b-sci { background: rgba(249, 115, 22, 0.18); color: #fb923c; }
-.b-data { background: rgba(100, 116, 139, 0.18); color: var(--muted); }
+
+/* Compact density override for data cells only (preserves font size, button targets, and empty-state colSpan padding) */
+[data-density="compact"] .ark-table :is(th, td):not([colspan]) {
+  padding-top: var(--ark-cell-y);
+  padding-bottom: var(--ark-cell-y);
+}

@@ -74,8 +74,8 @@ export const CompareView: React.FC<Props> = ({
               비교 전제: <strong>같은 PC ({budget.effectiveGpuLabel}) · 모델별 자동 추천</strong> · 기준 입력 {fmtCtx(comparePrompt)}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-0.5 text-[11px]">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-0.5 text-2xs">
               {([2048, 8192] as const).map((pLen) => (
                 <button
                   key={pLen}
@@ -92,7 +92,7 @@ export const CompareView: React.FC<Props> = ({
             <select
               value={pickSlug}
               onChange={(e) => setPickSlug(e.target.value)}
-              className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 text-xs"
+              className="min-w-0 max-w-full rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 text-xs"
             >
               <option value="">+ 비교 모델 추가 (최대 4종)</option>
               {runnable.map((r) => (
@@ -153,7 +153,7 @@ export const CompareView: React.FC<Props> = ({
         </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--surface)]">
-          <table className="w-full border-collapse text-left text-xs">
+          <table className="ark-table w-full border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-[var(--border)] bg-[var(--surface2)]">
                 <th className="w-36 p-3 font-bold text-[var(--muted)]">비교 항목</th>
@@ -162,7 +162,7 @@ export const CompareView: React.FC<Props> = ({
                     <div className="flex items-start justify-between gap-1">
                       <div>
                         {colIdx === 0 && (
-                          <span className="mb-1 inline-block rounded bg-[var(--accent-soft)] px-1.5 py-0.2 text-[10px] font-bold text-[var(--accent)]">
+                          <span className="mb-1 inline-block rounded bg-[var(--accent-soft)] px-1.5 py-0.2 text-3xs font-bold text-[var(--accent)]">
                             기준 모델
                           </span>
                         )}
@@ -171,7 +171,7 @@ export const CompareView: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => removeModel(row.slug)}
-                        className="rounded px-1.5 py-0.5 text-[11px] text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--err)]"
+                        className="rounded px-1.5 py-0.5 text-2xs text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--err)]"
                         aria-label={`${row.model} 비교에서 제거`}
                       >
                         ✕
@@ -184,7 +184,7 @@ export const CompareView: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={() => onOpenWorkbench(row)}
-                      className="mt-2 rounded-md bg-[var(--accent)] px-2 py-1 text-[11px] font-semibold text-[var(--on-accent)]"
+                      className="mt-2 rounded-md bg-[var(--accent)] px-2 py-1 text-2xs font-semibold text-[var(--on-accent)]"
                     >
                       🔬 워크벤치 열기
                     </button>
@@ -228,28 +228,28 @@ export const CompareView: React.FC<Props> = ({
                           ) : (
                             <div className="font-sans font-bold text-[var(--warn)]">⚠️ 문맥 초과 (입력 축소 필요)</div>
                           )}
-                          <div className="text-[11px] text-[var(--muted)]">
+                          <div className="text-2xs text-[var(--muted)]">
                             Decode {fmtNum(perf.decodeTps)} tok/s · TTFT {fmtSecMs(perf.ttftSec)}
                           </div>
-                          {deltaTxt && <div className={`font-sans text-[11px] font-bold ${deltaCls}`}>{deltaTxt}</div>}
+                          {deltaTxt && <div className={`font-sans text-2xs font-bold ${deltaCls}`}>{deltaTxt}</div>}
                         </div>
                       ) : perf?.kind === "media" ? (
                         <div>
                           <div>⏱️ {fmtSecMs(perf.totalSec)} ({perf.steps}스텝)</div>
-                          {deltaTxt && <div className="font-sans text-[11px] text-[var(--muted)]">{deltaTxt}</div>}
+                          {deltaTxt && <div className="font-sans text-2xs text-[var(--muted)]">{deltaTxt}</div>}
                         </div>
                       ) : perf?.kind === "rag" ? (
                         <div>
                           <div>⚡ {fmtNum(perf.docsPerSec, 0)} 청크/초</div>
-                          {deltaTxt && <div className="font-sans text-[11px] text-[var(--muted)]">{deltaTxt}</div>}
+                          {deltaTxt && <div className="font-sans text-2xs text-[var(--muted)]">{deltaTxt}</div>}
                         </div>
                       ) : perf?.kind === "audio" ? (
                         <div>
                           <div>🎙️ RTF {perf.rtf.toFixed(2)}×</div>
-                          {deltaTxt && <div className="font-sans text-[11px] text-[var(--muted)]">{deltaTxt}</div>}
+                          {deltaTxt && <div className="font-sans text-2xs text-[var(--muted)]">{deltaTxt}</div>}
                         </div>
                       ) : perf?.kind === "unsupported" ? (
-                        <span className="font-sans text-[11px] text-[var(--muted)]">ℹ️ 미지원 ({perf.roleLabel})</span>
+                        <span className="font-sans text-2xs text-[var(--muted)]">ℹ️ 미지원 ({perf.roleLabel})</span>
                       ) : (
                         "-"
                       )}

@@ -68,19 +68,24 @@ export const BasketDrawer: React.FC<Props> = ({
   if (!open) return null;
 
   return (
-    <div className="mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-xs shadow-xl">
+    <div className="mt-2 max-h-[min(72dvh,580px)] overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-xs shadow-xl">
       {/* Header & Actions */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-2.5">
-        <div>
+        <div className="min-w-0">
           <strong className="text-sm">📦 보관함 &amp; HDD 용량 플래너 ({selRows.length}종)</strong>
-          <div className="mt-0.5 text-[11px] text-[var(--muted)] tabular-nums">
-            원본 합계 <strong>{fmtGB(selGb)} GB</strong> ({fmtTB(selGb)} TB · OS ≈ {fmtTiB(selGb)} TiB) · 목표{" "}
-            <strong>{targetTb} TB</strong> (OS ≈ {fmtTbAsTiB(targetTb)} TiB) 대비{" "}
-            <strong className={storageBudget.isOver ? "text-[var(--err)]" : "text-[var(--ok)]"}>
-              {storageBudget.isOver
-                ? `⛔ ${Math.abs(storageBudget.remainingTb).toFixed(2)} TB 초과`
-                : `${storageBudget.remainingTb.toFixed(2)} TB 남음`}
-            </strong>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-[var(--muted)] tabular-nums">
+            <span className="whitespace-nowrap">
+              원본 합계 <strong>{fmtGB(selGb)} GB</strong> ({fmtTB(selGb)} TB · OS ≈ {fmtTiB(selGb)} TiB)
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="whitespace-nowrap">
+              목표 <strong>{targetTb} TB</strong> (OS ≈ {fmtTbAsTiB(targetTb)} TiB) 대비{" "}
+              <strong className={storageBudget.isOver ? "text-[var(--err)]" : "text-[var(--ok)]"}>
+                {storageBudget.isOver
+                  ? `⛔ ${Math.abs(storageBudget.remainingTb).toFixed(2)} TB 초과`
+                  : `${storageBudget.remainingTb.toFixed(2)} TB 남음`}
+              </strong>
+            </span>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -153,7 +158,7 @@ export const BasketDrawer: React.FC<Props> = ({
           </label>
         </div>
         {sheetSubtotals.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 text-[11px] text-[var(--muted)] tabular-nums">
+          <div className="flex flex-wrap gap-1.5 text-2xs text-[var(--muted)] tabular-nums">
             {sheetSubtotals.map((st) => (
               <span key={st.key} className="rounded bg-[var(--surface)] px-2 py-0.5">
                 {st.label}: <strong>{st.count}종</strong> ({fmtGB(st.gb)}G)
@@ -190,7 +195,7 @@ export const BasketDrawer: React.FC<Props> = ({
             {savedPlans.map((p) => (
               <span
                 key={p.id}
-                className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2 py-0.5 text-[11px]"
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2 py-0.5 text-2xs"
               >
                 <button
                   type="button"
@@ -225,7 +230,7 @@ export const BasketDrawer: React.FC<Props> = ({
             <div key={r.id} className="flex items-center justify-between gap-2 py-1.5">
               <div className="min-w-0">
                 <span className="font-bold">{r.model}</span>
-                <span className="ml-2 font-mono text-[11px] text-[var(--muted)] tabular-nums">
+                <span className="ml-2 font-mono text-2xs text-[var(--muted)] tabular-nums">
                   {r.sheetLabel || r.sheetKey} · {fmtGB(r.orig_gb, r.sheetKey === "s4")} GB
                 </span>
               </div>
@@ -234,7 +239,7 @@ export const BasketDrawer: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => onOpenWorkbench(r)}
-                    className="rounded-md bg-[var(--accent)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]"
+                    className="rounded-md bg-[var(--accent)] px-2 py-0.5 text-2xs font-bold text-[var(--on-accent)]"
                     aria-label={`${r.model} 워크벤치에서 분석`}
                   >
                     🔬
@@ -243,7 +248,7 @@ export const BasketDrawer: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => onToggleSelect(r.id)}
-                  className="rounded-md border border-[var(--border)] px-1.5 py-0.5 text-[11px] text-[var(--muted)] hover:text-[var(--err)]"
+                  className="rounded-md border border-[var(--border)] px-1.5 py-0.5 text-2xs text-[var(--muted)] hover:text-[var(--err)]"
                   aria-label={`${r.model} 보관함에서 제거`}
                 >
                   ✕

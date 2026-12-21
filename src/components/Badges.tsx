@@ -17,7 +17,7 @@ export const ModBadge: React.FC<{ mod: Modality }> = ({ mod }) => {
   return <span className={`badge ${cls}`}>{mod}</span>;
 };
 
-export const PrecBadge: React.FC<{ prec: string; grp: PrecisionGroup }> = ({ prec, grp }) => {
+export const PrecBadge: React.FC<{ prec: string; grp: PrecisionGroup; wrap?: boolean }> = ({ prec, grp, wrap = false }) => {
   const cls =
     grp === "bf16"
       ? "b-bf16"
@@ -26,5 +26,5 @@ export const PrecBadge: React.FC<{ prec: string; grp: PrecisionGroup }> = ({ pre
         : grp === "unreleased" || grp === "compound"
           ? "b-priv"
           : "b-data";
-  return <span className={`badge ${cls}`}>{prec}</span>;
+  return <span className={`badge ${cls}${wrap ? " badge-wrap" : ""}`}>{prec}</span>;
 };

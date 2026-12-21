@@ -31,6 +31,8 @@ import type {
 } from "@core/types";
 import { BasketDrawer } from "@components/BasketDrawer";
 import { CommandPalette } from "@components/CommandPalette";
+import { DisplaySettings } from "@components/DisplaySettings";
+import { safeGetTheme, safeSetTheme } from "./display/storage";
 import { SummaryView } from "@views/SummaryView";
 import { RecommenderView } from "@views/RecommenderView";
 import { WorkbenchView } from "@views/WorkbenchView";
@@ -89,9 +91,7 @@ function loadSavedPlans(): SavedStoragePlan[] {
 export const App: React.FC = () => {
   const [data, setData] = useState<{ catalog: CatalogV3; taxonomy: TaxonomyV3 } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [theme, setTheme] = useState<"dark" | "light">(() =>
-    localStorage.getItem(STORAGE_THEME) === "light" ? "light" : "dark",
-  );
+  const [theme, setTheme] = useState<"dark" | "light">(() => safeGetTheme(STORAGE_THEME));
   const [view, setView] = useState<TopView>("summary");
   const [lastCatalogScope, setLastCatalogScope] = useState<CatalogScope>("all");
   const initialHw = useMemo(() => loadSavedHw(), []);
@@ -126,6 +126,7 @@ export const App: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [catalogMenuOpen, setCatalogMenuOpen] = useState(false);
   const [basketOpen, setBasketOpen] = useState(false);
+  const [displayOpen, setDisplayOpen] = useState(false);
   const [hashHydrated, setHashHydrated] = useState(false);
   const [toast, setToast] = useState<{ msg: string; undo?: () => void } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -149,11 +150,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    try {
-      localStorage.setItem(STORAGE_THEME, theme);
-    } catch {
-      /* ignore */
-    }
+    safeSetTheme(STORAGE_THEME, theme);
   }, [theme]);
 
   useEffect(() => {
@@ -170,6 +167,7 @@ export const App: React.FC = () => {
         setMobileMenuOpen(false);
         setBasketOpen(false);
         setCatalogMenuOpen(false);
+        setDisplayOpen(false);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -468,6 +466,7 @@ export const App: React.FC = () => {
       setMobileMenuOpen(false);
       setCatalogMenuOpen(false);
       setBasketOpen(false);
+      setDisplayOpen(false);
     },
     [pushHistoryRoute],
   );
@@ -484,6 +483,7 @@ export const App: React.FC = () => {
       setMobileMenuOpen(false);
       setCatalogMenuOpen(false);
       setBasketOpen(false);
+      setDisplayOpen(false);
       window.scrollTo({ top: 0, behavior: "smooth" });
     },
     [pushHistoryRoute],
@@ -615,13 +615,19 @@ export const App: React.FC = () => {
   return (
     <div className="min-h-screen pb-10">
       <header className="border-b border-[var(--border)] bg-[var(--surface)]">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2">
-          <div>
+        <div className="ark-shell flex flex-wrap items-center justify-between gap-2 px-4 py-2">
+          <div className="min-w-0">
             <h1 className="text-sm font-extrabold sm:text-base">
-              🗄️ 2026-12 오픈웨이트 AI 모델 방주 · 워크벤치 <span className="badge b-nat ml-1">v3.1</span>
+              🗄️ 2026-12 오픈웨이트 AI 모델 방주 · 워크벤치 <span className="badge b-nat ml-1">v3.2</span>
             </h1>
-            <p className="text-[11px] text-[var(--muted)] sm:text-xs tabular-nums">
-              {data.catalog.stats.totalItems}종 · {fmtGB(data.catalog.stats.totalOrigGb)} GB ({fmtTB(data.catalog.stats.totalOrigGb)} TB · OS ≈ {fmtTiB(data.catalog.stats.totalOrigGb)} TiB) · 100% 클릭식 · 정적 SPA
+            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-[var(--muted)] sm:text-xs tabular-nums">
+              <span className="whitespace-nowrap">{data.catalog.stats.totalItems}종</span>
+              <span aria-hidden="true">·</span>
+              <span className="whitespace-nowrap">
+                {fmtGB(data.catalog.stats.totalOrigGb)} GB ({fmtTB(data.catalog.stats.totalOrigGb)} TB · OS ≈ {fmtTiB(data.catalog.stats.totalOrigGb)} TiB)
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>100% 클릭식 · 정적 SPA</span>
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -632,6 +638,16 @@ export const App: React.FC = () => {
             >
               🔗 공유
             </button>
+            <DisplaySettings
+              open={displayOpen}
+              onToggle={() => {
+                setDisplayOpen((v) => !v);
+                setBasketOpen(false);
+                setCatalogMenuOpen(false);
+                setMobileMenuOpen(false);
+              }}
+              onClose={() => setDisplayOpen(false)}
+            />
             <button
               type="button"
               onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
@@ -643,116 +659,135 @@ export const App: React.FC = () => {
         </div>
       </header>
 
-      {/* Top Sticky Control Dock: Desktop 2-row (~77px, 6 Menus), Mobile 1-row (~44px) + Drawer */}
-      <div className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-xs">
-        <div className="mx-auto max-w-7xl px-3 py-1.5 sm:px-4">
-          {/* Mobile Compact Single-Row Bar (<768px) */}
-          <div className="flex items-center justify-between gap-1.5 md:hidden">
-            <div className="flex min-w-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setBasketOpen((v) => !v);
-                  setMobileMenuOpen(false);
-                }}
-                className="flex min-w-0 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2 py-1.5 text-xs font-bold tabular-nums"
-                aria-expanded={basketOpen}
-                title="선택 보관함 열기/닫기"
-              >
-                <span className="truncate">
-                  {storageBudget.isOver ? "⛔" : storageBudget.isWarn ? "⚠️" : "✅"} {selRows.length}종 · {fmtTB(selGb)}/{targetTb}TB
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => navigateView("rec")}
-                className="truncate rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2 py-1.5 text-[11px] font-semibold text-[var(--muted)]"
-                title={`PC 설정: ${hwBudget.effectiveGpuLabel}`}
-              >
-                🖥️ {pcShortLabel}
-              </button>
-            </div>
-            <div className="flex shrink-0 items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setPaletteOpen(true)}
-                className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 text-xs font-bold"
-                aria-label="빠른 검색"
-              >
-                🔍
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen((v) => !v);
-                  setBasketOpen(false);
-                }}
-                className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold ${
-                  mobileMenuOpen
-                    ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
-                    : "border-[var(--border)] bg-[var(--surface2)]"
-                }`}
-                aria-expanded={mobileMenuOpen}
-                aria-label="메뉴 열기"
-              >
-                {mobileMenuOpen ? "✕ 닫기" : "☰ 메뉴"}
-              </button>
-            </div>
-          </div>
-
-          {/* Mobile Collapsible Drawer (<768px) */}
-          {mobileMenuOpen && (
-            <div className="mt-2 space-y-2 border-t border-[var(--border)] pt-2 md:hidden">
-              <nav className="grid grid-cols-2 gap-1.5">
-                {navItems.map((t) => (
-                  <button
-                    key={t.label}
-                    type="button"
-                    onClick={() => navigateView(t.key)}
-                    aria-current={t.active ? "page" : undefined}
-                    className={`flex items-center justify-between rounded-lg border px-2.5 py-2 text-xs font-bold ${
-                      t.active
-                        ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
-                        : "border-[var(--border)] bg-[var(--surface2)]"
-                    }`}
-                  >
-                    <span className="truncate">{t.label}</span>
-                    <span className="rounded-full bg-black/15 px-1.5 text-[10px]">{t.count}</span>
-                  </button>
-                ))}
-              </nav>
-              <div className="flex flex-wrap gap-1 border-t border-[var(--border)] pt-2 text-[11px]">
+      {/* Top Sticky Control Dock: Container-Responsive (@container dock >= 58em full 2-row, < 58em compact 1-row) */}
+      <div className="ark-dock sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-xs">
+        <div className="ark-shell px-3 py-1.5 sm:px-4">
+          {/* Compact Single-Row Bar (<58em container width; prevents 768px@125% dock bloat) */}
+          <div className="ark-dock-compact">
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="flex min-w-0 flex-1 items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => navigateView("catalog")}
-                  className={`rounded-md border px-2 py-1 font-semibold ${
-                    view === "catalog"
+                  onClick={() => {
+                    setBasketOpen((v) => !v);
+                    setMobileMenuOpen(false);
+                    setDisplayOpen(false);
+                  }}
+                  className="flex min-w-0 shrink items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2 py-1.5 text-xs font-bold tabular-nums"
+                  aria-expanded={basketOpen}
+                  title="선택 보관함 열기/닫기"
+                >
+                  <span className="truncate">
+                    {storageBudget.isOver ? "⛔" : storageBudget.isWarn ? "⚠️" : "✅"} {selRows.length}종 · {fmtTB(selGb)}/{targetTb}TB
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateView("rec")}
+                  className="min-w-0 shrink truncate rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2 py-1.5 text-2xs font-semibold text-[var(--muted)]"
+                  title={`PC 설정: ${hwBudget.effectiveGpuLabel}`}
+                >
+                  🖥️ {pcShortLabel}
+                </button>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaletteOpen(true);
+                    setDisplayOpen(false);
+                  }}
+                  className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 text-xs font-bold"
+                  aria-label="빠른 검색"
+                >
+                  🔍
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen((v) => !v);
+                    setBasketOpen(false);
+                    setDisplayOpen(false);
+                  }}
+                  className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold ${
+                    mobileMenuOpen
                       ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                       : "border-[var(--border)] bg-[var(--surface2)]"
                   }`}
+                  aria-expanded={mobileMenuOpen}
+                  aria-label="메뉴 열기"
                 >
-                  전체 ({allRows.length})
+                  {mobileMenuOpen ? "✕ 닫기" : "☰ 메뉴"}
                 </button>
-                {data.catalog.sheets.map((s) => (
-                  <button
-                    key={s.key}
-                    type="button"
-                    onClick={() => navigateView(s.key)}
-                    className={`rounded-md border px-2 py-1 font-semibold ${
-                      view === s.key
-                        ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
-                        : "border-[var(--border)] bg-[var(--surface2)]"
-                    }`}
-                  >
-                    {s.icon} {sheetShort[s.key]} ({s.rows.length})
-                  </button>
-                ))}
               </div>
             </div>
-          )}
 
-          {/* Desktop Compact 2-Row Dock (>=768px) */}
-          <div className="hidden space-y-1.5 md:block">
+            {/* Compact Collapsible Drawer */}
+            {mobileMenuOpen && (
+              <div className="mt-2 space-y-2 border-t border-[var(--border)] pt-2">
+                <nav className="grid grid-cols-2 gap-1.5">
+                  {navItems.map((t) => (
+                    <button
+                      key={t.label}
+                      type="button"
+                      onClick={() => navigateView(t.key)}
+                      aria-current={t.active ? "page" : undefined}
+                      className={`flex items-center justify-between rounded-lg border px-2.5 py-2 text-xs font-bold ${
+                        t.active
+                          ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                          : "border-[var(--border)] bg-[var(--surface2)]"
+                      }`}
+                    >
+                      <span className="truncate">{t.label}</span>
+                      <span className="rounded-full bg-black/15 px-1.5 text-3xs">{t.count}</span>
+                    </button>
+                  ))}
+                </nav>
+                <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-[var(--border)] pt-2 text-2xs">
+                  <div className="flex flex-wrap gap-1">
+                    <button
+                      type="button"
+                      onClick={() => navigateView("catalog")}
+                      className={`rounded-md border px-2 py-1 font-semibold ${
+                        view === "catalog"
+                          ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                          : "border-[var(--border)] bg-[var(--surface2)]"
+                      }`}
+                    >
+                      전체 ({allRows.length})
+                    </button>
+                    {data.catalog.sheets.map((s) => (
+                      <button
+                        key={s.key}
+                        type="button"
+                        onClick={() => navigateView(s.key)}
+                        className={`rounded-md border px-2 py-1 font-semibold ${
+                          view === s.key
+                            ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                            : "border-[var(--border)] bg-[var(--surface2)]"
+                        }`}
+                      >
+                        {s.icon} {sheetShort[s.key]} ({s.rows.length})
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setDisplayOpen(true);
+                    }}
+                    className="rounded-md border border-[var(--accent)]/60 bg-[var(--accent-soft)] px-2.5 py-1 font-bold text-[var(--accent)]"
+                  >
+                    Aa 화면·글꼴 설정
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Desktop Compact 2-Row Dock (>=58em container width) */}
+          <div className="ark-dock-full space-y-1.5">
             {/* Row 1: Left-First Storage Calculator + Always-Visible PC Chip & Quick Search */}
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface2)]/70 px-2.5 py-1 text-xs">
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -761,6 +796,7 @@ export const App: React.FC = () => {
                   onClick={() => {
                     setBasketOpen((v) => !v);
                     setCatalogMenuOpen(false);
+                    setDisplayOpen(false);
                   }}
                   className={`flex items-center gap-1 rounded-md px-1.5 py-0.5 font-extrabold transition hover:bg-[var(--surface)] tabular-nums ${
                     basketOpen ? "bg-[var(--surface)] ring-1 ring-[var(--accent)]" : ""
@@ -772,7 +808,7 @@ export const App: React.FC = () => {
                     ✅ {selRows.length}종 · {fmtTB(selGb)} TB
                   </span>
                   <span className="hidden font-normal text-[var(--muted)] xl:inline">(OS ≈ {fmtTiB(selGb)} TiB)</span>
-                  <span className="text-[10px] text-[var(--muted)]">{basketOpen ? "▴" : "▾"}</span>
+                  <span className="text-3xs text-[var(--muted)]">{basketOpen ? "▴" : "▾"}</span>
                 </button>
 
                 <label
@@ -790,11 +826,11 @@ export const App: React.FC = () => {
                     onKeyDown={(e) => {
                       if (e.key === "Enter") commitTargetInput();
                     }}
-                    className="w-13 rounded border border-[var(--border)] bg-[var(--surface)] px-1 py-0.5 text-center font-mono text-[var(--text)]"
+                    className="w-[4.8em] min-w-[4.5em] rounded border border-[var(--border)] bg-[var(--surface)] px-1 py-0.5 text-center font-mono text-[var(--text)]"
                     aria-label="목표 HDD 용량 TB (10진법)"
                   />
                   <span>TB</span>
-                  <span className="hidden text-[11px] opacity-85 xl:inline">(≈ {fmtTbAsTiB(targetTb)} TiB)</span>
+                  <span className="hidden text-2xs opacity-85 xl:inline">(≈ {fmtTbAsTiB(targetTb)} TiB)</span>
                 </label>
 
                 <div className="flex items-center gap-1.5">
@@ -836,11 +872,14 @@ export const App: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setPaletteOpen(true)}
+                  onClick={() => {
+                    setPaletteOpen(true);
+                    setDisplayOpen(false);
+                  }}
                   className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 font-semibold hover:border-[var(--accent)]"
                   title="통합 빠른 검색 (Ctrl+K)"
                 >
-                  🔍 검색 <kbd className="ml-0.5 hidden rounded border border-[var(--border)] px-1 text-[10px] lg:inline">Ctrl+K</kbd>
+                  🔍 검색 <kbd className="ml-0.5 hidden rounded border border-[var(--border)] px-1 text-3xs lg:inline">Ctrl+K</kbd>
                 </button>
               </div>
             </div>
@@ -864,7 +903,7 @@ export const App: React.FC = () => {
                         }`}
                       >
                         <span>{t.label}</span>
-                        <span className="rounded-full bg-black/15 px-1.5 text-[10px]">{t.count}</span>
+                        <span className="rounded-full bg-black/15 px-1.5 text-3xs">{t.count}</span>
                       </button>
                     );
                   }
@@ -881,13 +920,14 @@ export const App: React.FC = () => {
                         }`}
                       >
                         <span>{t.label}</span>
-                        <span className="rounded-full bg-black/15 px-1.5 text-[10px]">{t.count}</span>
+                        <span className="rounded-full bg-black/15 px-1.5 text-3xs">{t.count}</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => {
                           setCatalogMenuOpen((v) => !v);
                           setBasketOpen(false);
+                          setDisplayOpen(false);
                         }}
                         aria-expanded={catalogMenuOpen}
                         aria-label="카탈로그 시트 바로가기 열기"
@@ -912,7 +952,7 @@ export const App: React.FC = () => {
                             }`}
                           >
                             <span>🌐 전체 통합 카탈로그</span>
-                            <span className="font-mono text-[11px]">{allRows.length}</span>
+                            <span className="font-mono text-2xs">{allRows.length}</span>
                           </button>
                           <div className="my-1 border-t border-[var(--border)]" />
                           {data.catalog.sheets.map((s) => (
@@ -929,7 +969,7 @@ export const App: React.FC = () => {
                               <span>
                                 {s.icon} {sheetShort[s.key]}
                               </span>
-                              <span className="font-mono text-[11px]">{s.rows.length}</span>
+                              <span className="font-mono text-2xs">{s.rows.length}</span>
                             </button>
                           ))}
                         </div>
@@ -939,7 +979,7 @@ export const App: React.FC = () => {
                 })}
               </div>
 
-              <div className="hidden items-center gap-1.5 text-[11px] text-[var(--muted)] lg:flex">
+              <div className="hidden items-center gap-1.5 text-2xs text-[var(--muted)] lg:flex">
                 <button
                   type="button"
                   onClick={exportSelectedCsv}
@@ -983,7 +1023,7 @@ export const App: React.FC = () => {
         </div>
       </div>
 
-      <main className="mx-auto max-w-7xl px-4 py-4">
+      <main className="ark-shell px-4 py-4">
         {view === "summary" && (
           <SummaryView
             catalog={data.catalog}
@@ -1113,7 +1153,7 @@ export const App: React.FC = () => {
             <button
               type="button"
               onClick={toast.undo}
-              className="rounded-md bg-[var(--accent)] px-2 py-0.5 text-[11px] font-extrabold text-[var(--on-accent)] hover:opacity-90"
+              className="rounded-md bg-[var(--accent)] px-2 py-0.5 text-2xs font-extrabold text-[var(--on-accent)] hover:opacity-90"
             >
               실행 취소
             </button>

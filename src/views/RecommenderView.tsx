@@ -209,12 +209,12 @@ export const RecommenderView: React.FC<Props> = ({
             })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 text-xs">
             <span className="font-bold text-[var(--muted)]">🔄 바꾸면 더 되는 모델:</span>
             <select
               value={whatIfPresetId}
               onChange={(e) => setWhatIfPresetId(e.target.value)}
-              className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 text-xs"
+              className="min-w-0 max-w-full rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 text-xs"
               aria-label="가상 업그레이드 PC 비교 선택"
             >
               <option value="">비교할 PC 선택 (적용 전 미리보기)...</option>
@@ -270,49 +270,49 @@ export const RecommenderView: React.FC<Props> = ({
 
             {hwDiff.newlyRunnable.length > 0 && (
               <div className="flex flex-wrap items-center gap-1">
-                <span className="text-[11px] font-bold text-[var(--ok)]">새로 구동 가능:</span>
+                <span className="text-2xs font-bold text-[var(--ok)]">새로 구동 가능:</span>
                 {hwDiff.newlyRunnable.slice(0, 12).map((r) => (
                   <button
                     key={r.id}
                     type="button"
                     onClick={() => onOpenWorkbench(r)}
-                    className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[11px] font-semibold hover:border-[var(--accent)]"
+                    className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-2xs font-semibold hover:border-[var(--accent)]"
                   >
                     + {r.model}
                   </button>
                 ))}
                 {hwDiff.newlyRunnable.length > 12 && (
-                  <span className="text-[11px] text-[var(--muted)]">외 {hwDiff.newlyRunnable.length - 12}종</span>
+                  <span className="text-2xs text-[var(--muted)]">외 {hwDiff.newlyRunnable.length - 12}종</span>
                 )}
               </div>
             )}
 
             {hwDiff.upgradedToFull.length > 0 && (
               <div className="flex flex-wrap items-center gap-1">
-                <span className="text-[11px] font-bold text-[var(--accent)]">풀 VRAM 승격:</span>
+                <span className="text-2xs font-bold text-[var(--accent)]">풀 VRAM 승격:</span>
                 {hwDiff.upgradedToFull.slice(0, 8).map((r) => (
                   <button
                     key={r.id}
                     type="button"
                     onClick={() => onOpenWorkbench(r)}
-                    className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[11px] font-semibold hover:border-[var(--accent)]"
+                    className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-2xs font-semibold hover:border-[var(--accent)]"
                   >
                     ↑ {r.model}
                   </button>
                 ))}
                 {hwDiff.upgradedToFull.length > 8 && (
-                  <span className="text-[11px] text-[var(--muted)]">외 {hwDiff.upgradedToFull.length - 8}종</span>
+                  <span className="text-2xs text-[var(--muted)]">외 {hwDiff.upgradedToFull.length - 8}종</span>
                 )}
               </div>
             )}
 
             {hwDiff.lostRunnable.length > 0 && (
               <div className="flex flex-wrap items-center gap-1">
-                <span className="text-[11px] font-bold text-[var(--err)]">제외되는 모델:</span>
+                <span className="text-2xs font-bold text-[var(--err)]">제외되는 모델:</span>
                 {hwDiff.lostRunnable.slice(0, 8).map((r) => (
                   <span
                     key={r.id}
-                    className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[11px] text-[var(--muted)]"
+                    className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-2xs text-[var(--muted)]"
                   >
                     - {r.model}
                   </span>
@@ -501,7 +501,7 @@ export const RecommenderView: React.FC<Props> = ({
             </label>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] text-[var(--muted)] tabular-nums">
+            <span className="text-2xs text-[var(--muted)] tabular-nums">
               {evalRows.length}건 중 {shownRows.length}건 표시
             </span>
             <input
@@ -514,7 +514,7 @@ export const RecommenderView: React.FC<Props> = ({
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-xs">
+          <table className="ark-table w-full border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-[var(--border)] bg-[var(--surface2)] text-[var(--muted)]">
                 <th className="p-2">담기</th>
@@ -572,23 +572,23 @@ export const RecommenderView: React.FC<Props> = ({
                           </button>
                           <ModBadge mod={r.mod} />
                         </div>
-                        <div className="text-[11px] text-[var(--muted)]">
+                        <div className="text-2xs text-[var(--muted)]">
                           {r.cat} · {r.sub} · 원본 {fmtGB(r.orig_gb)} GB
                         </div>
                       </td>
                       <td className="p-2 whitespace-nowrap">
                         <div className="font-bold">{ev.badge}</div>
                         {ev.ctxInfo && (
-                          <div className="text-[11px] text-[var(--muted)] tabular-nums">
+                          <div className="text-2xs text-[var(--muted)] tabular-nums">
                             유효 {fmtCtxK(ev.ctxInfo.effCtxK)} / 모델 {fmtCtxK(ev.ctxInfo.modelMaxK)}
                           </div>
                         )}
                       </td>
                       <td className="p-2">
                         <div className="font-semibold">{ev.quant}</div>
-                        <div className="text-[11px] text-[var(--muted)]">{ev.eng.primary}</div>
+                        <div className="text-2xs text-[var(--muted)]">{ev.eng.primary}</div>
                       </td>
-                      <td className="p-2 text-[11px] text-[var(--muted)] tabular-nums">
+                      <td className="p-2 text-2xs text-[var(--muted)] tabular-nums">
                         <div>{ev.speedNote}</div>
                         <div>
                           VRAM {ev.vramNeed.toFixed(1)}G{ev.ramNeed > 0 ? ` + RAM ${ev.ramNeed.toFixed(1)}G` : ""}
@@ -674,23 +674,23 @@ export const RecommenderView: React.FC<Props> = ({
                     <p className="mb-3 text-xs text-[var(--muted)]">{st.desc}</p>
                     <div className="space-y-1.5 text-xs">
                       {st.items.length === 0 ? (
-                        <div className="rounded-lg bg-[var(--surface2)] px-2.5 py-3 text-center text-[11px] text-[var(--muted)]">
+                        <div className="rounded-lg bg-[var(--surface2)] px-2.5 py-3 text-center text-2xs text-[var(--muted)]">
                           선택한 도메인 · PC 조건에 해당하는 추천 모델이 없습니다.
                         </div>
                       ) : (
                         st.items.map(({ roleName, r, ev }) => (
-                          <div key={r.id} className="flex items-center justify-between gap-2 rounded-lg bg-[var(--surface2)] px-2.5 py-1.5">
-                            <div className="min-w-0">
-                              <div className="text-[10px] font-bold text-[var(--muted)]">{roleName}</div>
+                          <div key={r.id} className="flex min-w-0 items-center justify-between gap-2 rounded-lg bg-[var(--surface2)] px-2.5 py-1.5">
+                            <div className="min-w-0 flex-1">
+                              <div className="text-3xs font-bold text-[var(--muted)]">{roleName}</div>
                               <button
                                 type="button"
                                 onClick={() => onOpenWorkbench(r)}
-                                className="truncate text-left font-bold hover:text-[var(--accent)]"
+                                className="block max-w-full truncate text-left font-bold hover:text-[var(--accent)]"
                               >
                                 {r.model}
                               </button>
                             </div>
-                            <span className="shrink-0 font-mono text-[11px] text-[var(--muted)]">{ev.quant.split(" ")[0]}</span>
+                            <span className="shrink-0 font-mono text-2xs text-[var(--muted)]">{ev.quant.split(" ")[0]}</span>
                           </div>
                         ))
                       )}

@@ -27,8 +27,8 @@ export const ContextCurveChart: React.FC<Props> = ({ points, activePromptLen, on
   const pathD = points.map((p, i) => `${i === 0 ? "M" : "L"} ${xAt(i).toFixed(1)} ${yAt(p.decodeTps).toFixed(1)}`).join(" ");
   const areaD = `${pathD} L ${xAt(points.length - 1).toFixed(1)} ${(padT + plotH).toFixed(1)} L ${padL} ${(padT + plotH).toFixed(1)} Z`;
 
-  const firstOffloadIdx = points.findIndex((p) => p.isOffloaded || p.ssdSpillGb > 0.2);
-  const firstNvmeIdx = points.findIndex((p) => p.ssdSpillGb > 0.2);
+  const firstOffloadIdx = points.findIndex((p) => p.isOffloaded || p.ssdSpillGb > 0.1);
+  const firstNvmeIdx = points.findIndex((p) => p.ssdSpillGb > 0.1);
 
   return (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
@@ -39,7 +39,7 @@ export const ContextCurveChart: React.FC<Props> = ({ points, activePromptLen, on
             단계 포인트나 아래 버튼을 클릭하면 해당 입력 길이(Prompt Length)의 적재 막대와 체감 완료 시간이 즉시 연동됩니다.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5 text-[11px] text-[var(--muted)]">
+        <div className="flex flex-wrap items-center gap-2.5 text-2xs text-[var(--muted)]">
           <span className="inline-flex items-center gap-1">
             <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: "var(--ok)" }} />풀 VRAM
           </span>
@@ -53,7 +53,7 @@ export const ContextCurveChart: React.FC<Props> = ({ points, activePromptLen, on
       </div>
 
       <div className="overflow-x-auto">
-        <svg viewBox={`0 0 ${w} ${h}`} className="h-auto w-full min-w-[520px]" role="img" aria-label="입력 단계별 Decode 속도 곡선">
+        <svg viewBox={`0 0 ${w} ${h}`} className="mx-auto block h-auto w-full min-w-[520px] max-w-[920px]" role="img" aria-label="입력 단계별 Decode 속도 곡선">
           {/* Shaded sample region starting from first RAM/NVMe offload point */}
           {firstOffloadIdx >= 0 && (
             <rect
@@ -94,7 +94,7 @@ export const ContextCurveChart: React.FC<Props> = ({ points, activePromptLen, on
             const x = xAt(i);
             const y = yAt(p.decodeTps);
             const isSel = p.promptLen === activePromptLen;
-            const dotColor = p.ssdSpillGb > 0.2 ? "var(--err)" : p.isOffloaded ? "var(--warn)" : "var(--ok)";
+            const dotColor = p.ssdSpillGb > 0.1 ? "var(--err)" : p.isOffloaded ? "var(--warn)" : "var(--ok)";
             return (
               <g key={p.promptLen} className="cursor-pointer" onClick={() => onSelectPromptLen(p.promptLen)}>
                 {isSel && <circle cx={x} cy={y} r={9} fill={dotColor} opacity={0.25} />}
@@ -112,7 +112,7 @@ export const ContextCurveChart: React.FC<Props> = ({ points, activePromptLen, on
                 >
                   {p.label}
                 </text>
-                <title>{`${p.label} 입력 · Decode ${fmtNum(p.decodeTps)} tok/s · TTFT ${fmtSecMs(p.ttftSec)} · VRAM ${p.vramUsedGb}G${p.ramOffloadGb > 0 ? ` + RAM ${p.ramOffloadGb}G` : ""}${p.ssdSpillGb > 0 ? ` + NVMe ${p.ssdSpillGb}G` : ""}`}</title>
+                <title>{`${p.label} 입력 · Decode ${fmtNum(p.decodeTps)} tok/s · TTFT ${fmtSecMs(p.ttftSec)} · VRAM ${p.vramUsedGb}G${p.ramOffloadGb > 0 ? ` + RAM ${p.ramOffloadGb}G` : ""}${p.ssdSpillGb > 0.1 ? ` + NVMe ${p.ssdSpillGb}G` : ""}`}</title>
               </g>
             );
           })}
@@ -120,7 +120,7 @@ export const ContextCurveChart: React.FC<Props> = ({ points, activePromptLen, on
       </div>
 
       {/* Keyboard & Touch Accessible Step Selector Buttons */}
-      <div className="mt-2 flex flex-wrap items-center gap-1 border-t border-[var(--border)] pt-2 text-[11px]">
+      <div className="mt-2 flex flex-wrap items-center gap-1 border-t border-[var(--border)] pt-2 text-2xs">
         <span className="font-bold text-[var(--muted)]">입력 단계 선택:</span>
         {points.map((p) => {
           const isSel = p.promptLen === activePromptLen;

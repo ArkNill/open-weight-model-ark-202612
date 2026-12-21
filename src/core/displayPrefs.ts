@@ -1,0 +1,132 @@
+/* Pure Display & Typography Preferences Core (Zero DOM, Zero Browser API Probing)
+ * Controls:
+ *   - size:    "base" (100%) | "lg" (112.5%) | "xl" (125%) — typographic scale only (root stays 16px)
+ *   - width:   "auto" (112rem/1792px) | "focused" (80rem/1280px) | "wide" (min(96vw, 138rem))
+ *   - density: "standard" | "compact" — table cell vertical rhythm only (text & targets preserved)
+ *   - font:    "system" (0B default) | "pretendard" (same-origin opt-in dynamic subset, 0 3rd-party reqs)
+ */
+
+export type DisplaySize = "base" | "lg" | "xl";
+export type DisplayWidth = "auto" | "focused" | "wide";
+export type DisplayDensity = "standard" | "compact";
+export type DisplayFont = "system" | "pretendard";
+
+export interface DisplayPrefs {
+  v: 1;
+  size: DisplaySize;
+  width: DisplayWidth;
+  density: DisplayDensity;
+  font: DisplayFont;
+}
+
+export interface DisplayDatasetMap {
+  fontScale: DisplaySize;
+  layoutWidth: DisplayWidth;
+  density: DisplayDensity;
+  fontFace: DisplayFont;
+}
+
+export const STORAGE_DISPLAY_PREFS = "open_weight_ark_display_v1";
+export const PRETENDARD_LINK_ID = "ark-pretendard-css";
+export const PRETENDARD_CSS_REL_PATH = "fonts/pretendard/1.3.9/pretendardvariable-dynamic-subset.css";
+
+export const DEFAULT_DISPLAY_PREFS: Readonly<DisplayPrefs> = Object.freeze({
+  v: 1,
+  size: "base",
+  width: "auto",
+  density: "standard",
+  font: "system",
+});
+
+export const DISPLAY_SCALE_MAP: Readonly<Record<DisplaySize, number>> = Object.freeze({
+  base: 1,
+  lg: 1.125,
+  xl: 1.25,
+});
+
+export const DISPLAY_SIZE_OPTIONS: ReadonlyArray<{ id: DisplaySize; label: string; pct: string; hint: string }> = [
+  { id: "base", label: "표준", pct: "100%", hint: "기본 정보 밀도" },
+  { id: "lg", label: "크게", pct: "112.5%", hint: "QHD/4K·장시간 추천" },
+  { id: "xl", label: "더 크게", pct: "125%", hint: "고DPI·시력 보호" },
+];
+
+export const DISPLAY_WIDTH_OPTIONS: ReadonlyArray<{ id: DisplayWidth; label: string; hint: string }> = [
+  { id: "auto", label: "자동", hint: "최대 1792px" },
+  { id: "focused", label: "집중", hint: "1280px" },
+  { id: "wide", label: "넓게", hint: "최대 2208px" },
+];
+
+export const DISPLAY_DENSITY_OPTIONS: ReadonlyArray<{ id: DisplayDensity; label: string; hint: string }> = [
+  { id: "standard", label: "표준", hint: "기본 셀 여백" },
+  { id: "compact", label: "조밀", hint: "더 많은 행 표시" },
+];
+
+export const DISPLAY_FONT_OPTIONS: ReadonlyArray<{ id: DisplayFont; label: string; hint: string }> = [
+  { id: "system", label: "시스템 기본", hint: "추가 전송 0 KB · 즉시 표시" },
+  { id: "pretendard", label: "Pretendard", hint: "동일 출처 한글·숫자 균형 (외부 요청 0)" },
+];
+
+const VALID_SIZES = new Set<DisplaySize>(["base", "lg", "xl"]);
+const VALID_WIDTHS = new Set<DisplayWidth>(["auto", "focused", "wide"]);
+const VALID_DENSITIES = new Set<DisplayDensity>(["standard", "compact"]);
+const VALID_FONTS = new Set<DisplayFont>(["system", "pretendard"]);
+
+export function normalizeDisplayPrefs(raw: unknown): DisplayPrefs {
+  if (!raw || typeof raw !== "object") return { ...DEFAULT_DISPLAY_PREFS };
+  const rec = raw as Record<string, unknown>;
+  if (rec.v !== undefined && rec.v !== 1) return { ...DEFAULT_DISPLAY_PREFS };
+
+  const size = typeof rec.size === "string" && VALID_SIZES.has(rec.size as DisplaySize)
+    ? (rec.size as DisplaySize)
+    : DEFAULT_DISPLAY_PREFS.size;
+  const width = typeof rec.width === "string" && VALID_WIDTHS.has(rec.width as DisplayWidth)
+    ? (rec.width as DisplayWidth)
+    : DEFAULT_DISPLAY_PREFS.width;
+  const density = typeof rec.density === "string" && VALID_DENSITIES.has(rec.density as DisplayDensity)
+    ? (rec.density as DisplayDensity)
+    : DEFAULT_DISPLAY_PREFS.density;
+  const font = typeof rec.font === "string" && VALID_FONTS.has(rec.font as DisplayFont)
+    ? (rec.font as DisplayFont)
+    : DEFAULT_DISPLAY_PREFS.font;
+
+  return { v: 1, size, width, density, font };
+}
+
+export function parseDisplayPrefsJson(raw: string | null | undefined): DisplayPrefs {
+  if (!raw) return { ...DEFAULT_DISPLAY_PREFS };
+  try {
+    return normalizeDisplayPrefs(JSON.parse(raw));
+  } catch {
+    return { ...DEFAULT_DISPLAY_PREFS };
+  }
+}
+
+export function serializeDisplayPrefs(prefs: DisplayPrefs): string {
+  const safe = normalizeDisplayPrefs(prefs);
+  return JSON.stringify(safe);
+}
+
+export function isDefaultDisplayPrefs(prefs: DisplayPrefs): boolean {
+  return (
+    prefs.size === DEFAULT_DISPLAY_PREFS.size &&
+    prefs.width === DEFAULT_DISPLAY_PREFS.width &&
+    prefs.density === DEFAULT_DISPLAY_PREFS.density &&
+    prefs.font === DEFAULT_DISPLAY_PREFS.font
+  );
+}
+
+export function resolveDisplayDataset(prefs: DisplayPrefs): DisplayDatasetMap {
+  const safe = normalizeDisplayPrefs(prefs);
+  return {
+    fontScale: safe.size,
+    layoutWidth: safe.width,
+    density: safe.density,
+    fontFace: safe.font,
+  };
+}
+
+export function resolvePretendardStylesheetHref(baseUrl = "./"): string {
+  const clean = (baseUrl || "./").trim();
+  if (!clean) return `./${PRETENDARD_CSS_REL_PATH}`;
+  return clean.endsWith("/") ? `${clean}${PRETENDARD_CSS_REL_PATH}` : `${clean}/${PRETENDARD_CSS_REL_PATH}`;
+}

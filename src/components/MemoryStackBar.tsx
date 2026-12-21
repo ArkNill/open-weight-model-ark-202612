@@ -77,7 +77,7 @@ export const MemoryStackBar: React.FC<Props> = ({ perf, simHw, compact = false, 
         <span className="font-bold">
           🧱 추정 적재 구성 <span className="font-mono tabular-nums text-[var(--muted)]">(합계 {total.toFixed(1)} GB)</span>
         </span>
-        {!compact && <span className="text-[11px] text-[var(--muted)]">{vramBudgetNote}</span>}
+        {!compact && <span className="text-2xs text-[var(--muted)]">{vramBudgetNote}</span>}
       </div>
 
       {/* 5-segment 100% composition bar (exact proportion, no fake minimum widths) */}
@@ -100,7 +100,7 @@ export const MemoryStackBar: React.FC<Props> = ({ perf, simHw, compact = false, 
       </div>
 
       {/* Color-independent numeric legend */}
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] tabular-nums">
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs tabular-nums">
         {segments.map((s) => (
           <span key={s.key} className="inline-flex items-center gap-1">
             <span
@@ -114,7 +114,7 @@ export const MemoryStackBar: React.FC<Props> = ({ perf, simHw, compact = false, 
       </div>
 
       {!compact && (
-        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-1.5 text-[11px] text-[var(--muted)] tabular-nums">
+        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-1.5 text-2xs text-[var(--muted)] tabular-nums">
           <span>
             {budget.isCpuOnly
               ? `RAM 적재 ${ramGb.toFixed(1)}G / 가용 ~${budget.usableRam.toFixed(0)}G`

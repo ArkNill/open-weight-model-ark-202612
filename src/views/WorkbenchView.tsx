@@ -88,6 +88,7 @@ export const WorkbenchView: React.FC<Props> = ({
   const [stageIdx, setStageIdx] = useState(0);
   const [cmdIdx, setCmdIdx] = useState(0);
   const [showFeatured, setShowFeatured] = useState(false);
+  const [wrapCli, setWrapCli] = useState(false);
 
   const runnableRows = useMemo(() => allRows.filter((r) => r.inf?.runnable), [allRows]);
   const byName = useMemo(() => Object.fromEntries(runnableRows.map((r) => [r.model, r])), [runnableRows]);
@@ -157,8 +158,8 @@ export const WorkbenchView: React.FC<Props> = ({
     <div className="space-y-4">
       {/* Header & Live Performance Ribbon */}
       <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             <label className="text-xs font-extrabold">🔬 분석 모델</label>
             <select
               value={row.id}
@@ -170,7 +171,7 @@ export const WorkbenchView: React.FC<Props> = ({
                   onSelectModel(next);
                 }
               }}
-              className="max-w-full rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 text-xs font-semibold"
+              className="min-w-0 max-w-full w-full sm:w-auto rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 text-xs font-semibold"
             >
               {groups.map(([g, list]) => (
                 <optgroup key={g} label={g}>
@@ -229,7 +230,7 @@ export const WorkbenchView: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => setShowFeatured((v) => !v)}
-            className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-0.5 text-[11px] font-bold hover:border-[var(--accent)]"
+            className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-0.5 text-2xs font-bold hover:border-[var(--accent)]"
           >
             {showFeatured ? "주요 모델 접기 ▴" : "주요 대표 모델 ▾"}
           </button>
@@ -245,7 +246,7 @@ export const WorkbenchView: React.FC<Props> = ({
                   setCmdIdx(0);
                   onSelectModel(r);
                 }}
-                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                className={`rounded-full border px-2.5 py-0.5 text-2xs font-semibold ${
                   r.id === row.id
                     ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                     : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
@@ -257,8 +258,8 @@ export const WorkbenchView: React.FC<Props> = ({
         </div>
 
         {/* PC Quick Selector Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-2.5 text-xs">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-2.5 text-xs">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             <strong>🖥️ 내 PC:</strong>
             <select
               value={curPid || ""}
@@ -266,7 +267,7 @@ export const WorkbenchView: React.FC<Props> = ({
                 const p = HW_PRESETS.find((x) => x.id === e.target.value);
                 if (p) onChangeHw({ ...p.hw });
               }}
-              className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 text-xs"
+              className="min-w-0 max-w-full rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 text-xs"
             >
               <option value="">커스텀 ({budget.effectiveGpuLabel})</option>
               {HW_PRESETS.map((p) => (
@@ -275,7 +276,7 @@ export const WorkbenchView: React.FC<Props> = ({
                 </option>
               ))}
             </select>
-            <button type="button" onClick={onGoHwSetup} className="rounded-md border border-[var(--border)] px-2 py-1 text-[11px]">
+            <button type="button" onClick={onGoHwSetup} className="rounded-md border border-[var(--border)] px-2 py-1 text-2xs">
               세부 스펙 수정 →
             </button>
           </div>
@@ -302,7 +303,7 @@ export const WorkbenchView: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => pickScenario("my_rig")}
-                className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-0.5 text-[11px] font-semibold hover:border-[var(--accent)]"
+                className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-0.5 text-2xs font-semibold hover:border-[var(--accent)]"
               >
                 내 PC 기준으로 복귀
               </button>
@@ -373,7 +374,7 @@ export const WorkbenchView: React.FC<Props> = ({
               key={c.id}
               type="button"
               onClick={() => pickQuant(c.id)}
-              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+              className={`rounded-full border px-2.5 py-0.5 text-2xs font-semibold ${
                 cfg.quant.id === c.id
                   ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                   : "border-[var(--border)] bg-[var(--surface2)]"
@@ -412,9 +413,9 @@ export const WorkbenchView: React.FC<Props> = ({
                       <div><strong>엔진:</strong> {taxonomy.engines[sc.engineId]?.name || sc.engineId}</div>
                       <div><strong>요구:</strong> VRAM {sc.vramReq.toFixed(0)}G · RAM {fmtRam(sc.ramReq)}{sc.nvmeSpillGb > 0 ? ` + NVMe ${sc.nvmeSpillGb.toFixed(0)}G` : ""}</div>
                     </div>
-                    <p className="mt-2 text-[11px] leading-relaxed text-[var(--muted)]">{sc.desc}</p>
+                    <p className="mt-2 text-2xs leading-relaxed text-[var(--muted)]">{sc.desc}</p>
                   </div>
-                  {sc.warn && <div className="mt-2 rounded-lg bg-amber-500/10 p-2 text-[11px] text-[var(--warn)]">{sc.warn}</div>}
+                  {sc.warn && <div className="mt-2 rounded-lg bg-amber-500/10 p-2 text-2xs text-[var(--warn)]">{sc.warn}</div>}
                 </button>
               );
             })}
@@ -471,7 +472,7 @@ export const WorkbenchView: React.FC<Props> = ({
               </p>
             </div>
           </div>
-          <table className="w-full border-collapse text-left text-xs">
+          <table className="ark-table w-full border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-[var(--border)] bg-[var(--surface2)] text-[var(--muted)]">
                 <th className="p-2.5">양자화 포맷</th>
@@ -506,8 +507,8 @@ export const WorkbenchView: React.FC<Props> = ({
                     <td className="p-2.5 font-bold">
                       {isAct ? "▶ " : ""}
                       {m.cand.label}
-                      <div className="text-[11px] font-normal text-[var(--muted)]">{m.cand.bpw} bpw</div>
-                      {m.hwWarn && <div className="text-[10px] text-[var(--warn)]">⚠ {m.hwWarn}</div>}
+                      <div className="text-2xs font-normal text-[var(--muted)]">{m.cand.bpw} bpw</div>
+                      {m.hwWarn && <div className="text-3xs text-[var(--warn)]">⚠ {m.hwWarn}</div>}
                     </td>
                     <td className="p-2.5"><span className={`badge ${m.quality.cls}`}>{m.quality.short}</span></td>
                     <td className="p-2.5 text-right font-mono font-bold">{m.cand.wGb.toFixed(1)} GB</td>
@@ -515,7 +516,7 @@ export const WorkbenchView: React.FC<Props> = ({
                     <td className="p-2.5">
                       <div>{m.bestEng.name}</div>
                       {differsFromActive && (
-                        <div className="text-[10px] text-[var(--muted)]">현재 적용: {cfg.engine.name}</div>
+                        <div className="text-3xs text-[var(--muted)]">현재 적용: {cfg.engine.name}</div>
                       )}
                     </td>
                     <td className="p-2.5 font-mono">
@@ -528,17 +529,17 @@ export const WorkbenchView: React.FC<Props> = ({
                       ) : m.perf?.kind === "audio" ? (
                         <div>RTF {m.perf.rtf.toFixed(2)}×</div>
                       ) : m.perf?.kind === "unsupported" ? (
-                        <span className="font-sans text-[11px] text-[var(--muted)]">미지원</span>
+                        <span className="font-sans text-2xs text-[var(--muted)]">미지원</span>
                       ) : (
                         "-"
                       )}
                       {differsFromActive && perf.kind === "llm" && (
-                        <div className="font-sans text-[10px] text-[var(--accent)]">
+                        <div className="font-sans text-3xs text-[var(--accent)]">
                           상단 적용: {fmtNum(perf.decodeTps)} tok/s
                         </div>
                       )}
                     </td>
-                    <td className="p-2.5 font-mono text-[11px]">
+                    <td className="p-2.5 font-mono text-2xs">
                       {m.ctxCap ? `${fmtCtxK(m.ctxCap.maxQ8K)} / ${fmtCtxK(m.ctxCap.maxQ4K)}` : "-"}
                     </td>
                     <td className="p-2.5" onClick={(e) => e.stopPropagation()}>
@@ -568,7 +569,7 @@ export const WorkbenchView: React.FC<Props> = ({
                       key={opt.v}
                       type="button"
                       onClick={() => onChangeOverrides({ ...overrides, wbPromptLen: opt.v })}
-                      className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                      className={`rounded-md border px-2 py-0.5 text-2xs font-semibold ${
                         cfg.promptLen === opt.v
                           ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                           : "border-[var(--border)] bg-[var(--surface2)]"
@@ -586,24 +587,24 @@ export const WorkbenchView: React.FC<Props> = ({
                 <div className="rounded-xl bg-[var(--surface2)] p-3">
                   <div className="text-xs text-[var(--muted)]">Decode 속도</div>
                   <div className="mt-1 text-xl font-extrabold text-[var(--ok)]">{fmtNum(perf.decodeTps)} tok/s</div>
-                  <div className="text-[11px] text-[var(--muted)]">TPOT {perf.tpotMs.toFixed(1)} ms · 범위 {fmtNum(perf.decodeRange[0])}~{fmtNum(perf.decodeRange[1])}</div>
+                  <div className="text-2xs text-[var(--muted)]">TPOT {perf.tpotMs.toFixed(1)} ms · 범위 {fmtNum(perf.decodeRange[0])}~{fmtNum(perf.decodeRange[1])}</div>
                 </div>
                 <div className="rounded-xl bg-[var(--surface2)] p-3">
                   <div className="text-xs text-[var(--muted)]">Prefill 속도</div>
                   <div className="mt-1 text-xl font-extrabold text-[var(--accent)]">{fmtNum(perf.prefillTps, 0)} tok/s</div>
-                  <div className="text-[11px] text-[var(--muted)]">입력 {fmtCtx(perf.promptLen)} 기준</div>
+                  <div className="text-2xs text-[var(--muted)]">입력 {fmtCtx(perf.promptLen)} 기준</div>
                 </div>
                 <div className="rounded-xl bg-[var(--surface2)] p-3">
                   <div className="text-xs text-[var(--muted)]">첫 토큰 지연 (TTFT)</div>
                   <div className="mt-1 text-xl font-extrabold text-[var(--warn)]">{fmtSecMs(perf.ttftSec)}</div>
-                  <div className="text-[11px] text-[var(--muted)]">범위 {fmtSecMs(perf.ttftRange[0])} ~ {fmtSecMs(perf.ttftRange[1])}</div>
+                  <div className="text-2xs text-[var(--muted)]">범위 {fmtSecMs(perf.ttftRange[0])} ~ {fmtSecMs(perf.ttftRange[1])}</div>
                 </div>
                 <div className="rounded-xl bg-[var(--surface2)] p-3">
                   <div className="text-xs text-[var(--muted)]">메모리 계층 분배</div>
                   <div className="mt-1 text-sm font-bold">
                     VRAM {(perf.vramWeightGb + perf.vramKvGb + perf.vramSpecGb).toFixed(1)}G
                   </div>
-                  <div className="text-[11px] text-[var(--muted)]">
+                  <div className="text-2xs text-[var(--muted)]">
                     RAM {perf.ramOffloadGb.toFixed(1)}G · NVMe {perf.ssdSpillGb.toFixed(1)}G
                   </div>
                 </div>
@@ -615,7 +616,7 @@ export const WorkbenchView: React.FC<Props> = ({
                 <div className="rounded-xl bg-[var(--surface2)] p-3">
                   <div className="text-xs text-[var(--muted)]">속도 추정 상태</div>
                   <div className="mt-1 text-base font-extrabold">ℹ️ 속도 추정 미지원 ({perf.roleLabel})</div>
-                  <div className="mt-1 text-[11px] text-[var(--muted)]">
+                  <div className="mt-1 text-2xs text-[var(--muted)]">
                     잘못된 단위(RTF·청크/초) 대신 VRAM 적합도와{" "}
                     <a href={row.link_url} target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline">
                       공식 HF 모델 카드 ↗
@@ -628,7 +629,7 @@ export const WorkbenchView: React.FC<Props> = ({
                   <div className="mt-1 text-sm font-bold">
                     VRAM {(perf.vramWeightGb + perf.vramKvGb).toFixed(1)}G
                   </div>
-                  <div className="text-[11px] text-[var(--muted)]">
+                  <div className="text-2xs text-[var(--muted)]">
                     RAM 오프로드 {perf.ramOffloadGb.toFixed(1)}G · 적용 엔진 {cfg.engine.name}
                   </div>
                 </div>
@@ -638,7 +639,7 @@ export const WorkbenchView: React.FC<Props> = ({
             <div className="rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3 text-xs">
               <div className="font-bold">{perf.bottleneck.label}</div>
               <p className="mt-1 text-[var(--muted)]">{perf.bottleneck.detail}</p>
-              <ul className="mt-2 list-disc space-y-1 pl-4 text-[11px] text-[var(--muted)]">
+              <ul className="mt-2 list-disc space-y-1 pl-4 text-2xs text-[var(--muted)]">
                 {perf.formulaNotes.map((n, i) => (
                   <li key={i}>{n}</li>
                 ))}
@@ -673,7 +674,7 @@ export const WorkbenchView: React.FC<Props> = ({
                       type="button"
                       disabled={!ok}
                       onClick={() => onChangeOverrides({ ...overrides, wbSpec: sp.id })}
-                      className={`rounded-lg border px-2 py-1 text-[11px] font-semibold disabled:opacity-35 ${
+                      className={`rounded-lg border px-2 py-1 text-2xs font-semibold disabled:opacity-35 ${
                         cfg.specId === sp.id
                           ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                           : "border-[var(--border)] bg-[var(--surface2)]"
@@ -698,7 +699,7 @@ export const WorkbenchView: React.FC<Props> = ({
                       type="button"
                       disabled={!ok}
                       onClick={() => onChangeOverrides({ ...overrides, wbAttn: ak.id })}
-                      className={`rounded-lg border px-2 py-1 text-[11px] font-semibold disabled:opacity-35 ${
+                      className={`rounded-lg border px-2 py-1 text-2xs font-semibold disabled:opacity-35 ${
                         cfg.attnId === ak.id
                           ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                           : "border-[var(--border)] bg-[var(--surface2)]"
@@ -720,7 +721,7 @@ export const WorkbenchView: React.FC<Props> = ({
                     key={kv}
                     type="button"
                     onClick={() => onChangeOverrides({ ...overrides, wbKv: kv })}
-                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
+                    className={`rounded-lg border px-2.5 py-1 text-2xs font-semibold ${
                       cfg.kv === kv
                         ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                         : "border-[var(--border)] bg-[var(--surface2)]"
@@ -752,17 +753,36 @@ export const WorkbenchView: React.FC<Props> = ({
                 ))}
               </div>
               {activeCmd && (
-                <button
-                  type="button"
-                  onClick={() => copyText(activeCmd.code, "실행 CLI 커맨드를 복사했습니다!")}
-                  className="rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-bold text-[var(--on-accent)]"
-                >
-                  📋 CLI 복사
-                </button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setWrapCli((v) => !v)}
+                    aria-pressed={wrapCli}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                      wrapCli
+                        ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                        : "border-[var(--border)] bg-[var(--surface2)] text-[var(--text)] hover:border-[var(--accent)]"
+                    }`}
+                    title="긴 명령어를 화면 폭에 맞춰 줄바꿈 표시합니다(복사되는 원문은 동일합니다)."
+                  >
+                    {wrapCli ? "↩ 줄바꿈 켜짐" : "↩ 줄바꿈"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => copyText(activeCmd.code, "실행 CLI 커맨드를 복사했습니다!")}
+                    className="rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-bold text-[var(--on-accent)]"
+                  >
+                    📋 CLI 복사
+                  </button>
+                </div>
               )}
             </div>
             {activeCmd && (
-              <pre className="overflow-x-auto rounded-xl bg-slate-950 p-4 font-mono text-xs leading-relaxed text-slate-100">
+              <pre
+                className={`overflow-x-auto rounded-xl bg-slate-950 p-4 font-mono text-xs leading-relaxed text-slate-100 ${
+                  wrapCli ? "whitespace-pre-wrap break-all" : "whitespace-pre"
+                }`}
+              >
                 <code>{activeCmd.code}</code>
               </pre>
             )}

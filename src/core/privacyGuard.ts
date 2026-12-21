@@ -1,4 +1,4 @@
-/* Zero-Leak & Zero-Hardware-Probing Policy Guard (Verified in Vitest + CI) */
+/* Zero-Leak, Zero-Hardware-Probing & Zero-3rd-Party-Asset Policy Guard (Verified in Vitest + CI) */
 
 export interface GuardRule {
   id: string;
@@ -14,6 +14,21 @@ export const FORBIDDEN_BROWSER_API_RULES: GuardRule[] = [
     id: "navigator-hw-concurrency",
     pattern: /\bnavigator\s*(?:\.\s*hardwareConcurrency\b|\[\s*["'`]hardwareConcurrency["'`]\s*\])/,
   },
+  {
+    id: "window-screen-metrics",
+    pattern: /\b(?:window|globalThis|self)\s*(?:\.\s*screen\b|\[\s*["'`]screen["'`]\s*\])/,
+  },
+  { id: "device-pixel-ratio", pattern: /\bdevicePixelRatio\b/ },
+];
+
+export const FORBIDDEN_ASSET_NETWORK_RULES: GuardRule[] = [
+  { id: "css-external-import", pattern: /@import\s+(?:url\s*\(\s*)?["']?https?:\/\//i },
+  { id: "css-external-url", pattern: /url\s*\(\s*["']?https?:\/\//i },
+  {
+    id: "html-external-link",
+    pattern: /<link\b[^>]*rel\s*=\s*["'](?:stylesheet|preconnect|preload|dns-prefetch)["'][^>]*href\s*=\s*["']https?:\/\//i,
+  },
+  { id: "html-external-script", pattern: /<script\b[^>]*src\s*=\s*["']https?:\/\//i },
 ];
 
 export const FORBIDDEN_PUBLIC_LEAK_RULES: GuardRule[] = [
@@ -29,6 +44,10 @@ export const FORBIDDEN_PUBLIC_LEAK_RULES: GuardRule[] = [
 
 export function scanForbiddenApis(sourceText: string): string[] {
   return FORBIDDEN_BROWSER_API_RULES.filter((r) => r.pattern.test(sourceText)).map((r) => r.id);
+}
+
+export function scanForbiddenAssetRequests(assetText: string): string[] {
+  return FORBIDDEN_ASSET_NETWORK_RULES.filter((r) => r.pattern.test(assetText)).map((r) => r.id);
 }
 
 export function scanPublicLeaks(text: string): string[] {

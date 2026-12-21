@@ -13,7 +13,21 @@ import {
 } from "../engine";
 import { buildContextCurve, estimateCompletionTime, estimatePerformance } from "../perf";
 import { buildWorkbenchCommands } from "../commands";
-import { buildBlueprintLayout } from "../blueprint";
+import { buildBlueprintLayout, STAGE_COLORS } from "../blueprint";
+import {
+  DEFAULT_DISPLAY_PREFS,
+  DISPLAY_DENSITY_OPTIONS,
+  DISPLAY_FONT_OPTIONS,
+  DISPLAY_SIZE_OPTIONS,
+  DISPLAY_WIDTH_OPTIONS,
+  isDefaultDisplayPrefs,
+  normalizeDisplayPrefs,
+  parseDisplayPrefsJson,
+  PRETENDARD_CSS_REL_PATH,
+  resolveDisplayDataset,
+  resolvePretendardStylesheetHref,
+  serializeDisplayPrefs,
+} from "../displayPrefs";
 import { buildHashRoute, parseHashRoute } from "../urlState";
 import { buildCompareItems, canCompareSpeed } from "../compare";
 import {
@@ -31,7 +45,7 @@ import {
   HW_PRESETS,
   matchRowSearch,
 } from "../presets";
-import { scanForbiddenApis, scanPublicLeaks } from "../privacyGuard";
+import { scanForbiddenApis, scanForbiddenAssetRequests, scanPublicLeaks } from "../privacyGuard";
 import type { CatalogRow, CatalogV3, TaxonomyV3 } from "../types";
 
 const APP_ROOT = path.resolve(__dirname, "../../..");
@@ -417,12 +431,94 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
     expect(canCompareSpeed(mixedVs[0], mixedVs[1])).toBe(false);
   });
 
-  it("passes strict zero-privacy-leak & zero-hardware-probing gates (dot and bracket notation)", () => {
-    // Positive detection checks for dot & bracket hardware probing
+  it("validates displayPrefs 36-combo round-trip, corruption fallback, same-origin Pretendard assets, and SVG WCAG 4.5:1 contrast", () => {
+    // 1) All 3 x 3 x 2 x 2 = 36 combinations serialize and parse losslessly
+    let count = 0;
+    for (const s of DISPLAY_SIZE_OPTIONS) {
+      for (const w of DISPLAY_WIDTH_OPTIONS) {
+        for (const d of DISPLAY_DENSITY_OPTIONS) {
+          for (const f of DISPLAY_FONT_OPTIONS) {
+            const p = { v: 1 as const, size: s.id, width: w.id, density: d.id, font: f.id };
+            const raw = serializeDisplayPrefs(p);
+            const back = parseDisplayPrefsJson(raw);
+            expect(back).toEqual(p);
+            const ds = resolveDisplayDataset(back);
+            expect(ds).toEqual({ fontScale: s.id, layoutWidth: w.id, density: d.id, fontFace: f.id });
+            count++;
+          }
+        }
+      }
+    }
+    expect(count).toBe(36);
+    expect(isDefaultDisplayPrefs(DEFAULT_DISPLAY_PREFS)).toBe(true);
+    expect(isDefaultDisplayPrefs({ ...DEFAULT_DISPLAY_PREFS, size: "lg" })).toBe(false);
+
+    // 2) Corrupted JSON, unknown enums, and unsupported schema versions fall back cleanly
+    expect(parseDisplayPrefsJson(null)).toEqual(DEFAULT_DISPLAY_PREFS);
+    expect(parseDisplayPrefsJson("{broken json")).toEqual(DEFAULT_DISPLAY_PREFS);
+    expect(normalizeDisplayPrefs({ v: 2, size: "xl" })).toEqual(DEFAULT_DISPLAY_PREFS);
+    expect(normalizeDisplayPrefs({ v: 1, size: "huge", width: "9999", density: "ultra", font: "comic" })).toEqual(
+      DEFAULT_DISPLAY_PREFS,
+    );
+    expect(normalizeDisplayPrefs({ v: 1, size: "xl", width: "invalid", density: "compact", font: "pretendard" })).toEqual({
+      v: 1,
+      size: "xl",
+      width: "auto",
+      density: "compact",
+      font: "pretendard",
+    });
+
+    // 3) Same-origin Pretendard dynamic subset assets & OFL license exist intact (0 external CDN URLs)
+    const hrefRoot = resolvePretendardStylesheetHref("/open-weight-model-ark-202612/");
+    expect(hrefRoot).toBe(`/open-weight-model-ark-202612/${PRETENDARD_CSS_REL_PATH}`);
+    expect(hrefRoot.startsWith("http")).toBe(false);
+
+    const fontDir = path.join(APP_ROOT, "public/fonts/pretendard/1.3.9");
+    const fontCssPath = path.join(fontDir, "pretendardvariable-dynamic-subset.css");
+    const fontLicensePath = path.join(fontDir, "LICENSE.txt");
+    const subsetDir = path.join(fontDir, "woff2-dynamic-subset");
+    expect(fs.existsSync(fontCssPath)).toBe(true);
+    expect(fs.existsSync(fontLicensePath)).toBe(true);
+    expect(fs.readFileSync(fontLicensePath, "utf-8")).toContain("SIL OPEN FONT LICENSE");
+    const woff2Files = fs.readdirSync(subsetDir).filter((f) => f.endsWith(".woff2"));
+    expect(woff2Files.length).toBe(92);
+    expect(scanForbiddenAssetRequests(fs.readFileSync(fontCssPath, "utf-8"))).toEqual([]);
+
+    // 4) All 8 Blueprint SVG STAGE_COLORS meet WCAG 4.5:1 for #ffffff badge labels
+    const srgb = (c: number) => {
+      const v = c / 255;
+      return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    };
+    const contrastWhite = (hex: string) => {
+      const h = hex.replace("#", "");
+      const r = parseInt(h.slice(0, 2), 16);
+      const g = parseInt(h.slice(2, 4), 16);
+      const b = parseInt(h.slice(4, 6), 16);
+      const lum = 0.2126 * srgb(r) + 0.7152 * srgb(g) + 0.0722 * srgb(b);
+      return (1.0 + 0.05) / (lum + 0.05);
+    };
+    for (const [key, pal] of Object.entries(STAGE_COLORS)) {
+      expect(contrastWhite(pal.stroke), `Blueprint badge contrast < 4.5 for ${key}`).toBeGreaterThanOrEqual(4.5);
+    }
+
+    // 5) License regression anchor 1_150 preserves full restriction clause
+    expect(rowsById["1_150"]?.lic).toContain("$1B");
+  });
+
+  it("passes strict zero-privacy-leak, zero-hardware-probing & zero-3rd-party-asset gates", () => {
+    // Positive detection checks for dot & bracket hardware/display probing + external CSS/HTML CDN
     expect(scanForbiddenApis("navigator.gpu")).toContain("navigator-gpu");
     expect(scanForbiddenApis('navigator["gpu"]')).toContain("navigator-gpu");
     expect(scanForbiddenApis("navigator['deviceMemory']")).toContain("navigator-device-memory");
     expect(scanForbiddenApis('navigator["hardwareConcurrency"]')).toContain("navigator-hw-concurrency");
+    expect(scanForbiddenApis("window.screen.width")).toContain("window-screen-metrics");
+    expect(scanForbiddenApis("window.devicePixelRatio")).toContain("device-pixel-ratio");
+    // Tailwind class min-h-screen must NOT trigger false positive
+    expect(scanForbiddenApis('<div className="min-h-screen"></div>')).toEqual([]);
+    expect(scanForbiddenAssetRequests('@import url("https://cdn.example.com/font.css");')).toContain("css-external-import");
+    expect(scanForbiddenAssetRequests('<link rel="stylesheet" href="https://fonts.googleapis.com/css2" />')).toContain(
+      "html-external-link",
+    );
     expect(scanPublicLeaks("/home/alice/secret")).toContain("local-unix-home");
 
     const dataDir = path.join(APP_ROOT, "public/data");
@@ -439,11 +535,17 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
     }
 
     const srcDir = path.join(APP_ROOT, "src");
-    for (const fp of walkFiles(srcDir, /\.(ts|tsx)$/)) {
+    for (const fp of walkFiles(srcDir, /\.(ts|tsx|css)$/)) {
       if (fp.endsWith("privacyGuard.ts") || fp.endsWith("core.test.ts")) continue;
       const txt = fs.readFileSync(fp, "utf-8");
-      expect(scanForbiddenApis(txt), `Forbidden hardware probing API in ${fp}`).toEqual([]);
+      expect(scanForbiddenApis(txt), `Forbidden hardware/display probing API in ${fp}`).toEqual([]);
+      expect(scanForbiddenAssetRequests(txt), `Forbidden external asset URL in ${fp}`).toEqual([]);
       expect(scanPublicLeaks(txt), `Forbidden public leak pattern in ${fp}`).toEqual([]);
     }
+
+    const indexHtml = fs.readFileSync(path.join(APP_ROOT, "index.html"), "utf-8");
+    expect(scanForbiddenApis(indexHtml), "Forbidden API in index.html").toEqual([]);
+    expect(scanForbiddenAssetRequests(indexHtml), "Forbidden external asset in index.html").toEqual([]);
+    expect(scanPublicLeaks(indexHtml), "Forbidden public leak in index.html").toEqual([]);
   });
 });

@@ -9,14 +9,14 @@ export interface StagePalette {
 }
 
 export const STAGE_COLORS: Record<string, StagePalette> = {
-  input:  { fill: "#eff6ff", stroke: "#3b82f6", text: "#1e3a8a", badge: "INPUT" },
-  memory: { fill: "#f5f3ff", stroke: "#8b5cf6", text: "#4c1d95", badge: "O(1) MEM" },
-  mixer:  { fill: "#ecfeff", stroke: "#06b6d4", text: "#155e75", badge: "LINEAR/SSM" },
-  attn:   { fill: "#fefce8", stroke: "#eab308", text: "#713f12", badge: "ATTENTION" },
-  loop:   { fill: "#fff7ed", stroke: "#f97316", text: "#7c2d12", badge: "3× LOOP" },
-  moe:    { fill: "#fdf2f8", stroke: "#ec4899", text: "#831843", badge: "SPARSE MoE" },
-  dense:  { fill: "#f0fdf4", stroke: "#22c55e", text: "#14532d", badge: "DENSE FFN" },
-  head:   { fill: "#f1f5f9", stroke: "#64748b", text: "#0f172a", badge: "HEAD / SPEC" },
+  input:  { fill: "#eff6ff", stroke: "#1d4ed8", text: "#1e3a8a", badge: "INPUT" },
+  memory: { fill: "#f5f3ff", stroke: "#6d28d9", text: "#4c1d95", badge: "O(1) MEM" },
+  mixer:  { fill: "#ecfeff", stroke: "#0e7490", text: "#155e75", badge: "LINEAR/SSM" },
+  attn:   { fill: "#fefce8", stroke: "#a16207", text: "#713f12", badge: "ATTENTION" },
+  loop:   { fill: "#fff7ed", stroke: "#c2410c", text: "#7c2d12", badge: "3× LOOP" },
+  moe:    { fill: "#fdf2f8", stroke: "#be185d", text: "#831843", badge: "SPARSE MoE" },
+  dense:  { fill: "#f0fdf4", stroke: "#15803d", text: "#14532d", badge: "DENSE FFN" },
+  head:   { fill: "#f1f5f9", stroke: "#475569", text: "#0f172a", badge: "HEAD / SPEC" },
 };
 
 export interface BlueprintNodeLayout {

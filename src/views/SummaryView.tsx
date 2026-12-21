@@ -128,7 +128,7 @@ export const SummaryView: React.FC<Props> = ({
       <div className="grid gap-3 lg:grid-cols-12">
         <section className="rounded-xl border border-[var(--accent)]/40 bg-[var(--surface)] p-4 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="rounded-full bg-[var(--surface2)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--muted)]">
+            <span className="rounded-full bg-[var(--surface2)] px-2.5 py-0.5 text-2xs font-bold text-[var(--muted)]">
               🖥️ {HW_SOURCE_LABEL[hwSource]}
             </span>
             <button
@@ -202,7 +202,7 @@ export const SummaryView: React.FC<Props> = ({
                 {fmtTB(stats.totalOrigGb)} TB (OS ≈ {fmtTiB(stats.totalOrigGb)} TiB)
               </span>
             </div>
-            <p className="mt-1 text-[11px] text-[var(--muted)]">
+            <p className="mt-1 text-2xs text-[var(--muted)]">
               41패밀리 · 13엔진 · 투기적 디코딩 9종 · 어텐션 커널 10종 · 10진법(1 TB = 1,000 GB) 실측
             </p>
           </div>
@@ -245,7 +245,7 @@ export const SummaryView: React.FC<Props> = ({
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-extrabold">📊 시트별 · 모달리티별 분포 (클릭 시 통합 카탈로그로 이동)</h2>
-            <p className="text-[11px] text-[var(--muted)]">
+            <p className="text-2xs text-[var(--muted)]">
               원본 용량 비중과 항목 수 비중을 한 번에 전환해 대용량 멀티모달·텍스트 편중을 정확히 비교할 수 있습니다.
             </p>
           </div>
@@ -290,7 +290,7 @@ export const SummaryView: React.FC<Props> = ({
                     <span className="font-bold">
                       {sheet.icon} {sheet.label}
                     </span>
-                    <span className="font-mono text-[11px] text-[var(--muted)]">
+                    <span className="font-mono text-2xs text-[var(--muted)]">
                       {distUnit === "gb" ? `${gb < 1000 ? `${fmtGB(gb)} GB` : `${fmtTB(gb)} TB`}` : `${count}종`} ·{" "}
                       <strong className="text-[var(--text)]">{pctTxt}</strong>
                     </span>
@@ -320,7 +320,7 @@ export const SummaryView: React.FC<Props> = ({
                 >
                   <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
                     <span className="font-bold">{mod}</span>
-                    <span className="font-mono text-[11px] text-[var(--muted)]">
+                    <span className="font-mono text-2xs text-[var(--muted)]">
                       {distUnit === "gb" ? `${gb < 1000 ? `${fmtGB(gb)} GB` : `${fmtTB(gb)} TB`}` : `${count}종`} ·{" "}
                       <strong className="text-[var(--text)]">{pctTxt}</strong>
                     </span>
@@ -345,7 +345,7 @@ export const SummaryView: React.FC<Props> = ({
             <h2 className="text-sm font-extrabold">
               {topMode === "recommended" ? "🏆 현재 PC 추천 Top 10" : "💾 대용량 원본 상위 10종"}
             </h2>
-            <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-0.5 text-[11px]">
+            <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-0.5 text-2xs">
               <button
                 type="button"
                 onClick={() => setTopMode("recommended")}
@@ -384,7 +384,7 @@ export const SummaryView: React.FC<Props> = ({
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-xs">
+          <table className="ark-table w-full border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-[var(--border)] bg-[var(--surface2)] text-[var(--muted)]">
                 <th className="p-2">담기</th>
@@ -423,14 +423,14 @@ export const SummaryView: React.FC<Props> = ({
                       )}
                       <ModBadge mod={r.mod} />
                     </div>
-                    <div className="text-[11px] text-[var(--muted)]">{r.cat} · {r.sub}</div>
+                    <div className="text-2xs text-[var(--muted)]">{r.cat} · {r.sub}</div>
                   </td>
                   <td className="p-2 font-bold whitespace-nowrap">{r.inf?.runnable ? ev.badge : "보조/데이터"}</td>
                   <td className="p-2">
                     {r.inf?.runnable ? (
                       <>
                         <div className="font-semibold">{ev.quant}</div>
-                        <div className="text-[11px] text-[var(--muted)]">{ev.eng.primary}</div>
+                        <div className="text-2xs text-[var(--muted)]">{ev.eng.primary}</div>
                       </>
                     ) : (
                       <span className="text-[var(--muted)]">-</span>
@@ -480,7 +480,7 @@ export const SummaryView: React.FC<Props> = ({
 
       {/* Sheet Breakdown Table + Decimal vs TiB Guide */}
       <div className="overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--surface)]">
-        <table className="w-full border-collapse text-left text-sm">
+        <table className="ark-table w-full border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-[var(--border)] bg-[var(--surface2)] text-xs text-[var(--muted)]">
               <th className="p-3">시트</th>

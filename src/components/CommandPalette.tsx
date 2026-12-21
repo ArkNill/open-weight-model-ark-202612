@@ -29,6 +29,7 @@ export const CommandPalette: React.FC<Props> = ({
   const [query, setQuery] = useState("");
   const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (open) {
@@ -54,6 +55,12 @@ export const CommandPalette: React.FC<Props> = ({
   useEffect(() => {
     setActiveIdx(0);
   }, [query]);
+
+  useEffect(() => {
+    if (!open) return;
+    const item = listRef.current?.querySelector<HTMLElement>(`[data-palette-idx="${activeIdx}"]`);
+    item?.scrollIntoView({ block: "nearest" });
+  }, [open, activeIdx]);
 
   useEffect(() => {
     if (!open) return;
@@ -89,29 +96,29 @@ export const CommandPalette: React.FC<Props> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-4 pt-16 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-3 pt-8 backdrop-blur-xs sm:p-4 sm:pt-14"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="통합 빠른 검색"
     >
       <div
-        className="w-full max-w-2xl overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl"
+        className="flex max-h-[85dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-3">
+        <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] px-4 py-3">
           <span className="text-sm text-[var(--muted)]">🔍</span>
           <input
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="모델·LoRA·데이터셋 통합 검색 (예: Wan2.2 / Wan 2.2 / OCR / MoE / 리포)..."
-            className="w-full bg-transparent text-sm text-[var(--text)] outline-none placeholder:text-[var(--muted)]"
+            className="min-w-0 w-full bg-transparent text-sm text-[var(--text)] outline-none placeholder:text-[var(--muted)]"
           />
-          <kbd className="rounded border border-[var(--border)] px-1.5 py-0.5 text-[10px] text-[var(--muted)]">ESC</kbd>
+          <kbd className="shrink-0 rounded border border-[var(--border)] px-1.5 py-0.5 text-3xs text-[var(--muted)]">ESC</kbd>
         </div>
 
-        <div className="max-h-96 divide-y divide-[var(--border)] overflow-y-auto">
+        <div ref={listRef} className="min-h-0 flex-1 divide-y divide-[var(--border)] overflow-y-auto">
           {hits.length === 0 ? (
             <div className="p-6 text-center text-sm text-[var(--muted)]">일치하는 항목이 없습니다.</div>
           ) : (
@@ -121,27 +128,28 @@ export const CommandPalette: React.FC<Props> = ({
               return (
                 <div
                   key={r.id}
+                  data-palette-idx={idx}
                   onMouseEnter={() => setActiveIdx(idx)}
                   className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 ${
                     isAct ? "bg-[var(--surface2)]" : "hover:bg-[var(--surface2)]"
                   }`}
                 >
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-[180px] flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-sm font-semibold">{r.model}</span>
+                      <span className="text-sm font-semibold break-words">{r.model}</span>
                       <ModBadge mod={r.mod} />
                       <span className="text-xs text-[var(--muted)]">{r.cat}</span>
                       {!r.inf?.runnable && (
-                        <span className="rounded bg-[var(--surface)] px-1.5 py-0.2 text-[10px] text-[var(--muted)]">
+                        <span className="rounded bg-[var(--surface)] px-1.5 py-0.5 text-3xs text-[var(--muted)]">
                           {r.sheetLabel || r.sheetKey}
                         </span>
                       )}
                     </div>
-                    <div className="truncate text-xs text-[var(--muted)]">
-                      {r.sub} · 원본 {fmtGB(r.orig_gb, r.sheetKey === "s4")} GB · {r.link_txt}
+                    <div className="truncate text-xs text-[var(--muted)] tabular-nums">
+                      {r.sub} · <span className="whitespace-nowrap">원본 {fmtGB(r.orig_gb, r.sheetKey === "s4")} GB</span> · {r.link_txt}
                     </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => onToggleSelect(r.id)}
@@ -194,7 +202,7 @@ export const CommandPalette: React.FC<Props> = ({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] bg-[var(--surface2)]/60 px-4 py-2 text-[11px] text-[var(--muted)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] bg-[var(--surface2)]/60 px-4 py-2 text-2xs text-[var(--muted)]">
           <span>↑↓ 이동 · Enter 열기 · Shift+Enter VS 추가 · Esc 닫기</span>
           {query.trim() && totalMatched > 0 && (
             <button

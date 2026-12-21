@@ -19,17 +19,25 @@ export const BlueprintSvg: React.FC<Props> = ({ row, arch, activeIdx, onSelectSt
   const curStage = layout.nodes[safeIdx].stage;
   const explain = stageImpactExplain(curStage, arch);
 
+  const minRenderW = Math.min(layout.totalW, Math.max(540, layout.nodes.length * 145));
+
   return (
     <div className="space-y-3">
-      <div className="overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3">
-        <svg
-          viewBox={`0 0 ${layout.totalW} ${layout.totalH}`}
-          width={layout.totalW}
-          height={layout.totalH}
-          className="mx-auto block max-w-full"
-          role="img"
-          aria-label={`${row.model} 아키텍처 설계도`}
-        >
+      <div className="rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-2xs text-[var(--muted)]">
+          <span>📐 아키텍처 파이프라인 ({layout.nodes.length}단계) — 블록이나 아래 단계 버튼을 클릭해 확인하세요</span>
+          <span>좁은 화면에서는 좌우 스크롤 지원</span>
+        </div>
+        <div className="overflow-x-auto pb-1">
+          <svg
+            viewBox={`0 0 ${layout.totalW} ${layout.totalH}`}
+            width={layout.totalW}
+            height={layout.totalH}
+            style={{ minWidth: `${minRenderW}px`, maxWidth: `${layout.totalW}px`, width: "100%", height: "auto" }}
+            className="mx-auto block shrink-0"
+            role="img"
+            aria-label={`${row.model} 아키텍처 설계도`}
+          >
           <defs>
             <marker id="arkArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
               <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
@@ -97,6 +105,30 @@ export const BlueprintSvg: React.FC<Props> = ({ row, arch, activeIdx, onSelectSt
             );
           })}
         </svg>
+        </div>
+
+        {/* Keyboard & Mobile Accessible Stage Selector Buttons (readable even without SVG zoom) */}
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-[var(--border)] pt-2 text-2xs">
+          <span className="font-bold text-[var(--muted)]">단계 선택:</span>
+          {layout.nodes.map((n) => {
+            const isAct = n.idx === safeIdx;
+            return (
+              <button
+                key={n.idx}
+                type="button"
+                onClick={() => onSelectStage(n.idx)}
+                aria-pressed={isAct}
+                className={`min-h-[28px] rounded-md border px-2 py-0.5 font-semibold transition ${
+                  isAct
+                    ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                    : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--accent)]"
+                }`}
+              >
+                {n.idx + 1}. {n.palette.badge} · {n.titleShort}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-sm">

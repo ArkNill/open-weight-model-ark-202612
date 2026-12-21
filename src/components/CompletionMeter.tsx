@@ -21,7 +21,7 @@ export const CompletionMeter: React.FC<Props> = ({ perf, ctx, engineName, onSele
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <span className="font-extrabold text-[var(--warn)]">⚠️ 출력 공간 부족 (문맥 초과)</span>
-            <p className="mt-0.5 text-[11px] text-[var(--muted)]">
+            <p className="mt-0.5 text-2xs text-[var(--muted)]">
               현재 입력({fmtCtx(est.promptLen)}) + 출력({outTokens}토큰)이 시나리오 문맥 상한({fmtCtx(est.ctx)})을 {est.overflowTokens}토큰 초과합니다.
             </p>
           </div>
@@ -50,7 +50,7 @@ export const CompletionMeter: React.FC<Props> = ({ perf, ctx, engineName, onSele
           <span className="font-mono text-sm font-extrabold text-[var(--ok)] tabular-nums">
             약 {fmtSecMs(est.totalSec)}
           </span>
-          <span className="text-[11px] text-[var(--muted)] tabular-nums">
+          <span className="text-2xs text-[var(--muted)] tabular-nums">
             (추정 범위 {fmtSecMs(est.totalRange[0])} ~ {fmtSecMs(est.totalRange[1])})
           </span>
         </div>
@@ -61,7 +61,7 @@ export const CompletionMeter: React.FC<Props> = ({ perf, ctx, engineName, onSele
               type="button"
               onClick={() => setOutTokens(n)}
               aria-pressed={outTokens === n}
-              className={`rounded-md border px-2 py-0.5 text-[11px] font-bold ${
+              className={`rounded-md border px-2 py-0.5 text-2xs font-bold ${
                 outTokens === n
                   ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                   : "border-[var(--border)] bg-[var(--surface)]"
@@ -89,7 +89,7 @@ export const CompletionMeter: React.FC<Props> = ({ perf, ctx, engineName, onSele
         />
       </div>
 
-      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--muted)] tabular-nums">
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-2xs text-[var(--muted)] tabular-nums">
         <div className="flex flex-wrap items-center gap-3">
           <span>
             <span className="mr-1 inline-block h-2 w-2 rounded-xs" style={{ background: "var(--warn)" }} />
