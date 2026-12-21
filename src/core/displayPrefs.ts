@@ -1,6 +1,6 @@
 /* Pure Display & Typography Preferences Core (Zero DOM, Zero Browser API Probing)
  * Controls:
- *   - size:    "auto" (CSS @media 106%~120%) | "base" (100%) | "lg" (115%) | "xl" (128%) — typographic scale only
+ *   - size:    "auto" (+1.5/+2/+3px by viewport) | "base" (+0px) | "lg" (+3px) | "xl" (+4px) — typography only
  *   - width:   "auto" (112rem/1792px) | "focused" (80rem/1280px) | "wide" (min(96vw, 138rem))
  *   - density: "standard" | "compact" — table cell vertical rhythm only (text & targets preserved)
  *   - font:    "system" (0B default) | "pretendard" (same-origin opt-in dynamic subset, 0 3rd-party reqs)
@@ -38,17 +38,17 @@ export const DEFAULT_DISPLAY_PREFS: Readonly<DisplayPrefs> = Object.freeze({
   font: "system",
 });
 
-export const DISPLAY_SCALE_MAP: Readonly<Record<Exclude<DisplaySize, "auto">, number>> = Object.freeze({
-  base: 1,
-  lg: 1.15,
-  xl: 1.28,
+export const DISPLAY_FONT_ADD_PX: Readonly<Record<Exclude<DisplaySize, "auto">, number>> = Object.freeze({
+  base: 0,
+  lg: 3,
+  xl: 4,
 });
 
 export const DISPLAY_SIZE_OPTIONS: ReadonlyArray<{ id: DisplaySize; label: string; pct: string; hint: string }> = [
-  { id: "auto", label: "자동", pct: "화면 맞춤", hint: "해상도별 106~120% 자동 보정" },
-  { id: "base", label: "작게", pct: "100%", hint: "기존 소형 고밀도" },
-  { id: "lg", label: "크게", pct: "115%", hint: "고정 큰 글씨" },
-  { id: "xl", label: "더 크게", pct: "128%", hint: "고DPI·시력 보호" },
+  { id: "auto", label: "자동", pct: "+2px 기준", hint: "모바일 +1.5 · 데스크톱 +2 · QHD/4K +3px" },
+  { id: "base", label: "작게", pct: "+0px", hint: "기존 소형 고밀도 (12px)" },
+  { id: "lg", label: "크게", pct: "+3px", hint: "고정 큰 글씨 (본문 15px)" },
+  { id: "xl", label: "더 크게", pct: "+4px", hint: "시력 보호 (본문 16px)" },
 ];
 
 export const DISPLAY_WIDTH_OPTIONS: ReadonlyArray<{ id: DisplayWidth; label: string; hint: string }> = [

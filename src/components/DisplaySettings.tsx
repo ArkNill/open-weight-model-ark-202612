@@ -45,10 +45,10 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
       : [
           prefs.size !== "auto"
             ? prefs.size === "base"
-              ? "100%"
+              ? "+0px"
               : prefs.size === "lg"
-                ? "115%"
-                : "128%"
+                ? "+3px"
+                : "+4px"
             : null,
           prefs.width !== "auto" ? (prefs.width === "focused" ? "1280" : "넓게") : null,
           prefs.density === "compact" ? "조밀" : null,
@@ -59,15 +59,15 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
 
   const sizeBadgeLabel =
     prefs.size === "auto"
-      ? "자동 (106~120%)"
+      ? "자동 (+2px 기준)"
       : prefs.size === "base"
-        ? "100%"
+        ? "+0px (기본 12px)"
         : prefs.size === "lg"
-          ? "115%"
-          : "128%";
+          ? "+3px (본문 15px)"
+          : "+4px (본문 16px)";
 
   return (
-    <div ref={wrapRef} className="relative shrink-0">
+    <div ref={wrapRef} className="relative inline-flex shrink-0 items-center">
       <button
         ref={triggerRef}
         type="button"
@@ -75,14 +75,14 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
         aria-expanded={open}
         aria-controls="ark-display-popover"
         aria-haspopup="dialog"
-        className={`flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition ${
+        className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-2xs font-bold transition ${
           open
             ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
             : !isDefault
               ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
               : "border-[var(--accent)]/50 bg-[var(--accent-soft)]/60 text-[var(--accent)] hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]"
         }`}
-        title="해상도별 글자 크기·화면 폭·표 간격·글꼴 최적화"
+        title="해상도별 글자 크기(+2px 기준)·화면 폭·표 간격·글꼴 최적화"
       >
         <span>Aa 화면 최적화</span>
         {activeSummary ? (
@@ -95,7 +95,7 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
           id="ark-display-popover"
           role="dialog"
           aria-label="화면 최적화 설정"
-          className="fixed left-2 right-2 top-14 z-50 mx-auto max-h-[calc(100dvh-4.5rem)] max-w-sm overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-xs shadow-2xl sm:absolute sm:left-0 sm:right-auto sm:top-full sm:mt-1.5 sm:mx-0 sm:w-[380px] sm:max-w-[calc(100vw-1rem)]"
+          className="fixed left-2 right-2 top-14 z-50 mx-auto max-h-[calc(100dvh-4.5rem)] max-w-sm overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-xs shadow-2xl lg:absolute lg:left-0 lg:right-auto lg:top-full lg:mt-1.5 lg:mx-0 lg:w-[380px] lg:max-w-[calc(100vw-1rem)]"
         >
           <div className="mb-3 flex items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
             <div>

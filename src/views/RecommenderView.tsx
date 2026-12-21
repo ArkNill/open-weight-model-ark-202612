@@ -668,7 +668,7 @@ export const RecommenderView: React.FC<Props> = ({
                 targetTb,
               );
               return (
-                <div key={st.title} className="flex flex-col justify-between rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+                <div key={st.title} className="flex min-w-0 flex-col justify-between rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
                   <div>
                     <h4 className="text-sm font-extrabold">{st.title}</h4>
                     <p className="mb-3 text-xs text-[var(--muted)]">{st.desc}</p>

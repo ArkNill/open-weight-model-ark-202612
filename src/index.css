@@ -3,29 +3,29 @@
 @theme {
   --font-sans: var(--ark-font-sans);
   --font-mono: var(--ark-font-mono);
-  --text-3xs: calc(0.625rem * var(--ark-scale));
+  --text-3xs: calc(0.625rem + var(--ark-font-add));
   --text-3xs--line-height: 1.4;
-  --text-2xs: calc(0.6875rem * var(--ark-scale));
+  --text-2xs: calc(0.6875rem + var(--ark-font-add));
   --text-2xs--line-height: 1.45;
-  --text-xs: calc(0.75rem * var(--ark-scale));
+  --text-xs: calc(0.75rem + var(--ark-font-add));
   --text-xs--line-height: 1.45;
-  --text-sm: calc(0.875rem * var(--ark-scale));
+  --text-sm: calc(0.875rem + var(--ark-font-add));
   --text-sm--line-height: 1.5;
-  --text-base: calc(1rem * var(--ark-scale));
+  --text-base: calc(1rem + var(--ark-font-add));
   --text-base--line-height: 1.55;
-  --text-lg: calc(1.125rem * var(--ark-scale));
+  --text-lg: calc(1.125rem + var(--ark-font-add));
   --text-lg--line-height: 1.5;
-  --text-xl: calc(1.25rem * var(--ark-scale));
+  --text-xl: calc(1.25rem + var(--ark-font-add));
   --text-xl--line-height: 1.4;
-  --text-2xl: calc(1.5rem * var(--ark-scale));
+  --text-2xl: calc(1.5rem + var(--ark-font-add));
   --text-2xl--line-height: 1.3;
-  --text-3xl: calc(1.875rem * var(--ark-scale));
+  --text-3xl: calc(1.875rem + var(--ark-font-add));
   --text-3xl--line-height: 1.25;
 }
 
 :root {
   /* Display & typography tokens (root html stays 16px so layout spacing/breakpoints never drift) */
-  --ark-scale: 1;
+  --ark-font-add: 0.125rem;
   --ark-limit: 112rem;
   --ark-cell-y: 0.625rem;
   --ark-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
@@ -106,39 +106,32 @@
 }
 
 /* Display preference data-attribute overrides
- * Default "auto" scales typography smoothly by viewport width using pure CSS @media (0 JS probing):
- *   <640px (mobile): 1.0625 | 640px+ (laptop/scaled): 1.08 | 1536px+ (FHD/wide): 1.125 | 2240px+ (QHD/4K/UW): 1.2
+ * Default "auto" adds +2px typography offset on desktop (+1.5px mobile, +3px QHD/4K) via pure CSS @media (0 JS probing)
  */
 :root,
 :root[data-font-scale="auto"] {
-  --ark-scale: 1.0625;
+  --ark-font-add: 0.09375rem; /* +1.5px (<640px mobile) */
 }
 @media (min-width: 40rem) {
   :root[data-font-scale="auto"],
   :root:not([data-font-scale]) {
-    --ark-scale: 1.08;
-  }
-}
-@media (min-width: 96rem) {
-  :root[data-font-scale="auto"],
-  :root:not([data-font-scale]) {
-    --ark-scale: 1.125;
+    --ark-font-add: 0.125rem; /* +2px (640px+ laptop / FHD) */
   }
 }
 @media (min-width: 140rem) {
   :root[data-font-scale="auto"],
   :root:not([data-font-scale]) {
-    --ark-scale: 1.2;
+    --ark-font-add: 0.1875rem; /* +3px (2240px+ QHD / 4K / UW) */
   }
 }
 :root[data-font-scale="base"] {
-  --ark-scale: 1;
+  --ark-font-add: 0rem; /* +0px */
 }
 :root[data-font-scale="lg"] {
-  --ark-scale: 1.15;
+  --ark-font-add: 0.1875rem; /* +3px */
 }
 :root[data-font-scale="xl"] {
-  --ark-scale: 1.28;
+  --ark-font-add: 0.25rem; /* +4px */
 }
 
 [data-layout-width="focused"] {
@@ -174,7 +167,7 @@ body {
   font-family: var(--ark-font-sans);
   margin: 0;
   min-height: 100vh;
-  scroll-padding-top: calc(6.5rem + (var(--ark-scale) - 1) * 4rem);
+  scroll-padding-top: calc(6.5rem + var(--ark-font-add) * 8);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -194,7 +187,7 @@ body {
 
   .ark-dock {
     container: dock / inline-size;
-    font-size: calc(1rem * var(--ark-scale));
+    font-size: calc(1rem + var(--ark-font-add));
   }
 
   .ark-dock-compact {
@@ -215,7 +208,7 @@ body {
 
   .ark-catalog-scope {
     container: catalog / inline-size;
-    font-size: calc(1rem * var(--ark-scale));
+    font-size: calc(1rem + var(--ark-font-add));
   }
 
   .ark-cat-summary-auto {
@@ -255,7 +248,7 @@ body {
     gap: 4px;
     padding: 2px 8px;
     border-radius: 9999px;
-    font-size: calc(0.72rem * var(--ark-scale));
+    font-size: calc(0.72rem + var(--ark-font-add) * 0.85);
     line-height: 1.35;
     font-weight: 700;
     white-space: nowrap;
