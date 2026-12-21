@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "🌐 라이브 웹 뷰어 (Open-Weight Model Ark)"
+    url: https://arknill.github.io/open-weight-model-ark-202612/
+    about: "434종 카탈로그, 100% 클릭식 PC 맞춤 추천, 모델 워크벤치 및 용량 계산기 바로 열기"
+  - name: "📘 기여 가이드 (CONTRIBUTING.md)"
+    url: https://github.com/ArkNill/open-weight-model-ark-202612/blob/main/CONTRIBUTING.md
+    about: "10진법 용량 산정 기준, 클릭식 프라이버시 원칙 및 MITNC-1.0 기여 조건 안내"

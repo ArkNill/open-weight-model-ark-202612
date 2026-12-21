@@ -1,0 +1,49 @@
+name: "⚡ 실측 tok/s · 구동 호환성 제보"
+description: "워크벤치 성능 시뮬레이터·엔진 호환성 보정을 위한 실제 하드웨어 측정치를 공유합니다."
+title: "[실측] "
+labels: ["benchmark", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        실제 로컬 환경에서 측정한 Prefill / Decode `tok/s` 및 오프로드 체감을 공유해 주세요.
+        스크린샷이나 로그 파일에 개인 경로·토큰·사설 IP가 포함되지 않도록 주의해 주세요.
+  - type: input
+    id: model_quant
+    attributes:
+      label: "모델명 및 양자화 포맷"
+      placeholder: "예: Mistral 5 Flash · GGUF UD-Q4_K_XL (또는 NVFP4)"
+    validations:
+      required: true
+  - type: input
+    id: engine_ver
+    attributes:
+      label: "추론 엔진 · 버전 · 주요 옵션"
+      placeholder: "예: llama.cpp bXXXX · FA on · KV Q8_0 · -ot .ffn_.*_exps.=CPU"
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: "하드웨어 스펙 (GPU / VRAM / RAM / 플랫폼)"
+      placeholder: "예: RTX 5090 32GB + DDR5 128GB (Linux / Windows)"
+    validations:
+      required: true
+  - type: textarea
+    id: metrics
+    attributes:
+      label: "측정 조건 및 실측치 (프롬프트 길이 · Prefill · Decode · TTFT)"
+      placeholder: |
+        - 프롬프트 길이 / 컨텍스트: 8K / 32K
+        - Prefill: ___ tok/s (TTFT ___ s)
+        - Decode: ___ tok/s
+        - 워크벤치 추정치와 차이 / 특이사항:
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: "제보 전 확인"
+      options:
+        - label: "로그·명령어에 개인 경로, API 키, 사설 IP 등 민감 정보가 없음을 확인했습니다."
+          required: true
