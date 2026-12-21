@@ -3,7 +3,7 @@
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
 - **인터랙티브 웹 뷰어 (모델 워크벤치 · 커스텀 엔진 시나리오 · 성능 시뮬레이터 · 아키텍처 설계도)**: [https://arknill.github.io/open-weight-model-ark-202612/](https://arknill.github.io/open-weight-model-ark-202612/)
-- **원본 엑셀 다운로드**: [OPEN-WEIGHT-MODEL-ARK-20261218.xlsx](./OPEN-WEIGHT-MODEL-ARK-20261218.xlsx)
+- **원본 엑셀 다운로드**: [OPEN-WEIGHT-MODEL-ARK-20261218.xlsx](./public/OPEN-WEIGHT-MODEL-ARK-20261218.xlsx)
 - **커뮤니티 기여 및 제보**: [CONTRIBUTING.md](./CONTRIBUTING.md) · [신규 모델/정정/실측 제보하기](../../issues/new/choose)
 
 ## 주요 기능 (v2.1 전 도메인 확장 · 2026-12-18)
