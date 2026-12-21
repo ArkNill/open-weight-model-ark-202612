@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { loadArkData } from "@core/dataLoader";
 import { countRunnableForHw } from "@core/engine";
-import { DEFAULT_HW, fmtGB, fmtTB } from "@core/presets";
+import { calcStorageBudget, DEFAULT_HW, fmtGB, fmtTB, fmtTbAsTiB, fmtTiB } from "@core/presets";
 import { buildHashRoute, parseHashRoute } from "@core/urlState";
 import type {
   CatalogRow,
@@ -230,7 +230,7 @@ export const App: React.FC = () => {
 
   const selRows = useMemo(() => allRows.filter((r) => selected.has(r.id)), [allRows, selected]);
   const selGb = useMemo(() => selRows.reduce((s, r) => s + r.orig_gb, 0), [selRows]);
-  const selPct = Math.min(100, (selGb / 1000 / Math.max(1, targetTb)) * 100);
+  const storageBudget = useMemo(() => calcStorageBudget(selGb, targetTb), [selGb, targetTb]);
 
   if (error) {
     return <div className="p-8 text-center text-sm text-[var(--err)]">데이터 로드 오류: {error}</div>;
@@ -266,7 +266,7 @@ export const App: React.FC = () => {
                 🗄️ 2026-12 오픈웨이트 AI 모델 방주 · 워크벤치 <span className="badge b-nat ml-1">v3</span>
               </h1>
               <p className="text-xs text-[var(--muted)]">
-                {data.catalog.stats.totalItems}종 · {fmtGB(data.catalog.stats.totalOrigGb)} GB ({fmtTB(data.catalog.stats.totalOrigGb)} TB) · 100% 클릭식 · 정적 SPA
+                {data.catalog.stats.totalItems}종 · {fmtGB(data.catalog.stats.totalOrigGb)} GB ({fmtTB(data.catalog.stats.totalOrigGb)} TB · OS ≈ {fmtTiB(data.catalog.stats.totalOrigGb)} TiB) · 100% 클릭식 · 정적 SPA
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -407,29 +407,55 @@ export const App: React.FC = () => {
       <footer className="fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-xs">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="font-extrabold">
-              ✅ 선택 {selRows.length}종 · {fmtGB(selGb)} GB ({fmtTB(selGb)} TB)
+            <span
+              className="font-extrabold"
+              title="방주는 HDD 제조사 스펙과 동일한 10진법(1 TB = 1,000 GB) 기준입니다. OS 표기(TiB)는 Windows 탐색기 등이 2진법(1024⁴)으로 환산해 표시하는 값입니다."
+            >
+              ✅ 선택 {selRows.length}종 · {fmtGB(selGb)} GB ({fmtTB(selGb)} TB
+              <span className="font-normal text-[var(--muted)]"> · OS ≈ {fmtTiB(selGb)} TiB</span>)
             </span>
-            <label className="flex items-center gap-1 text-[var(--muted)]">
-              목표
+            <label
+              className="flex items-center gap-1 text-[var(--muted)]"
+              title="HDD 제품 스펙(10진법 TB, 예: 24TB 하드는 그대로 24 입력)을 입력하세요. 24TB 하드는 Windows에서 약 21.83 TiB로 표시되지만 모델 폴더도 동일 비율로 작게 표시되므로 10진법 그대로 비교하시면 됩니다."
+            >
+              목표(HDD)
               <input
                 type="number"
                 min={1}
-                max={200}
+                max={500}
                 value={targetTb}
                 onChange={(e) => setTargetTb(Math.max(1, Number(e.target.value) || 30))}
                 className="w-14 rounded border border-[var(--border)] bg-[var(--surface2)] px-1.5 py-0.5 text-center font-mono text-[var(--text)]"
+                aria-label="목표 HDD 용량 TB (10진법)"
               />
-              TB
+              <span>TB</span>
+              <span className="text-[11px] opacity-85">(OS ≈ {fmtTbAsTiB(targetTb)} TiB)</span>
             </label>
-            <div className="h-2 w-28 overflow-hidden rounded-full bg-[var(--surface2)]">
-              <div
-                className="h-full transition-all"
-                style={{
-                  width: `${selPct}%`,
-                  background: selPct > 100 ? "var(--err)" : selPct > 85 ? "var(--warn)" : "var(--accent)",
-                }}
-              />
+            <div className="flex items-center gap-1.5">
+              <div className="h-2 w-24 overflow-hidden rounded-full bg-[var(--surface2)] sm:w-28">
+                <div
+                  className="h-full transition-all"
+                  style={{
+                    width: `${storageBudget.barPct.toFixed(1)}%`,
+                    background: storageBudget.isOver
+                      ? "var(--err)"
+                      : storageBudget.isWarn
+                        ? "var(--warn)"
+                        : "var(--accent)",
+                  }}
+                />
+              </div>
+              <span
+                className={`font-mono font-bold ${
+                  storageBudget.isOver
+                    ? "text-[var(--err)]"
+                    : storageBudget.isWarn
+                      ? "text-[var(--warn)]"
+                      : "text-[var(--muted)]"
+                }`}
+              >
+                {storageBudget.rawPct.toFixed(1)}%
+              </span>
             </div>
           </div>
 

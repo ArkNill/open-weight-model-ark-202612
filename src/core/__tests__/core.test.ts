@@ -13,7 +13,7 @@ import { buildWorkbenchCommands } from "../commands";
 import { buildBlueprintLayout } from "../blueprint";
 import { buildHashRoute, parseHashRoute } from "../urlState";
 import { buildCompareItems } from "../compare";
-import { DEFAULT_HW, HW_PRESETS } from "../presets";
+import { calcStorageBudget, DEFAULT_HW, fmtTB, fmtTbAsTiB, fmtTiB, HW_PRESETS } from "../presets";
 import { scanForbiddenApis, scanPublicLeaks } from "../privacyGuard";
 import type { CatalogRow, CatalogV3, TaxonomyV3 } from "../types";
 
@@ -143,6 +143,30 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
     expect(parsed.wbOverrides?.wbScenario).toBe("sweet");
     expect(parsed.wbOverrides?.wbQuantId).toBe("nvfp4");
     expect(parsed.wbOverrides?.wbPromptLen).toBe(32768);
+  });
+
+  it("computes decimal TB vs binary TiB conversions and storage budget overflow accurately", () => {
+    // 24 TB HDD (decimal) = 21.83 TiB (OS/Windows display)
+    expect(fmtTbAsTiB(24)).toBe("21.83");
+    expect(fmtTB(catalog.stats.totalOrigGb)).toBe("50.92");
+    expect(fmtTiB(catalog.stats.totalOrigGb)).toBe("46.31");
+
+    const fit = calcStorageBudget(23000, 24);
+    expect(fit.selTb).toBeCloseTo(23.0, 4);
+    expect(fit.selTiB).toBeCloseTo(20.9184, 3);
+    expect(fit.targetTiB).toBeCloseTo(21.8279, 3);
+    expect(fit.rawPct).toBeCloseTo(95.8333, 2);
+    expect(fit.barPct).toBeCloseTo(95.8333, 2);
+    expect(fit.isOver).toBe(false);
+    expect(fit.isWarn).toBe(true);
+    expect(fit.remainingTb).toBeCloseTo(1.0, 4);
+
+    const over = calcStorageBudget(25000, 24);
+    expect(over.rawPct).toBeCloseTo(104.1667, 2);
+    expect(over.barPct).toBe(100);
+    expect(over.isOver).toBe(true);
+    expect(over.isWarn).toBe(false);
+    expect(over.remainingTb).toBeCloseTo(-1.0, 4);
   });
 
   it("passes strict zero-privacy-leak & zero-hardware-probing gates across data and source files", () => {

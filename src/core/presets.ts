@@ -197,6 +197,35 @@ export function getArchFamily(row: CatalogRow | null | undefined, tax: TaxonomyV
   return famId && tax.archFamilies[famId] ? tax.archFamilies[famId] : null;
 }
 
+export const DECIMAL_TB_TO_TIB = 1e12 / 1024 ** 4;
+export const DECIMAL_GB_TO_TIB = 1e9 / 1024 ** 4;
+
+export interface StorageBudget {
+  selGb: number;
+  selTb: number;
+  selTiB: number;
+  targetTb: number;
+  targetTiB: number;
+  rawPct: number;
+  barPct: number;
+  isOver: boolean;
+  isWarn: boolean;
+  remainingTb: number;
+  remainingTiB: number;
+}
+
+export function gbToTb(gb: number): number {
+  return gb / 1000;
+}
+
+export function gbToTiB(gb: number): number {
+  return gb * DECIMAL_GB_TO_TIB;
+}
+
+export function tbToTiB(tb: number): number {
+  return tb * DECIMAL_TB_TO_TIB;
+}
+
 export function fmtGB(v: number | null | undefined, isDs = false): string {
   if (v === null || v === undefined || Number.isNaN(v)) return "-";
   if (isDs && v < 1) return v.toFixed(3);
@@ -205,7 +234,37 @@ export function fmtGB(v: number | null | undefined, isDs = false): string {
 }
 
 export function fmtTB(gb: number): string {
-  return (gb / 1000).toFixed(2);
+  return gbToTb(gb).toFixed(2);
+}
+
+export function fmtTiB(gb: number): string {
+  return gbToTiB(gb).toFixed(2);
+}
+
+export function fmtTbAsTiB(tb: number): string {
+  return tbToTiB(tb).toFixed(2);
+}
+
+export function calcStorageBudget(selGb: number, targetTb: number): StorageBudget {
+  const safeSelGb = Number.isFinite(selGb) && selGb > 0 ? selGb : 0;
+  const safeTargetTb = Number.isFinite(targetTb) && targetTb > 0 ? Math.max(1, targetTb) : 30;
+  const selTb = gbToTb(safeSelGb);
+  const selTiB = gbToTiB(safeSelGb);
+  const targetTiB = tbToTiB(safeTargetTb);
+  const rawPct = (selTb / safeTargetTb) * 100;
+  return {
+    selGb: safeSelGb,
+    selTb,
+    selTiB,
+    targetTb: safeTargetTb,
+    targetTiB,
+    rawPct,
+    barPct: Math.min(100, Math.max(0, rawPct)),
+    isOver: rawPct > 100,
+    isWarn: rawPct > 85 && rawPct <= 100,
+    remainingTb: safeTargetTb - selTb,
+    remainingTiB: targetTiB - selTiB,
+  };
 }
 
 export function fmtMem(gb: number): string {
