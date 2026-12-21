@@ -1,15 +1,26 @@
 import React from "react";
 import { buildBlueprintLayout, stageImpactExplain } from "@core/blueprint";
-import type { ArchFamily, CatalogRow } from "@core/types";
+import type { ArchFamily, CatalogRow, WorkbenchSubTab } from "@core/types";
 
 interface Props {
   row: CatalogRow;
   arch: ArchFamily | null;
   activeIdx: number;
   onSelectStage: (idx: number) => void;
+  onJumpSubTab?: (tab: WorkbenchSubTab) => void;
+  onExploreFamily?: (famId: string) => void;
+  peerCount?: number;
 }
 
-export const BlueprintSvg: React.FC<Props> = ({ row, arch, activeIdx, onSelectStage }) => {
+export const BlueprintSvg: React.FC<Props> = ({
+  row,
+  arch,
+  activeIdx,
+  onSelectStage,
+  onJumpSubTab,
+  onExploreFamily,
+  peerCount,
+}) => {
   const layout = buildBlueprintLayout(arch);
   if (!arch || !layout) {
     return <div className="rounded-xl border border-[var(--border)] p-6 text-center text-sm text-[var(--muted)]">이 항목은 독립 아키텍처 다이어그램 대상이 아닙니다.</div>;
@@ -18,6 +29,17 @@ export const BlueprintSvg: React.FC<Props> = ({ row, arch, activeIdx, onSelectSt
   const safeIdx = Math.min(activeIdx, layout.nodes.length - 1);
   const curStage = layout.nodes[safeIdx].stage;
   const explain = stageImpactExplain(curStage, arch);
+
+  const stageJump: { label: string; tab: WorkbenchSubTab } | null =
+    curStage.kind === "attn" || curStage.kind === "mixer"
+      ? { label: "③ 내 문맥에서 KV·성능 보기 →", tab: "perf" }
+      : curStage.kind === "moe" || curStage.kind === "memory"
+        ? { label: "① 오프로드 시나리오 비교 →", tab: "scenarios" }
+        : curStage.kind === "head"
+          ? { label: "④ 투기적 디코딩·CLI 보기 →", tab: "options" }
+          : null;
+  const showStageJump = Boolean(stageJump && onJumpSubTab);
+  const showFamilyJump = Boolean(onExploreFamily && peerCount && peerCount > 0);
 
   const minRenderW = Math.min(layout.totalW, Math.max(540, layout.nodes.length * 145));
 
@@ -28,7 +50,7 @@ export const BlueprintSvg: React.FC<Props> = ({ row, arch, activeIdx, onSelectSt
           <span>📐 아키텍처 파이프라인 ({layout.nodes.length}단계) — 블록이나 아래 단계 버튼을 클릭해 확인하세요</span>
           <span>좁은 화면에서는 좌우 스크롤 지원</span>
         </div>
-        <div className="overflow-x-auto pb-1">
+        <div className="min-w-0 overflow-x-auto pb-1">
           <svg
             viewBox={`0 0 ${layout.totalW} ${layout.totalH}`}
             width={layout.totalW}
@@ -108,7 +130,7 @@ export const BlueprintSvg: React.FC<Props> = ({ row, arch, activeIdx, onSelectSt
                       markerEnd="url(#arkArrowLoop)"
                     />
                     <text x={n.x + n.w / 2} y={n.y + n.h + 29} textAnchor="middle" fontSize="10.5" fontWeight="800" fill="#ea580c">
-                      ×3 Loop Recurrence
+                      {n.loopLabel || "Loop Recurrence"}
                     </text>
                   </>
                 )}
@@ -152,6 +174,28 @@ export const BlueprintSvg: React.FC<Props> = ({ row, arch, activeIdx, onSelectSt
         <p className="m-0 text-xs leading-relaxed text-[var(--text)]">
           <strong>{explain.heading}:</strong> {explain.body}
         </p>
+        {(showStageJump || showFamilyJump) && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-2.5">
+            {showStageJump && stageJump && onJumpSubTab && (
+              <button
+                type="button"
+                onClick={() => onJumpSubTab(stageJump.tab)}
+                className="rounded-lg border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-bold text-[var(--accent)] hover:border-[var(--accent)]"
+              >
+                {stageJump.label}
+              </button>
+            )}
+            {showFamilyJump && onExploreFamily && (
+              <button
+                type="button"
+                onClick={() => onExploreFamily(arch.id)}
+                className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)]"
+              >
+                📚 같은 계열 {peerCount}종 카탈로그에서 보기 →
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

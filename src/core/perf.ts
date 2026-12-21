@@ -460,6 +460,12 @@ export function estimatePerformance(row: CatalogRow, cfg: PerfConfigInput, tax: 
 }
 
 /** Wave 2 Killer UX #2: Unified TTFT + (N-1)/decodeTps Completion Time Meter */
+export function computeSafePromptForOutput(ctx: number, modelMaxK: number, outputTokens: number): number {
+  const limit = Math.min(Math.max(1024, Math.round(ctx)), Math.max(1024, Math.round((modelMaxK || 128) * 1024)));
+  const safe = limit - Math.max(1, Math.round(outputTokens));
+  return safe >= 512 ? safe : 0;
+}
+
 export function estimateCompletionTime(
   perf: PerfLlmResult,
   outputTokens: number,

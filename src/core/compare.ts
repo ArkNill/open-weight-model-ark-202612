@@ -1,10 +1,12 @@
 /* Side-by-Side Model VS Comparison Engine (2~4 models, Pure TS) */
 import { evaluateModel, resolveWorkbenchConfig } from "./engine";
 import { estimateCompletionTime, estimatePerformance } from "./perf";
-import { getArchFamily } from "./presets";
+import { fmtNum, fmtSecMs, getArchFamily } from "./presets";
 import type {
   ArchFamily,
   CatalogRow,
+  CompareOutputTokens,
+  ComparePromptLen,
   CompletionTimeEstimate,
   EvalResult,
   HwSpec,
@@ -19,7 +21,14 @@ export interface CompareItem {
   cfg: WorkbenchConfig | null;
   perf: PerfResult | null;
   completion128: CompletionTimeEstimate | null;
+  completion: CompletionTimeEstimate | null;
+  outputTokens: CompareOutputTokens;
   arch: ArchFamily | null;
+}
+
+export interface CompareDeltaInfo {
+  text: string;
+  tone: "ok" | "warn" | "muted";
 }
 
 export function canCompareSpeed(base: CompareItem, other: CompareItem): boolean {
@@ -29,11 +38,74 @@ export function canCompareSpeed(base: CompareItem, other: CompareItem): boolean 
   if (base.perf.kind === "llm" && other.perf.kind === "llm") {
     return (
       base.perf.promptLen === other.perf.promptLen &&
-      Boolean(base.completion128?.fitsContext) &&
-      Boolean(other.completion128?.fitsContext)
+      Boolean(base.completion?.fitsContext) &&
+      Boolean(other.completion?.fitsContext)
     );
   }
   return true;
+}
+
+export function computeCompareDelta(base: CompareItem, other: CompareItem): CompareDeltaInfo | null {
+  if (!base.perf || !other.perf) return null;
+  if (base.perf.kind !== other.perf.kind) {
+    return { text: "역할/단위 다름 (단독 비교)", tone: "muted" };
+  }
+  if (!canCompareSpeed(base, other)) return null;
+
+  if (base.perf.kind === "llm" && other.perf.kind === "llm" && base.completion && other.completion) {
+    const diffSec = other.completion.totalSec - base.completion.totalSec;
+    if (Math.abs(diffSec) < 0.05) return null;
+    return diffSec < 0
+      ? { text: `⚡ 기준 대비 ${fmtSecMs(Math.abs(diffSec))} 빠름`, tone: "ok" }
+      : { text: `⏱ 기준 대비 ${fmtSecMs(diffSec)} 느림`, tone: "warn" };
+  }
+
+  if (base.perf.kind === "media" && other.perf.kind === "media") {
+    const diffSec = other.perf.totalSec - base.perf.totalSec;
+    if (Math.abs(diffSec) < 0.1) return null;
+    return diffSec < 0
+      ? { text: `⚡ 기준 대비 ${fmtSecMs(Math.abs(diffSec))} 빠름`, tone: "ok" }
+      : { text: `⏱ 기준 대비 ${fmtSecMs(diffSec)} 느림`, tone: "warn" };
+  }
+
+  if (base.perf.kind === "rag" && other.perf.kind === "rag") {
+    const diffDocs = other.perf.docsPerSec - base.perf.docsPerSec;
+    if (Math.abs(diffDocs) < 1) return null;
+    return diffDocs > 0
+      ? { text: `⚡ 기준 대비 +${fmtNum(diffDocs, 0)} 청크/초 빠름`, tone: "ok" }
+      : { text: `⏱ 기준 대비 -${fmtNum(Math.abs(diffDocs), 0)} 청크/초 느림`, tone: "warn" };
+  }
+
+  if (base.perf.kind === "audio" && other.perf.kind === "audio") {
+    // Standard RTF = processing time / audio duration (lower RTF = faster)
+    const diffRtf = other.perf.rtf - base.perf.rtf;
+    if (Math.abs(diffRtf) < 0.05) return null;
+    return diffRtf < 0
+      ? { text: `⚡ 기준 대비 RTF ${Math.abs(diffRtf).toFixed(2)}× 빠름`, tone: "ok" }
+      : { text: `⏱ 기준 대비 RTF +${diffRtf.toFixed(2)}× 느림`, tone: "warn" };
+  }
+
+  return null;
+}
+
+export const COMPARE_PROMPT_OPTIONS: readonly ComparePromptLen[] = [2048, 8192, 32768];
+export const COMPARE_OUTPUT_OPTIONS: readonly CompareOutputTokens[] = [128, 512];
+
+export function findMaxCommonComparePrompt(
+  items: CompareItem[],
+  outputTokens: CompareOutputTokens,
+): ComparePromptLen | null {
+  const llmItems = items.filter((it) => it.perf?.kind === "llm" && it.cfg);
+  if (llmItems.length === 0) return null;
+  const desc: ComparePromptLen[] = [32768, 8192, 2048];
+  for (const p of desc) {
+    const allFit = llmItems.every((it) => {
+      const limit = Math.min(it.cfg!.ctx, (it.row.inf.max_ctx_k || 128) * 1024);
+      return p + outputTokens <= limit;
+    });
+    if (allFit) return p;
+  }
+  return null;
 }
 
 export function pinCompareBase(slugs: string[], targetSlug: string): string[] {
@@ -99,7 +171,13 @@ export function clearCompareOpponents(slugs: string[]): string[] {
   return slugs.length > 0 ? [slugs[0]] : [];
 }
 
-export function buildCompareItems(rows: CatalogRow[], hw: HwSpec, tax: TaxonomyV3, promptOverride = 2048): CompareItem[] {
+export function buildCompareItems(
+  rows: CatalogRow[],
+  hw: HwSpec,
+  tax: TaxonomyV3,
+  promptOverride = 2048,
+  outputTokens: CompareOutputTokens = 128,
+): CompareItem[] {
   return rows.slice(0, 4).map((row) => {
     const ev = evaluateModel(row, hw, tax);
     const cfg = row.inf?.runnable
@@ -114,14 +192,21 @@ export function buildCompareItems(rows: CatalogRow[], hw: HwSpec, tax: TaxonomyV
             wbSpec: null,
             wbAttn: "auto",
             wbPromptLen: Math.min(promptOverride, (row.inf.max_ctx_k || 128) * 1024),
+            wbOutputTokens: outputTokens,
           },
           tax,
         )
       : null;
     const perf = cfg ? estimatePerformance(row, cfg, tax) : null;
+    const completion =
+      perf && perf.kind === "llm" && cfg ? estimateCompletionTime(perf, outputTokens, cfg.ctx) : null;
     const completion128 =
-      perf && perf.kind === "llm" && cfg ? estimateCompletionTime(perf, 128, cfg.ctx) : null;
+      outputTokens === 128
+        ? completion
+        : perf && perf.kind === "llm" && cfg
+          ? estimateCompletionTime(perf, 128, cfg.ctx)
+          : null;
     const arch = getArchFamily(row, tax);
-    return { row, ev, cfg, perf, completion128, arch };
+    return { row, ev, cfg, perf, completion128, completion, outputTokens, arch };
   });
 }

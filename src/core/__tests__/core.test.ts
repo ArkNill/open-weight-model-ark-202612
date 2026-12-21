@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import {
+  buildModelScenarios,
   buildQuantMatrix,
   buildRecommendedStacks,
   countRunnableForHw,
   diffHwCandidates,
   evaluateAllRunnable,
   evaluateModel,
+  findCompatiblePresetsForModel,
   getQuantHfSearchInfo,
   meetsTargetContext,
   resolveWorkbenchConfig,
@@ -15,6 +17,7 @@ import {
 import {
   buildContextCurve,
   computeNiceAxis,
+  computeSafePromptForOutput,
   detectContextCliffs,
   estimateCompletionTime,
   estimatePerformance,
@@ -43,24 +46,37 @@ import {
   buildCompareItems,
   canCompareSpeed,
   clearCompareOpponents,
+  computeCompareDelta,
   cycleCompareSlot,
+  findMaxCommonComparePrompt,
   pinCompareBase,
   replaceCompareSlot,
 } from "../compare";
 import {
+  buildHfDownloadScript,
   buildSelectedCsv,
+  buildSelectionExportJson,
   calcNetSelectionPreview,
   calcStorageBudget,
+  calcStoragePlanDiff,
   DEFAULT_HW,
+  findSingleRemovalFixes,
+  fmtCompactSize,
   fmtCtx,
   fmtGB,
   fmtSecMs,
   fmtTB,
   fmtTbAsTiB,
   fmtTiB,
+  getGatedKind,
+  getHfLinkLabel,
   HW_PRESET_BY_ID,
   HW_PRESETS,
+  isHfSearchUrl,
+  isLlmRole,
   matchRowSearch,
+  parseSelectionImportJson,
+  PLATFORMS,
 } from "../presets";
 import { scanForbiddenApis, scanForbiddenAssetRequests, scanPublicLeaks } from "../privacyGuard";
 import type { CatalogRow, CatalogV3, TaxonomyV3 } from "../types";
@@ -625,6 +641,141 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
     const qwen4Perf = estimatePerformance(qwen4, qwen4Cfg!, taxonomy);
     const qwen4Cmds = buildWorkbenchCommands(qwen4, qwen4Cfg!, qwen4Perf, taxonomy);
     expect(qwen4Cmds[0].code).toContain("Qwen4 계열");
+  });
+
+  it("validates v3.5 bundles T1-1..T3-6: exact counts, kernel intersection, CLI fixes, reverse PC finder, safe prompt, multi-role VS & JSON plans", () => {
+    const rtx24 = HW_PRESET_BY_ID["rtx24"].hw;
+    const rtx5090 = HW_PRESET_BY_ID["rtx5090"].hw;
+    const mac128 = HW_PRESET_BY_ID["mac128"].hw;
+
+    // T1-1: meetsTargetContext strictly excludes all non-LLM models
+    const macMap = evaluateAllRunnable(allRows, mac128, taxonomy);
+    for (const r of runnableRows) {
+      if (!isLlmRole(r.inf.role)) {
+        expect(meetsTargetContext(macMap.get(r.id)!, mac128.ctx, r.inf.role)).toBe(false);
+      }
+    }
+    // Multi-arch & recFit=over URL round-trip
+    const multiArchHash = buildHashRoute({ view: "catalog", hw: rtx24, catalogArches: ["gemma4_swa_dense", "mla_dsa"] });
+    const parsedMulti = parseHashRoute(multiArchHash, rowsById);
+    expect(parsedMulti.catalogArches).toEqual(["gemma4_swa_dense", "mla_dsa"]);
+    const recOverHash = buildHashRoute({ view: "rec", hw: rtx24, recFit: "over" });
+    expect(parseHashRoute(recOverHash, rowsById).recFit).toBe("over");
+
+    // T1-2: Attention kernel intersection blocks video radial_sparse on LLMs & every default my_rig kernel is valid
+    const gemma31 = runnableRows.find((r) => r.slug === "gemma-4-31b-instruct")!;
+    const badAttnCfg = resolveWorkbenchConfig(
+      gemma31,
+      rtx5090,
+      { wbScenario: "my_rig", wbEngine: "basalt", wbQuantId: "nvfp4", wbKv: null, wbSpec: "none", wbAttn: "radial_sparse", wbPromptLen: 8192 },
+      taxonomy,
+    )!;
+    expect(badAttnCfg.compatAttnKernels).not.toContain("radial_sparse");
+    expect(badAttnCfg.attnId).not.toBe("radial_sparse");
+    expect(badAttnCfg.attnAutoAdjusted).toBe(true);
+
+    // Scenario 1 extreme preview matches resolved engine & sim VRAM
+    const scs = buildModelScenarios(gemma31, rtx5090, taxonomy);
+    const extSc = scs.find((s) => s.id === "extreme")!;
+    const extCfg = resolveWorkbenchConfig(
+      gemma31,
+      rtx5090,
+      { wbScenario: "extreme", wbEngine: null, wbQuantId: null, wbKv: null, wbSpec: null, wbAttn: "auto", wbPromptLen: 8192 },
+      taxonomy,
+    )!;
+    expect(extCfg.engineId).toBe(extSc.engineId);
+    expect(extCfg.simHw.vram).toBe(extSc.vramReq);
+
+    // SGLang CLI includes quantization & KV flags; non-omni audio never emits llama-server
+    const sglangCfg = resolveWorkbenchConfig(
+      gemma31,
+      rtx5090,
+      { wbScenario: "my_rig", wbEngine: "sglang", wbQuantId: "fp8", wbKv: "FP8", wbSpec: "none", wbAttn: "auto", wbPromptLen: 8192 },
+      taxonomy,
+    )!;
+    const sglangCmds = buildWorkbenchCommands(gemma31, sglangCfg, estimatePerformance(gemma31, sglangCfg, taxonomy), taxonomy);
+    expect(sglangCmds[0].code).toContain("--quantization fp8");
+    expect(sglangCmds[0].code).toContain("--kv-cache-dtype fp8_e5m2");
+
+    const audioRow = runnableRows.find((r) => r.inf.role === "audio_tts")!;
+    const audioCfg = resolveWorkbenchConfig(
+      audioRow,
+      rtx24,
+      { wbScenario: "my_rig", wbEngine: null, wbQuantId: null, wbKv: null, wbSpec: null, wbAttn: "auto", wbPromptLen: 8192 },
+      taxonomy,
+    )!;
+    const audioCmds = buildWorkbenchCommands(audioRow, audioCfg, estimatePerformance(audioRow, audioCfg, taxonomy), taxonomy);
+    expect(audioCmds[0].kind).toBe("download");
+    expect(audioCmds[0].code).not.toContain("llama-server");
+
+    // T1-3: amd_gpu presets & amd_apu platform + HF search & gated & derivative links
+    expect(HW_PRESET_BY_ID["rx7900xtx"]?.hw.plat).toBe("amd_gpu");
+    expect(HW_PRESET_BY_ID["mi300x"]?.hw.plat).toBe("amd_gpu");
+    expect(PLATFORMS.some((p) => p.id === "amd_apu")).toBe(true);
+    expect(isHfSearchUrl(rowsById["3_11"]?.link_url)).toBe(true);
+    expect(getHfLinkLabel(rowsById["3_11"]!)).toBe("HF 검색 ↗");
+    expect(allRows.filter((r) => getGatedKind(r.lic) !== null).length).toBeGreaterThanOrEqual(30);
+    const derivRow = rowsById["2_9"];
+    if (derivRow) {
+      const derivInfo = getQuantHfSearchInfo(derivRow, { id: "q4", label: "GGUF Q4", wGb: 20, fmt: "gguf", bpw: 4.7, qRank: 7 });
+      expect(derivInfo.isVariantFallback).toBe(true);
+      expect(derivInfo.directRepoUrl).toBe(derivRow.link_url);
+    }
+
+    // T2-4: Reverse PC Finder across all presets
+    const glm47 = rowsById["1_176"] || runnableRows.find((r) => (r.inf.params_b || 0) >= 300)!;
+    const rev = findCompatiblePresetsForModel(glm47, rtx24, taxonomy, true);
+    expect(rev.full.length + rev.hybrid.length + rev.over.length).toBe(HW_PRESETS.length);
+    expect(rev.full.length).toBeGreaterThan(0);
+
+    // T2-5: Safe prompt reservation & multi-role VS delta (including lower-RTF audio = faster)
+    expect(computeSafePromptForOutput(32768, 256, 512)).toBe(32256);
+    const vsHash = buildHashRoute({ view: "compare", compareSlugs: [gemma31.slug], hw: rtx5090, comparePrompt: 32768, compareOut: 512 });
+    const vsParsed = parseHashRoute(vsHash, rowsById);
+    expect(vsParsed.comparePrompt).toBe(32768);
+    expect(vsParsed.compareOut).toBe(512);
+
+    const ds41 = runnableRows.find((r) => r.slug === "deepseek-v4-1-flash-1214")!;
+    const vsItems8k = buildCompareItems([gemma31, ds41], rtx5090, taxonomy, 8192, 512);
+    expect(findMaxCommonComparePrompt(vsItems8k, 512)).toBe(2048);
+
+    const audioRows = runnableRows.filter((r) => r.inf.role === "audio_tts").slice(0, 2);
+    if (audioRows.length === 2) {
+      const aVs = buildCompareItems(audioRows, rtx5090, taxonomy);
+      if (aVs[0].perf?.kind === "audio" && aVs[1].perf?.kind === "audio" && Math.abs(aVs[1].perf.rtf - aVs[0].perf.rtf) >= 0.05) {
+        const delta = computeCompareDelta(aVs[0], aVs[1]);
+        expect(delta?.tone).toBe(aVs[1].perf.rtf < aVs[0].perf.rtf ? "ok" : "warn");
+      }
+    }
+
+    // T3-6: Compact size, HF download script, 82-item JSON round-trip, plan diff & single-removal trim
+    expect(fmtCompactSize(0.00002)).toBe("20 KB");
+    const s4Rows = allRows.filter((r) => r.sheetKey === "s4");
+    expect(s4Rows.length).toBeGreaterThanOrEqual(80);
+    const jsonStr = buildSelectionExportJson(s4Rows, 24, catalog.generatedAt);
+    const imported = parseSelectionImportJson(jsonStr, rowsById);
+    expect(imported.ok).toBe(true);
+    if (imported.ok) {
+      expect(imported.validIds.length).toBe(s4Rows.length);
+      expect(imported.targetTb).toBe(24);
+      expect(imported.missingIds).toEqual([]);
+    }
+    const script = buildHfDownloadScript([gemma31, rowsById["3_11"]!]);
+    expect(script).toContain("huggingface-cli download");
+    expect(script).toContain("[검색 링크");
+    expect(scanPublicLeaks(script)).toEqual([]);
+
+    const diffPlan = calcStoragePlanDiff(
+      new Set([gemma31.id]),
+      { id: "p1", name: "test", ids: [gemma31.id, ds41.id], targetTb: 24, savedAt: "2026-12-21" },
+      rowsById,
+      gemma31.orig_gb,
+      30,
+    );
+    expect(diffPlan.commonIds).toEqual([gemma31.id]);
+    expect(diffPlan.addedIds).toEqual([ds41.id]);
+    const fixes = findSingleRemovalFixes([gemma31, ds41], 1100, 1);
+    expect(fixes.map((r) => r.id)).toContain(ds41.id);
   });
 
   it("passes strict zero-privacy-leak, zero-hardware-probing & zero-3rd-party-asset gates", () => {

@@ -336,6 +336,11 @@ body {
     :root[data-layout-width="wide"] .ark-rec-side-cue {
       display: inline-flex;
     }
+
+    :root[data-layout-width="auto"] .ark-rec-inline-exp,
+    :root[data-layout-width="wide"] .ark-rec-inline-exp {
+      display: none;
+    }
   }
 
   .tabular-nums {

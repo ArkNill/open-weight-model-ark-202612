@@ -1,5 +1,5 @@
 /* Live CLI Command Builder for 13 Inference Engines (Pure TS) */
-import { fmtCtx, getHwBudget, getRepoId, isLlmRole, sanitizeShellComment, sanitizeShellToken } from "./presets";
+import { fmtCtx, getHwBudget, getRepoId, isAudioRole, isLlmRole, sanitizeShellComment, sanitizeShellToken } from "./presets";
 import type { CatalogRow, CliCommand, PerfResult, TaxonomyV3, WorkbenchConfig } from "./types";
 
 function ggufTagFromQuant(qLabel: string, qId: string): string {
@@ -220,6 +220,15 @@ ${attnEnv}vllm serve ${repo} \\
   }
 
   if (engineId === "sglang") {
+    const qFlag =
+      cfg.quant.fmt === "nvfp4" || cfg.quant.fmt === "nvfp4_only"
+        ? " \\\n  --quantization modelopt_fp4"
+        : cfg.quant.fmt === "fp8"
+          ? " \\\n  --quantization fp8"
+          : cfg.quant.fmt === "awq"
+            ? " \\\n  --quantization awq_marlin"
+            : "";
+    const kvFlag = kv === "FP8" ? " \\\n  --kv-cache-dtype fp8_e5m2" : "";
     const tpFlag = gpus > 1 ? ` \\\n  --tp ${gpus}` : "";
     const epFlag = gpus >= 4 && inf.is_moe ? ` \\\n  --ep-size ${gpus}` : "";
     const attnFlag =
@@ -240,7 +249,7 @@ ${attnEnv}vllm serve ${repo} \\
 # 공식 문서: https://docs.sglang.ai/
 python3 -m sglang.launch_server \\
   --model-path ${repo} \\
-  --context-length ${ctx}${tpFlag}${epFlag}${attnFlag}${specFlag} \\
+  --context-length ${ctx}${qFlag}${kvFlag}${tpFlag}${epFlag}${attnFlag}${specFlag} \\
   --port 30000 --host 127.0.0.1`;
   }
 
@@ -300,6 +309,8 @@ export function buildWorkbenchCommands(
 
   cmds.push({
     id: primaryEng,
+    engineId: primaryEng,
+    kind: "cli",
     name: `선택 엔진: ${engName}`,
     code: hfHint + buildSingleEngineCmd(primaryEng, row, cfg, perf, tax),
   });
@@ -315,6 +326,8 @@ export function buildWorkbenchCommands(
       if (!e) continue;
       cmds.push({
         id: eid,
+        engineId: eid,
+        kind: "cli",
         name: `호환 대안: ${e.name}`,
         code: hfHint + buildSingleEngineCmd(eid, row, cfg, perf, tax),
       });
@@ -324,8 +337,28 @@ export function buildWorkbenchCommands(
     const isRr = inf.role === "rag_rerank";
     cmds[0] = {
       id: "tei",
+      engineId: "vllm",
+      kind: "cli",
       name: "1순위: TEI / vLLM",
       code: `# Hugging Face Text Embeddings Inference (TEI) 또는 vLLM\ntext-embeddings-router --model-id ${repo} --port 8081 --dtype float16\n\n# 또는 vLLM\nvllm serve ${repo} --task ${isRr ? "score" : "embed"} --port 8081`,
+    };
+  } else if (isAudioRole(inf.role) && inf.role !== "audio_omni") {
+    const repo = getRepoId(row);
+    const slug = sanitizeShellToken(row.slug || row.model, "model");
+    const safeModel = sanitizeShellComment(row.model);
+    const roleHint =
+      inf.role === "audio_asr"
+        ? "음성 인식(ASR · faster-whisper / transformers pipeline)"
+        : inf.role === "audio_tts" || inf.role === "audio_vc"
+          ? "음성 합성(TTS/VC · 공식 Python 추론 스크립트)"
+          : inf.role === "audio_music" || inf.role === "audio_sfx"
+            ? "음악·효과음 생성(Diffusers / 공식 Audio CLI)"
+            : "음성 대화(S2S · 공식 Python 서버)";
+    cmds[0] = {
+      id: "audio_hf",
+      kind: "download",
+      name: `1순위: Python / Audio (${inf.role.replace("audio_", "").toUpperCase()})`,
+      code: `# ${safeModel} — ${roleHint}\nhuggingface-cli download ${repo} --local-dir ./models/${slug}\n# 모델별 공식 실행 파이프라인 참조: https://huggingface.co/${repo}`,
     };
   } else if (inf.role === "gen_3d" || inf.role === "vision_geo" || inf.role === "bio_science") {
     const repo = getRepoId(row);
@@ -333,6 +366,7 @@ export function buildWorkbenchCommands(
     const safeModel = sanitizeShellComment(row.model);
     cmds[0] = {
       id: "python_hf",
+      kind: "download",
       name:
         inf.role === "gen_3d"
           ? "1순위: Python / Diffusers 3D"

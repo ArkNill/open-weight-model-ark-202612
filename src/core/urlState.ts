@@ -8,11 +8,27 @@
  *   #/sheet/s1?sel=1_1,1_4
  */
 import { HW_PRESET_BY_ID, PLAT_BY_ID, activePresetId } from "./presets";
-import type { CatalogRow, HwSpec, ModeId, PlatformId, ScenarioId, SheetKey, TopView, WorkbenchOverrides, WorkbenchSubTab } from "./types";
+import type {
+  CatalogRow,
+  CompareOutputTokens,
+  ComparePromptLen,
+  HwSpec,
+  ModeId,
+  PlatformId,
+  RecFitFilter,
+  ScenarioId,
+  SheetKey,
+  TopView,
+  WorkbenchOverrides,
+  WorkbenchSubTab,
+} from "./types";
 
 export const MAX_URL_SELECTED = 80;
 
 const VALID_MODES = new Set<ModeId>(["balanced", "speed", "quality"]);
+const VALID_REC_FITS = new Set<RecFitFilter>(["runnable", "full", "hybrid", "over", "all"]);
+const VALID_COMPARE_PROMPTS = new Set<ComparePromptLen>([2048, 8192, 32768]);
+const VALID_OUTPUT_TOKENS = new Set<CompareOutputTokens>([128, 512]);
 
 export interface DeepLinkState {
   view: TopView;
@@ -20,12 +36,17 @@ export interface DeepLinkState {
   wbSubTab?: WorkbenchSubTab;
   wbOverrides?: Partial<WorkbenchOverrides>;
   compareSlugs?: string[];
+  comparePrompt?: ComparePromptLen;
+  compareOut?: CompareOutputTokens;
+  recFit?: RecFitFilter;
   hwPresetId?: string;
   hwPatch?: Partial<HwSpec>;
   selectedIds?: string[];
+  targetTb?: number;
   catalogQuery?: string;
   catalogMod?: string;
   catalogArch?: string;
+  catalogArches?: string[];
 }
 
 const VALID_SCENARIOS = new Set<ScenarioId>(["extreme", "sweet", "my_rig", "optimal"]);
@@ -119,12 +140,41 @@ export function parseHashRoute(hashStr: string, rowsById: Record<string, Catalog
   if (qs.get("attn")) wbOv.wbAttn = qs.get("attn") || "auto";
   const plen = parseQueryNumber(qs, "plen");
   if (plen !== null && plen >= 512 && plen <= 1048576) wbOv.wbPromptLen = plen;
+  const outParam = parseQueryNumber(qs, "out");
+  if (outParam !== null && VALID_OUTPUT_TOKENS.has(outParam as CompareOutputTokens)) {
+    if (head === "compare") out.compareOut = outParam as CompareOutputTokens;
+    else if (head === "wb") wbOv.wbOutputTokens = outParam as CompareOutputTokens;
+  }
   if (Object.keys(wbOv).length > 0) out.wbOverrides = wbOv;
+
+  if (head === "rec") {
+    const fitParam = qs.get("fit") as RecFitFilter | null;
+    if (fitParam && VALID_REC_FITS.has(fitParam)) out.recFit = fitParam;
+  }
+
+  if (head === "compare") {
+    const inParam = parseQueryNumber(qs, "in");
+    if (inParam !== null && VALID_COMPARE_PROMPTS.has(inParam as ComparePromptLen)) {
+      out.comparePrompt = inParam as ComparePromptLen;
+    }
+  }
 
   if (isCatalogRoute) {
     if (qs.get("q")) out.catalogQuery = qs.get("q") || undefined;
     if (qs.get("mod")) out.catalogMod = qs.get("mod") || undefined;
-    if (qs.get("arch")) out.catalogArch = qs.get("arch") || undefined;
+    const rawArches = qs
+      .getAll("arch")
+      .flatMap((v) => v.split(","))
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const uniqArches = Array.from(new Set(rawArches));
+    if (uniqArches.length === 1) {
+      out.catalogArch = uniqArches[0];
+      out.catalogArches = uniqArches;
+    } else if (uniqArches.length > 1) {
+      out.catalogArches = uniqArches;
+      out.catalogArch = uniqArches[0];
+    }
   }
 
   const mParam = qs.get("m");
@@ -135,6 +185,10 @@ export function parseHashRoute(hashStr: string, rowsById: Record<string, Catalog
   const selParam = qs.get("sel");
   if (selParam) {
     out.selectedIds = selParam.split(",").filter((id) => Boolean(rowsById[id]));
+  }
+  const tbParam = parseQueryNumber(qs, "tb");
+  if (tbParam !== null && tbParam >= 1 && tbParam <= 500) {
+    out.targetTb = Math.round(tbParam);
   }
 
   return out;
@@ -147,23 +201,44 @@ export function buildHashRoute(params: {
   wbSubTab?: WorkbenchSubTab;
   wbOverrides?: Partial<WorkbenchOverrides>;
   compareSlugs?: string[];
+  comparePrompt?: ComparePromptLen;
+  compareOut?: CompareOutputTokens;
+  recFit?: RecFitFilter;
   selectedIds?: string[];
+  targetTb?: number;
   catalogQuery?: string;
   catalogMod?: string;
   catalogArch?: string;
+  catalogArches?: string[];
 }): string {
   const qs = new URLSearchParams();
   let path = "/";
-  if (params.view === "rec") path = "/rec";
-  else if (params.view === "roadmap") path = "/roadmap";
-  else if (params.view === "catalog") {
-    path = "/catalog";
+  const appendCatalogParams = () => {
     if (params.catalogQuery) qs.set("q", params.catalogQuery);
     if (params.catalogMod && params.catalogMod !== "전체") qs.set("mod", params.catalogMod);
-    if (params.catalogArch && params.catalogArch !== "전체") qs.set("arch", params.catalogArch);
+    const arches = (params.catalogArches || [])
+      .map((s) => s.trim())
+      .filter((s) => Boolean(s) && s !== "전체");
+    if (arches.length > 0) {
+      for (const a of Array.from(new Set(arches))) qs.append("arch", a);
+    } else if (params.catalogArch && params.catalogArch !== "전체") {
+      qs.set("arch", params.catalogArch);
+    }
+  };
+
+  if (params.view === "rec") {
+    path = "/rec";
+    if (params.recFit && params.recFit !== "runnable") qs.set("fit", params.recFit);
+  } else if (params.view === "roadmap") {
+    path = "/roadmap";
+  } else if (params.view === "catalog") {
+    path = "/catalog";
+    appendCatalogParams();
   } else if (params.view === "compare") {
     path = "/compare";
     if (params.compareSlugs?.length) qs.set("m", params.compareSlugs.slice(0, 4).join(","));
+    if (params.comparePrompt && params.comparePrompt !== 2048) qs.set("in", String(params.comparePrompt));
+    if (params.compareOut && params.compareOut !== 128) qs.set("out", String(params.compareOut));
   } else if (params.view === "workbench") {
     path = params.wbSlug ? `/wb/${encodeURIComponent(params.wbSlug)}` : "/wb";
     if (params.wbSubTab && params.wbSubTab !== "scenarios") qs.set("sub", params.wbSubTab);
@@ -175,11 +250,10 @@ export function buildHashRoute(params: {
     if (ov?.wbSpec) qs.set("spec", ov.wbSpec);
     if (ov?.wbAttn && ov.wbAttn !== "auto") qs.set("attn", ov.wbAttn);
     if (ov?.wbPromptLen && ov.wbPromptLen !== 8192) qs.set("plen", String(ov.wbPromptLen));
+    if (ov?.wbOutputTokens && ov.wbOutputTokens !== 128) qs.set("out", String(ov.wbOutputTokens));
   } else if (VALID_SHEETS.has(params.view as SheetKey)) {
     path = `/sheet/${params.view}`;
-    if (params.catalogQuery) qs.set("q", params.catalogQuery);
-    if (params.catalogMod && params.catalogMod !== "전체") qs.set("mod", params.catalogMod);
-    if (params.catalogArch && params.catalogArch !== "전체") qs.set("arch", params.catalogArch);
+    appendCatalogParams();
   }
 
   if (params.hw) {
@@ -200,6 +274,9 @@ export function buildHashRoute(params: {
   }
   if (params.selectedIds?.length) {
     qs.set("sel", params.selectedIds.slice(0, MAX_URL_SELECTED).join(","));
+    if (params.targetTb && params.targetTb >= 1 && params.targetTb <= 500) {
+      qs.set("tb", String(Math.round(params.targetTb)));
+    }
   }
 
   const qStr = qs.toString();

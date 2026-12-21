@@ -1,39 +1,101 @@
 import React, { useState } from "react";
-import { estimateCompletionTime } from "@core/perf";
+import { computeSafePromptForOutput, estimateCompletionTime } from "@core/perf";
 import { fmtCtx, fmtNum, fmtSecMs } from "@core/presets";
-import type { PerfLlmResult } from "@core/types";
+import type { CompareOutputTokens, PerfLlmResult } from "@core/types";
 
 interface Props {
   perf: PerfLlmResult;
   ctx: number;
   engineName: string;
   onSelectSafePrompt?: (promptLen: number) => void;
+  outTokens?: CompareOutputTokens;
+  onChangeOutTokens?: (n: CompareOutputTokens) => void;
+  modelMaxK?: number;
 }
 
-export const CompletionMeter: React.FC<Props> = ({ perf, ctx, engineName, onSelectSafePrompt }) => {
-  const [outTokens, setOutTokens] = useState<128 | 512>(128);
-  const est = estimateCompletionTime(perf, outTokens, ctx);
+export const CompletionMeter: React.FC<Props> = ({
+  perf,
+  ctx,
+  engineName,
+  onSelectSafePrompt,
+  outTokens,
+  onChangeOutTokens,
+  modelMaxK,
+}) => {
+  const [internalOut, setInternalOut] = useState<CompareOutputTokens>(outTokens ?? 128);
+  const isControlled = outTokens !== undefined && onChangeOutTokens !== undefined;
+  const activeOut: CompareOutputTokens = isControlled ? outTokens : internalOut;
+  const setActiveOut = (n: CompareOutputTokens) => {
+    if (isControlled) {
+      onChangeOutTokens(n);
+    } else {
+      setInternalOut(n);
+      onChangeOutTokens?.(n);
+    }
+  };
+
+  const est = estimateCompletionTime(perf, activeOut, ctx);
+  const isExactMultipleOf1024 = est.promptLen > 0 && est.promptLen % 1024 === 0;
 
   if (!est.fitsContext) {
-    const safePrompt = Math.max(512, Math.min(2048, ctx - outTokens));
+    const exactSafe = computeSafePromptForOutput(ctx, modelMaxK || 128, activeOut);
+    const showSecondary2k = exactSafe !== 2048 && 2048 + activeOut <= ctx;
     return (
       <div className="rounded-xl border border-[var(--warn)]/40 bg-[var(--surface2)] p-3 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             <span className="font-extrabold text-[var(--warn)]">⚠️ 출력 공간 부족 (문맥 초과)</span>
-            <p className="mt-0.5 text-2xs text-[var(--muted)]">
-              현재 입력({fmtCtx(est.promptLen)}) + 출력({outTokens}토큰)이 시나리오 문맥 상한({fmtCtx(est.ctx)})을 {est.overflowTokens}토큰 초과합니다.
+            <p className="mt-0.5 text-2xs text-[var(--muted)] tabular-nums">
+              {isExactMultipleOf1024 ? (
+                <>
+                  현재 입력({fmtCtx(est.promptLen)}) + 출력({activeOut}토큰)이 시나리오 문맥 상한({fmtCtx(est.ctx)})을{" "}
+                  {est.overflowTokens.toLocaleString()}토큰 초과합니다.
+                </>
+              ) : (
+                <>
+                  입력 {est.promptLen.toLocaleString()} + 출력 {activeOut} / 상한 {est.ctx.toLocaleString()} (
+                  {est.overflowTokens.toLocaleString()}토큰 초과)
+                </>
+              )}
             </p>
           </div>
-          {onSelectSafePrompt && (
-            <button
-              type="button"
-              onClick={() => onSelectSafePrompt(safePrompt)}
-              className="rounded-lg bg-[var(--accent)] px-2.5 py-1 text-xs font-bold text-[var(--on-accent)] hover:opacity-90"
-            >
-              입력 {fmtCtx(safePrompt)}로 보기
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex items-center gap-1">
+              {([128, 512] as const).map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setActiveOut(n)}
+                  aria-pressed={activeOut === n}
+                  className={`rounded-md border px-2 py-0.5 text-2xs font-bold ${
+                    activeOut === n
+                      ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                      : "border-[var(--border)] bg-[var(--surface)]"
+                  }`}
+                >
+                  {n}토큰
+                </button>
+              ))}
+            </div>
+            {onSelectSafePrompt && exactSafe > 0 && (
+              <button
+                type="button"
+                onClick={() => onSelectSafePrompt(exactSafe)}
+                className="rounded-lg bg-[var(--accent)] px-2.5 py-1 text-xs font-bold text-[var(--on-accent)] tabular-nums hover:opacity-90"
+              >
+                답변 {activeOut} 확보 · 입력 {exactSafe.toLocaleString()}으로
+              </button>
+            )}
+            {onSelectSafePrompt && showSecondary2k && (
+              <button
+                type="button"
+                onClick={() => onSelectSafePrompt(2048)}
+                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-semibold hover:border-[var(--accent)]"
+              >
+                입력 2K로 보기
+              </button>
+            )}
+          </div>
         </div>
       </div>
     );
@@ -46,7 +108,7 @@ export const CompletionMeter: React.FC<Props> = ({ perf, ctx, engineName, onSele
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-extrabold">⏱️ 체감 완료 시간 (TTFT + {outTokens}토큰 응답)</span>
+          <span className="font-extrabold">⏱️ 체감 완료 시간 (TTFT + {activeOut}토큰 응답)</span>
           <span className="font-mono text-sm font-extrabold text-[var(--ok)] tabular-nums">
             약 {fmtSecMs(est.totalSec)}
           </span>
@@ -59,10 +121,10 @@ export const CompletionMeter: React.FC<Props> = ({ perf, ctx, engineName, onSele
             <button
               key={n}
               type="button"
-              onClick={() => setOutTokens(n)}
-              aria-pressed={outTokens === n}
+              onClick={() => setActiveOut(n)}
+              aria-pressed={activeOut === n}
               className={`rounded-md border px-2 py-0.5 text-2xs font-bold ${
-                outTokens === n
+                activeOut === n
                   ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                   : "border-[var(--border)] bg-[var(--surface)]"
               }`}
@@ -85,7 +147,7 @@ export const CompletionMeter: React.FC<Props> = ({ perf, ctx, engineName, onSele
         />
         <div
           style={{ width: `${decPct.toFixed(1)}%`, background: "var(--ok)" }}
-          title={`나머지 ${outTokens - 1}토큰 생성: ${fmtSecMs(est.decodeSec)} (${decPct.toFixed(0)}%)`}
+          title={`나머지 ${activeOut - 1}토큰 생성: ${fmtSecMs(est.decodeSec)} (${decPct.toFixed(0)}%)`}
         />
       </div>
 
@@ -97,12 +159,20 @@ export const CompletionMeter: React.FC<Props> = ({ perf, ctx, engineName, onSele
           </span>
           <span>
             <span className="mr-1 inline-block h-2 w-2 rounded-xs" style={{ background: "var(--ok)" }} />
-            생성({outTokens - 1}토큰 · {fmtNum(perf.decodeTps)} tok/s){" "}
+            생성({activeOut - 1}토큰 · {fmtNum(perf.decodeTps)} tok/s){" "}
             <strong className="text-[var(--text)]">{fmtSecMs(est.decodeSec)}</strong> ({decPct.toFixed(0)}%)
           </span>
         </div>
         <span>
-          입력 {fmtCtx(est.promptLen)} · 문맥 {fmtCtx(est.ctx)} · {engineName}
+          {isExactMultipleOf1024 ? (
+            <>
+              입력 {fmtCtx(est.promptLen)} · 문맥 {fmtCtx(est.ctx)} · {engineName}
+            </>
+          ) : (
+            <>
+              입력 {est.promptLen.toLocaleString()} + 출력 {activeOut} / 상한 {est.ctx.toLocaleString()} · {engineName}
+            </>
+          )}
         </span>
       </div>
     </div>

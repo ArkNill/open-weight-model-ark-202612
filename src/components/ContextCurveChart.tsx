@@ -1,7 +1,25 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { NVME_SPILL_THRESHOLD_GB, computeNiceAxis, detectContextCliffs } from "@core/perf";
 import { fmtNum, fmtSecMs } from "@core/presets";
 import type { ContextCurvePoint } from "@core/types";
+
+type CurveMetric = "decode" | "ttft" | "mem";
+
+const METRIC_OPTS: { id: CurveMetric; label: string }[] = [
+  { id: "decode", label: "Decode (tok/s)" },
+  { id: "ttft", label: "TTFT 지연 (초)" },
+  { id: "mem", label: "메모리 적재 (GB)" },
+];
+
+function pointTotalMemGb(p: ContextCurvePoint): number {
+  return Number((p.vramUsedGb + p.ramOffloadGb + p.ssdSpillGb).toFixed(2));
+}
+
+function getMetricValue(p: ContextCurvePoint, metric: CurveMetric): number {
+  if (metric === "ttft") return p.ttftSec;
+  if (metric === "mem") return pointTotalMemGb(p);
+  return p.decodeTps;
+}
 
 interface Props {
   points: ContextCurvePoint[];
@@ -10,55 +28,120 @@ interface Props {
 }
 
 export const ContextCurveChart: React.FC<Props> = ({ points, activePromptLen, onSelectPromptLen }) => {
+  const [metric, setMetric] = useState<CurveMetric>("decode");
   const cliffs = useMemo(() => detectContextCliffs(points), [points]);
-  const maxTps = Math.max(0.5, ...points.map((p) => p.decodeTps));
-  const axis = useMemo(() => computeNiceAxis(maxTps, 4), [maxTps]);
+  const maxVal = useMemo(
+    () => Math.max(0.5, ...points.map((p) => getMetricValue(p, metric))),
+    [points, metric],
+  );
+  const axis = useMemo(() => computeNiceAxis(maxVal, 4), [maxVal]);
 
   if (points.length < 2) return null;
 
   const w = 680;
   const h = 215;
-  const padL = 48;
+  const padL = 54;
   const padR = 24;
-  const padT = 26;
+  const padT = 28;
   const padB = 34;
   const plotW = w - padL - padR;
   const plotH = h - padT - padB;
 
   const xAt = (i: number) => padL + (i / Math.max(1, points.length - 1)) * plotW;
-  const yAt = (tps: number) => padT + plotH - (Math.min(tps, axis.max) / Math.max(0.1, axis.max)) * plotH;
+  const yAt = (val: number) => padT + plotH - (Math.min(val, axis.max) / Math.max(0.1, axis.max)) * plotH;
 
-  const pathD = points.map((p, i) => `${i === 0 ? "M" : "L"} ${xAt(i).toFixed(1)} ${yAt(p.decodeTps).toFixed(1)}`).join(" ");
+  const pathD = points
+    .map((p, i) => `${i === 0 ? "M" : "L"} ${xAt(i).toFixed(1)} ${yAt(getMetricValue(p, metric)).toFixed(1)}`)
+    .join(" ");
   const areaD = `${pathD} L ${xAt(points.length - 1).toFixed(1)} ${(padT + plotH).toFixed(1)} L ${padL} ${(padT + plotH).toFixed(1)} Z`;
 
   const firstOffloadIdx = points.findIndex((p) => p.isOffloaded || p.ssdSpillGb > NVME_SPILL_THRESHOLD_GB);
   const firstNvmeIdx = points.findIndex((p) => p.ssdSpillGb > NVME_SPILL_THRESHOLD_GB);
 
   const fmtTick = (v: number) => {
-    if (Math.abs(axis.step - Math.round(axis.step)) < 1e-6) return fmtNum(v, 0);
-    if (Math.abs(axis.step * 10 - Math.round(axis.step * 10)) < 1e-6) return v.toFixed(1);
-    return v.toFixed(2);
+    const base =
+      Math.abs(axis.step - Math.round(axis.step)) < 1e-6
+        ? fmtNum(v, 0)
+        : Math.abs(axis.step * 10 - Math.round(axis.step * 10)) < 1e-6
+          ? v.toFixed(1)
+          : v.toFixed(2);
+    if (metric === "ttft") return `${base}s`;
+    if (metric === "mem") return `${base}G`;
+    return base;
   };
+
+  const fmtPointLabel = (val: number) => {
+    if (metric === "ttft") return val < 1 ? `${Math.round(val * 1000)}ms` : `${fmtNum(val, val >= 10 ? 0 : 1)}s`;
+    if (metric === "mem") return `${fmtNum(val, val >= 100 ? 0 : 1)}G`;
+    return fmtNum(val);
+  };
+
+  const fmtStepChipVal = (p: ContextCurvePoint) => {
+    if (metric === "ttft") return fmtSecMs(p.ttftSec);
+    if (metric === "mem") return `${fmtNum(pointTotalMemGb(p), 1)}G`;
+    return `${fmtNum(p.decodeTps)}/s`;
+  };
+
+  const chartTitle =
+    metric === "ttft"
+      ? "⏱️ 입력 단계별 첫 토큰 지연(TTFT) 곡선 (낮을수록 빠름)"
+      : metric === "mem"
+        ? "🧱 입력 단계별 총 메모리 적재 곡선 (VRAM+RAM+NVMe GB)"
+        : "📈 입력 단계별 Decode 속도 & 오프로드 절벽 곡선 (Context-Cliff)";
+
+  const chartAriaLabel =
+    metric === "ttft"
+      ? "입력 단계별 TTFT 지연(초) 곡선"
+      : metric === "mem"
+        ? "입력 단계별 메모리 적재(GB) 곡선"
+        : "입력 단계별 Decode 속도 곡선";
+
+  const yUnitLabel = metric === "ttft" ? "초 (낮을수록 빠름)" : metric === "mem" ? "총 적재 (GB)" : "tok/s";
+  const lineColor = metric === "ttft" ? "var(--warn)" : "var(--accent)";
+  const areaColor = metric === "ttft" ? "rgba(245, 158, 11, 0.13)" : "rgba(96, 165, 250, 0.14)";
 
   return (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h4 className="text-sm font-bold">📈 입력 단계별 Decode 속도 &amp; 오프로드 절벽 곡선 (Context-Cliff)</h4>
+      <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h4 className="text-sm font-bold">{chartTitle}</h4>
           <p className="text-xs text-[var(--muted)]">
             단계 포인트나 아래 버튼을 클릭하면 해당 입력 길이(Prompt Length)의 적재 막대와 체감 완료 시간이 즉시 연동됩니다.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5 text-2xs text-[var(--muted)]">
-          <span className="inline-flex items-center gap-1">
-            <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: "var(--ok)" }} />풀 VRAM
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: "var(--warn)" }} />RAM 오프로드
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: "var(--err)" }} />NVMe 스필
-          </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="inline-flex flex-wrap rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-0.5 text-2xs"
+            role="group"
+            aria-label="차트 지표 전환"
+          >
+            {METRIC_OPTS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setMetric(opt.id)}
+                aria-pressed={metric === opt.id}
+                className={`rounded-md px-2 py-0.5 font-bold transition ${
+                  metric === opt.id
+                    ? "bg-[var(--accent)] text-[var(--on-accent)]"
+                    : "text-[var(--muted)] hover:text-[var(--text)]"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5 text-2xs text-[var(--muted)]">
+            <span className="inline-flex items-center gap-1">
+              <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: "var(--ok)" }} />풀 VRAM
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: "var(--warn)" }} />RAM 오프로드
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: "var(--err)" }} />NVMe 스필
+            </span>
+          </div>
         </div>
       </div>
 
@@ -111,12 +194,16 @@ export const ContextCurveChart: React.FC<Props> = ({ points, activePromptLen, on
           </button>
         )}
         {!cliffs.firstRamCliff && !cliffs.firstNvmeCliff && cliffs.lastFullVram && (
-          <span className="text-[var(--ok)] font-semibold">전 구간 풀 VRAM 유지 (절벽 없음)</span>
+          <span className="font-semibold text-[var(--ok)]">전 구간 풀 VRAM 유지 (절벽 없음)</span>
         )}
       </div>
 
-      <div className="overflow-x-auto">
-        <svg viewBox={`0 0 ${w} ${h}`} className="mx-auto block h-auto w-full min-w-[520px] max-w-[920px]" role="img" aria-label="입력 단계별 Decode 속도 곡선">
+      <div className="min-w-0 overflow-x-auto">
+        <svg viewBox={`0 0 ${w} ${h}`} className="mx-auto block h-auto w-full min-w-[520px] max-w-[920px]" role="img" aria-label={chartAriaLabel}>
+          <text x={padL} y={14} fontSize="9.5" fontWeight="600" fill="var(--muted)">
+            {yUnitLabel}
+          </text>
+
           {/* Shaded sample region starting from first RAM/NVMe offload point */}
           {firstOffloadIdx >= 0 && (
             <rect
@@ -175,12 +262,14 @@ export const ContextCurveChart: React.FC<Props> = ({ points, activePromptLen, on
             );
           })}
 
-          <path d={areaD} fill="rgba(96, 165, 250, 0.14)" />
-          <path d={pathD} fill="none" stroke="var(--accent)" strokeWidth="2.5" />
+          <path d={areaD} fill={areaColor} />
+          <path d={pathD} fill="none" stroke={lineColor} strokeWidth="2.5" />
 
           {points.map((p, i) => {
+            const val = getMetricValue(p, metric);
+            const totalMem = pointTotalMemGb(p);
             const x = xAt(i);
-            const y = yAt(p.decodeTps);
+            const y = yAt(val);
             const isSel = p.promptLen === activePromptLen;
             const dotColor = p.ssdSpillGb > NVME_SPILL_THRESHOLD_GB ? "var(--err)" : p.isOffloaded ? "var(--warn)" : "var(--ok)";
             const lblAnchor = i === 0 ? "start" : i === points.length - 1 ? "end" : "middle";
@@ -190,7 +279,7 @@ export const ContextCurveChart: React.FC<Props> = ({ points, activePromptLen, on
                 {isSel && <circle cx={x} cy={y} r={9} fill={dotColor} opacity={0.25} />}
                 <circle cx={x} cy={y} r={isSel ? 5.5 : 4.2} fill={dotColor} stroke="var(--surface)" strokeWidth="1.5" />
                 <text x={lblX} y={y - 10} textAnchor={lblAnchor} fontSize="9.5" fontWeight="700" fill="var(--text)">
-                  {fmtNum(p.decodeTps)}
+                  {fmtPointLabel(val)}
                 </text>
                 <text
                   x={x}
@@ -202,7 +291,7 @@ export const ContextCurveChart: React.FC<Props> = ({ points, activePromptLen, on
                 >
                   {p.label}
                 </text>
-                <title>{`${p.label} 입력 · Decode ${fmtNum(p.decodeTps)} tok/s · TTFT ${fmtSecMs(p.ttftSec)} · VRAM ${p.vramUsedGb}G${p.ramOffloadGb > 0 ? ` + RAM ${p.ramOffloadGb}G` : ""}${p.ssdSpillGb > NVME_SPILL_THRESHOLD_GB ? ` + NVMe ${p.ssdSpillGb}G` : ""}`}</title>
+                <title>{`${p.label} 입력 · Decode ${fmtNum(p.decodeTps)} tok/s · TTFT ${fmtSecMs(p.ttftSec)} · 총 적재 ${totalMem.toFixed(1)}G (VRAM ${p.vramUsedGb}G${p.ramOffloadGb > 0 ? ` + RAM ${p.ramOffloadGb}G` : ""}${p.ssdSpillGb > NVME_SPILL_THRESHOLD_GB ? ` + NVMe ${p.ssdSpillGb}G` : ""})`}</title>
               </g>
             );
           })}
@@ -226,7 +315,7 @@ export const ContextCurveChart: React.FC<Props> = ({ points, activePromptLen, on
                   : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
               }`}
             >
-              {p.label} ({fmtNum(p.decodeTps)}/s)
+              {p.label} ({fmtStepChipVal(p)})
             </button>
           );
         })}

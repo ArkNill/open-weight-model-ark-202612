@@ -1,10 +1,11 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   DISPLAY_DENSITY_OPTIONS,
   DISPLAY_FONT_OPTIONS,
   DISPLAY_MONO_FONT_OPTIONS,
   DISPLAY_SIZE_OPTIONS,
   DISPLAY_WIDTH_OPTIONS,
+  type DisplayPrefs,
 } from "@core/displayPrefs";
 import { useDisplayPrefs } from "../display/useDisplayPrefs";
 
@@ -19,6 +20,7 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const wasOpenRef = useRef(false);
+  const [openSnapshot, setOpenSnapshot] = useState<DisplayPrefs | null>(() => (open ? { ...prefs } : null));
 
   // Close on outside pointer click
   useEffect(() => {
@@ -32,13 +34,17 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
     return () => document.removeEventListener("mousedown", onPointerDown);
   }, [open, onClose]);
 
-  // Restore focus to trigger button when closing from open state
+  // Capture prefs snapshot on false -> true transition, and restore focus on true -> false
   useEffect(() => {
-    if (wasOpenRef.current && !open) {
+    if (!wasOpenRef.current && open) {
+      setOpenSnapshot({ ...prefs });
+    } else if (wasOpenRef.current && !open) {
       triggerRef.current?.focus();
     }
     wasOpenRef.current = open;
-  }, [open]);
+  }, [open, prefs]);
+
+  const changedSinceOpen = Boolean(openSnapshot && JSON.stringify(prefs) !== JSON.stringify(openSnapshot));
 
   const activeSummary =
     isDefault
@@ -151,6 +157,18 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
               <div className="grid grid-cols-3 gap-1.5">
                 {DISPLAY_WIDTH_OPTIONS.map((opt) => {
                   const active = prefs.width === opt.id;
+                  const widthHint =
+                    opt.id === "auto"
+                      ? "1792px·우측패널"
+                      : opt.id === "wide"
+                        ? "2208px·우측패널"
+                        : opt.hint;
+                  const widthTitle =
+                    opt.id === "auto"
+                      ? "최대 1792px · 1500px+ 초광폭 화면에서 우측 상세 패널 표시"
+                      : opt.id === "wide"
+                        ? "최대 2208px · 1500px+ 초광폭 화면에서 우측 상세 패널 표시"
+                        : opt.hint;
                   return (
                     <button
                       key={opt.id}
@@ -158,14 +176,15 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
                       role="radio"
                       aria-checked={active}
                       onClick={() => updatePrefs({ width: opt.id })}
-                      className={`min-h-[38px] rounded-lg border px-2 py-1 text-center transition ${
+                      title={widthTitle}
+                      className={`min-h-[38px] rounded-lg border px-1.5 py-1 text-center transition ${
                         active
                           ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                           : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
                       }`}
                     >
                       <div className="font-bold">{opt.label}</div>
-                      <div className={`text-3xs ${active ? "opacity-90" : "text-[var(--muted)]"}`}>{opt.hint}</div>
+                      <div className={`break-keep text-3xs ${active ? "opacity-90" : "text-[var(--muted)]"}`}>{widthHint}</div>
                     </button>
                   );
                 })}
@@ -280,21 +299,40 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
             </div>
           </div>
 
-          {/* Sticky Footer: Privacy/Storage Note + Reset (never clipped on 1280x800 or mobile 390x844) */}
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-3xs text-[var(--muted)]">
-            <span>
+          {/* Sticky Footer: Privacy/Storage Note + Revert-to-Open + Reset (compact single flex-wrap row, zero clipping on 390x844 & 1280x800) */}
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-t border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-3xs text-[var(--muted)]">
+            <span className="min-w-0 truncate">
               {storageBlocked
-                ? "⚠ 저장소 차단됨 — 현재 탭에서만 유지"
-                : "이 브라우저에만 저장 (공유 URL 미포함)"}
+                ? "⚠ 저장소 차단됨 — 현재 탭만 유지"
+                : "이 브라우저에만 저장 (URL 미포함)"}
             </span>
-            <button
-              type="button"
-              disabled={isDefault}
-              onClick={resetPrefs}
-              className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1 text-2xs font-semibold text-[var(--text)] hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              자동 기본값 복원
-            </button>
+            <div className="ml-auto flex shrink-0 items-center gap-1.5">
+              {changedSinceOpen && openSnapshot && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    updatePrefs({
+                      size: openSnapshot.size,
+                      width: openSnapshot.width,
+                      density: openSnapshot.density,
+                      font: openSnapshot.font,
+                      monoFont: openSnapshot.monoFont,
+                    })
+                  }
+                  className="whitespace-nowrap rounded-md border border-[var(--accent)]/60 bg-[var(--accent-soft)] px-2 py-1 text-2xs font-semibold text-[var(--accent)] hover:border-[var(--accent)]"
+                >
+                  열기 전으로
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={isDefault}
+                onClick={resetPrefs}
+                className="whitespace-nowrap rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 text-2xs font-semibold text-[var(--text)] hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                자동 기본값 복원
+              </button>
+            </div>
           </div>
         </div>
       )}

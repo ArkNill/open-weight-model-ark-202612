@@ -8,6 +8,8 @@ import type {
   ModeId,
   PlatformId,
   PlatformInfo,
+  SavedStoragePlan,
+  StoragePlanExportV1,
   TaxonomyV3,
 } from "./types";
 
@@ -21,8 +23,10 @@ export const HW_PRESETS: HwPreset[] = [
   { id: "dual64", grp: "desktop", label: "2×5090 (64G)", sub: "Blackwell×2 · RAM 256G", hw: { plat: "blackwell", vram: 32, gpus: 2, ram: 256, ctx: 65536, mode: "balanced" } },
   { id: "quad96", grp: "desktop", label: "4×3090/4090 (96G)", sub: "24G×4 · RAM 256G", hw: { plat: "ampere", vram: 24, gpus: 4, ram: 256, ctx: 65536, mode: "balanced" } },
   { id: "quad5090", grp: "desktop", label: "4×5090 (128G)", sub: "Blackwell×4 · RAM 512G", hw: { plat: "blackwell", vram: 32, gpus: 4, ram: 512, ctx: 65536, mode: "balanced" } },
+  { id: "rx7900xtx", grp: "desktop", label: "RX 7900 XTX 24G", sub: "AMD GPU · ROCm/Vulkan", hw: { plat: "amd_gpu", vram: 24, gpus: 1, ram: 64, ctx: 32768, mode: "balanced" } },
   // Tier 2: 워크스테이션 · 4·8-way · 풀뱅 서버
   { id: "pro96", grp: "server", label: "RTX PRO 6000 96G", sub: "Blackwell 96G · RAM 256G", hw: { plat: "blackwell", vram: 96, gpus: 1, ram: 256, ctx: 65536, mode: "balanced" } },
+  { id: "mi300x", grp: "server", label: "AMD MI300X 192G", sub: "AMD ROCm 192G · RAM 512G", hw: { plat: "amd_gpu", vram: 192, gpus: 1, ram: 512, ctx: 65536, mode: "balanced" } },
   { id: "a100x2", grp: "server", label: "2×A100 80G (160G)", sub: "80G×2 · RAM 512G", hw: { plat: "ampere", vram: 80, gpus: 2, ram: 512, ctx: 65536, mode: "balanced" } },
   { id: "pro96x2", grp: "server", label: "2×PRO 6000 (192G)", sub: "Blackwell×2 · RAM 512G", hw: { plat: "blackwell", vram: 96, gpus: 2, ram: 512, ctx: 65536, mode: "balanced" } },
   { id: "a100x4", grp: "server", label: "4×A100 80G (320G)", sub: "80G×4 · RAM 512G", hw: { plat: "ampere", vram: 80, gpus: 4, ram: 512, ctx: 65536, mode: "balanced" } },
@@ -455,4 +459,201 @@ export function fmtSecMs(sec: number): string {
   const m = Math.floor(totalSec / 60);
   const s = totalSec % 60;
   return s === 0 ? `${m}분` : `${m}분 ${s}초`;
+}
+
+/** Human-friendly unit for small positive dataset totals (avoids displaying 0.00 TB for 20 KB) */
+export function fmtCompactSize(gb: number): string {
+  if (!Number.isFinite(gb) || gb <= 0) return "0 GB";
+  if (gb < 0.001) return `${Math.max(1, Math.round(gb * 1_000_000))} KB`;
+  if (gb < 1) return `${(gb * 1000).toFixed(gb < 0.01 ? 1 : 0)} MB`;
+  if (gb >= 1000) return `${(gb / 1000).toFixed(2)} TB`;
+  return `${gb.toFixed(2)} GB`;
+}
+
+export function isHfSearchUrl(url: string | undefined | null): boolean {
+  const s = String(url || "");
+  return s.includes("huggingface.co/models?search=") || s.includes("huggingface.co/datasets?search=");
+}
+
+export function getHfLinkLabel(row: CatalogRow): string {
+  if (isHfSearchUrl(row.link_url)) return "HF 검색 ↗";
+  if (row.sheetKey === "s4" || row.link_url.includes("/datasets/")) return "데이터셋 카드 ↗";
+  return "모델 카드 ↗";
+}
+
+export function getGatedKind(lic: string | undefined | null): "manual" | "auto" | "gated" | null {
+  const s = String(lic || "").toLowerCase();
+  if (!s.includes("gated")) return null;
+  if (s.includes("gated:manual")) return "manual";
+  if (s.includes("gated:auto")) return "auto";
+  return "gated";
+}
+
+export function isCommercialTagLic(lic: string | undefined | null): boolean {
+  const s = String(lic || "").toLowerCase();
+  if (!s) return false;
+  if (s.includes("nc") || s.includes("non-commercial") || s.includes("restrict") || s.includes("$")) return false;
+  return /\b(apache-2\.0|mit|bsd|cc-by-4\.0|cc0|isc|unlicense)\b/.test(s);
+}
+
+/** Read-only public HF CLI download script for selected items (zero private paths) */
+export function buildHfDownloadScript(rows: CatalogRow[]): string {
+  const lines: string[] = [
+    "#!/usr/bin/env bash",
+    "# Open-Weight Model Ark — 선택 항목 Hugging Face 다운로드 예시 (공개 리포 기준)",
+    "# 사전 필요: pip install -U huggingface_hub (게이트 항목은 hf auth login 필요)",
+    "",
+  ];
+  for (const r of rows) {
+    const safeModel = sanitizeShellComment(r.model);
+    if (isHfSearchUrl(r.link_url)) {
+      lines.push(`# [검색 링크 · 직접 선택 필요] ${safeModel}: ${r.link_url}`);
+      continue;
+    }
+    const repo = getRepoId(r);
+    if (repo === "<HF_ORG/MODEL_REPO>") {
+      lines.push(`# [URL 확인 필요] ${safeModel}: ${r.link_url}`);
+      continue;
+    }
+    const slug = sanitizeShellToken(r.slug || r.model, "model");
+    const isDs = r.sheetKey === "s4" || r.link_url.includes("/datasets/");
+    const dsFlag = isDs ? " --repo-type dataset" : "";
+    const gated = getGatedKind(r.lic);
+    const gateNote = gated ? ` [gated:${gated}]` : "";
+    lines.push(`# ${safeModel} (${fmtGB(r.orig_gb, isDs)} GB · ${sanitizeShellComment(r.lic)})${gateNote}`);
+    lines.push(`huggingface-cli download${dsFlag} ${repo} --local-dir ./models/${slug}`);
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+export interface StoragePlanDiff {
+  commonIds: string[];
+  addedIds: string[];
+  removedIds: string[];
+  addedGb: number;
+  removedGb: number;
+  replaceAfterGb: number;
+  mergeAfterGb: number;
+  replaceBudget: StorageBudget;
+  mergeBudget: StorageBudget;
+}
+
+export function calcStoragePlanDiff(
+  currentSelected: Set<string>,
+  plan: SavedStoragePlan,
+  rowsById: Record<string, CatalogRow>,
+  currentSelGb: number,
+  currentTargetTb: number,
+): StoragePlanDiff {
+  const planValidIds = Array.from(new Set(plan.ids.filter((id) => Boolean(rowsById[id]))));
+  const planSet = new Set(planValidIds);
+  const commonIds: string[] = [];
+  const addedIds: string[] = [];
+  const removedIds: string[] = [];
+  for (const id of planValidIds) {
+    if (currentSelected.has(id)) commonIds.push(id);
+    else addedIds.push(id);
+  }
+  for (const id of currentSelected) {
+    if (rowsById[id] && !planSet.has(id)) removedIds.push(id);
+  }
+  const sumGb = (ids: string[]) => ids.reduce((s, id) => s + (rowsById[id]?.orig_gb || 0), 0);
+  const addedGb = sumGb(addedIds);
+  const removedGb = sumGb(removedIds);
+  const replaceAfterGb = sumGb(planValidIds);
+  const mergeAfterGb = (Number.isFinite(currentSelGb) ? currentSelGb : 0) + addedGb;
+  return {
+    commonIds,
+    addedIds,
+    removedIds,
+    addedGb,
+    removedGb,
+    replaceAfterGb,
+    mergeAfterGb,
+    replaceBudget: calcStorageBudget(replaceAfterGb, plan.targetTb),
+    mergeBudget: calcStorageBudget(mergeAfterGb, currentTargetTb),
+  };
+}
+
+/** Items whose single removal brings total storage within targetTb (smallest sacrifice first) */
+export function findSingleRemovalFixes(selRows: CatalogRow[], selGb: number, targetTb: number): CatalogRow[] {
+  const overGb = selGb - targetTb * 1000;
+  if (overGb <= 0) return [];
+  return selRows
+    .filter((r) => r.orig_gb >= overGb)
+    .sort((a, b) => a.orig_gb - b.orig_gb);
+}
+
+export function buildSelectionExportJson(
+  rows: CatalogRow[],
+  targetTb: number,
+  catalogGeneratedAt: string,
+): string {
+  const payload: StoragePlanExportV1 = {
+    format: "open-weight-ark-selection-v1",
+    generatedAt: catalogGeneratedAt || "",
+    targetTb: Math.min(500, Math.max(1, Math.round(targetTb) || 30)),
+    items: rows.map((r) => ({ id: r.id, slug: r.slug })),
+  };
+  return `${JSON.stringify(payload, null, 2)}\n`;
+}
+
+export type SelectionImportResult =
+  | {
+      ok: true;
+      validIds: string[];
+      mismatchedSlugs: { id: string; expectedSlug: string; actualSlug: string }[];
+      missingIds: string[];
+      targetTb: number;
+      generatedAt: string;
+    }
+  | { ok: false; error: string };
+
+export function parseSelectionImportJson(
+  raw: string,
+  rowsById: Record<string, CatalogRow>,
+): SelectionImportResult {
+  try {
+    const parsed = JSON.parse(raw) as Partial<StoragePlanExportV1>;
+    if (!parsed || typeof parsed !== "object" || parsed.format !== "open-weight-ark-selection-v1") {
+      return { ok: false, error: "지원하지 않는 보관안 파일 형식입니다 (open-weight-ark-selection-v1 필요)." };
+    }
+    if (!Array.isArray(parsed.items)) {
+      return { ok: false, error: "보관안 파일에 items 목록이 없습니다." };
+    }
+    if (parsed.items.length > 2000) {
+      return { ok: false, error: "항목 수가 허용 상한(2,000건)을 초과합니다." };
+    }
+    const rawTb = Number(parsed.targetTb);
+    const targetTb = Number.isFinite(rawTb) ? Math.min(500, Math.max(1, Math.round(rawTb))) : 30;
+    const seen = new Set<string>();
+    const validIds: string[] = [];
+    const mismatchedSlugs: { id: string; expectedSlug: string; actualSlug: string }[] = [];
+    const missingIds: string[] = [];
+    for (const item of parsed.items) {
+      if (!item || typeof item.id !== "string") continue;
+      const id = item.id.trim();
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const row = rowsById[id];
+      if (!row) {
+        missingIds.push(id);
+        continue;
+      }
+      if (typeof item.slug === "string" && item.slug && item.slug !== row.slug) {
+        mismatchedSlugs.push({ id, expectedSlug: item.slug, actualSlug: row.slug });
+      }
+      validIds.push(id);
+    }
+    return {
+      ok: true,
+      validIds,
+      mismatchedSlugs,
+      missingIds,
+      targetTb,
+      generatedAt: typeof parsed.generatedAt === "string" ? parsed.generatedAt : "",
+    };
+  } catch {
+    return { ok: false, error: "JSON 구문을 해석할 수 없습니다." };
+  }
 }

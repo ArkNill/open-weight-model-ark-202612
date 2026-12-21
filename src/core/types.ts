@@ -10,6 +10,36 @@ export type WorkbenchSubTab = "scenarios" | "quants" | "perf" | "options" | "blu
 export type CatalogScope = "all" | SheetKey;
 export type TopView = "summary" | "rec" | "workbench" | "compare" | "roadmap" | "catalog" | SheetKey;
 export type HwSource = "default" | "saved" | "shared";
+export type RecFitFilter = "runnable" | "full" | "hybrid" | "over" | "all";
+export type ComparePromptLen = 2048 | 8192 | 32768;
+export type CompareOutputTokens = 128 | 512;
+
+export interface SavedHwRig {
+  id: string;
+  name: string;
+  hw: HwSpec;
+  savedAt: string;
+}
+
+export interface StoragePlanExportV1 {
+  format: "open-weight-ark-selection-v1";
+  generatedAt: string;
+  targetTb: number;
+  items: { id: string; slug: string }[];
+}
+
+export interface ReversePcPresetMatch {
+  preset: HwPreset;
+  ev: EvalResult;
+  effHw: HwSpec;
+}
+
+export interface ReversePcResult {
+  full: ReversePcPresetMatch[];
+  hybrid: ReversePcPresetMatch[];
+  over: ReversePcPresetMatch[];
+  totalPresets: number;
+}
 
 export interface SavedStoragePlan {
   id: string;
@@ -386,6 +416,8 @@ export interface QuantHfInfo {
   label: string;
   isDirect: boolean;
   fmtKw?: string;
+  isVariantFallback?: boolean;
+  directRepoUrl?: string;
 }
 
 export interface WorkbenchOverrides {
@@ -396,6 +428,7 @@ export interface WorkbenchOverrides {
   wbSpec: string | null;
   wbAttn: string;
   wbPromptLen: number;
+  wbOutputTokens?: CompareOutputTokens;
 }
 
 export interface WorkbenchConfig {
@@ -406,6 +439,8 @@ export interface WorkbenchConfig {
   quant: QuantCandidate;
   quantQuality: QuantQualityInfo;
   quantCompatEngines: string[];
+  compatAttnKernels: string[];
+  attnAutoAdjusted?: boolean;
   quantHf: QuantHfInfo;
   quantWarn: string;
   allCands: QuantCandidate[];
@@ -539,6 +574,8 @@ export interface CliCommand {
   id: string;
   name: string;
   code: string;
+  kind?: "cli" | "download";
+  engineId?: string;
 }
 
 export interface ContextCurvePoint {

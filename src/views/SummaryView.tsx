@@ -1,6 +1,17 @@
 import React, { useMemo, useState } from "react";
-import { calcNetSelectionPreview, fmtCtxK, fmtGB, fmtTB, fmtTiB, getHwBudget } from "@core/presets";
-import type { CatalogRow, CatalogV3, EvalResult, HwSource, HwSpec, RunnableCounts, SheetKey, TopView } from "@core/types";
+import { DOMAIN_OPTS, calcNetSelectionPreview, fmtCtxK, fmtGB, fmtTB, fmtTiB, getHwBudget } from "@core/presets";
+import type {
+  CatalogRow,
+  CatalogV3,
+  EvalResult,
+  HwSource,
+  HwSpec,
+  RecFitFilter,
+  RunnableCounts,
+  SheetKey,
+  TaxonomyV3,
+  TopView,
+} from "@core/types";
 import { ModBadge } from "@components/Badges";
 
 interface Props {
@@ -13,15 +24,19 @@ interface Props {
   selGb: number;
   targetTb: number;
   runnableCounts: RunnableCounts;
+  taxonomy?: TaxonomyV3;
   onNavigate: (
     view: TopView,
-    opts?: { query?: string; mod?: string; arch?: string; fit?: "runnable" | "full" | "hybrid" | "all"; focusId?: string },
+    opts?: { query?: string; mod?: string; arch?: string; arches?: string[]; fit?: RecFitFilter; focusId?: string },
   ) => void;
+  onOpenInCatalog?: (row: CatalogRow) => void;
   onToggleSelect: (id: string) => void;
   onSelectBatch: (ids: string[]) => void;
   onOpenWorkbench: (row: CatalogRow) => void;
   onAddCompare: (row: CatalogRow) => void;
 }
+
+const DOMAIN_LABEL_BY_ID: Record<string, string> = Object.fromEntries(DOMAIN_OPTS.map((d) => [d.id, d.label]));
 
 const HW_SOURCE_LABEL: Record<HwSource, string> = {
   default: "예시 PC (기본값 · 자동 감지 없음)",
@@ -39,7 +54,9 @@ export const SummaryView: React.FC<Props> = ({
   selGb,
   targetTb,
   runnableCounts,
+  taxonomy,
   onNavigate,
+  onOpenInCatalog,
   onToggleSelect,
   onSelectBatch,
   onOpenWorkbench,
@@ -51,6 +68,17 @@ export const SummaryView: React.FC<Props> = ({
   const [distUnit, setDistUnit] = useState<"gb" | "count">("gb");
   const [topMode, setTopMode] = useState<"recommended" | "largest">("recommended");
   const [showAllTop10, setShowAllTop10] = useState(false);
+  const [showRationale, setShowRationale] = useState(false);
+
+  const openInCatalog = (r: CatalogRow) => {
+    if (onOpenInCatalog) onOpenInCatalog(r);
+    else onNavigate(r.sheetKey || "catalog", { query: r.model, focusId: r.id });
+  };
+
+  const archCount = taxonomy ? Object.keys(taxonomy.archFamilies).length : 41;
+  const engineCount = taxonomy ? Object.keys(taxonomy.engines).length : 13;
+  const specCount = taxonomy ? Object.keys(taxonomy.specDecoders).length : 9;
+  const attnCount = taxonomy ? Object.keys(taxonomy.attentionKernels).length : 10;
 
   const okPct = runnableCounts.total > 0 ? (runnableCounts.ok / runnableCounts.total) * 100 : 0;
   const fullPct = runnableCounts.total > 0 ? (runnableCounts.full / runnableCounts.total) * 100 : 0;
@@ -181,7 +209,7 @@ export const SummaryView: React.FC<Props> = ({
             </button>
             <button
               type="button"
-              onClick={() => onNavigate("rec", { fit: "all" })}
+              onClick={() => onNavigate("rec", { fit: "over" })}
               className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1 font-semibold text-[var(--muted)] hover:border-[var(--accent)]"
             >
               🔴 초과 {runnableCounts.over}종
@@ -209,7 +237,7 @@ export const SummaryView: React.FC<Props> = ({
               </span>
             </div>
             <p className="mt-1 break-keep text-2xs text-[var(--muted)]">
-              41패밀리 · 13엔진 · 투기적 디코딩 9종 · 어텐션 커널 10종 ·{" "}
+              {archCount}패밀리 · {engineCount}엔진 · 투기적 디코딩 {specCount}종 · 어텐션 커널 {attnCount}종 ·{" "}
               <span className="whitespace-nowrap">10진법(1 TB = 1,000 GB) 실측</span>
             </p>
           </div>
@@ -220,7 +248,7 @@ export const SummaryView: React.FC<Props> = ({
               onClick={() => onNavigate("catalog")}
               className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 font-bold hover:border-[var(--accent)]"
             >
-              📚 통합 434종 탐색
+              📚 통합 {stats.totalItems}종 탐색
             </button>
             <button
               type="button"
@@ -378,6 +406,18 @@ export const SummaryView: React.FC<Props> = ({
                 대용량 Top 10
               </button>
             </div>
+            <button
+              type="button"
+              onClick={() => setShowRationale((v) => !v)}
+              aria-pressed={showRationale}
+              className={`rounded-lg border px-2 py-0.5 text-2xs font-bold transition ${
+                showRationale
+                  ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                  : "border-[var(--border)] bg-[var(--surface2)] text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--text)]"
+              }`}
+            >
+              ? 추천 근거
+            </button>
           </div>
 
           <button
@@ -396,6 +436,17 @@ export const SummaryView: React.FC<Props> = ({
           </button>
         </div>
 
+        {showRationale && (
+          <div className="mb-2.5 rounded-lg border border-[var(--accent)]/35 bg-[var(--accent-soft)]/50 px-3 py-1.5 text-2xs leading-relaxed text-[var(--muted)]">
+            <strong className="text-[var(--text)]">
+              {topMode === "recommended" ? "추천 점수 기준:" : "대용량 정렬 기준:"}
+            </strong>{" "}
+            {topMode === "recommended"
+              ? "현재 PC 기준 풀 VRAM 상주 우선 + 양자화 품질 등급 + 주요 티어 가중치 합산 순입니다. 각 행의 도메인 칩을 누르면 맞춤 추천으로 바로 이동합니다."
+              : "원본 파일 용량(GB) 내림차순 상위 10종입니다. 단독 구동 모델은 추천 근거·도메인 이동을, 보조·데이터셋 항목은 카탈로그 보기를 제공합니다."}
+          </div>
+        )}
+
         <div className="overflow-x-auto">
           <table className="ark-table w-full border-collapse text-left text-xs">
             <thead>
@@ -410,70 +461,111 @@ export const SummaryView: React.FC<Props> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
-              {visibleTop.map(({ r, ev }, idx) => (
-                <tr key={r.id} className="hover:bg-[var(--surface2)]">
-                  <td className="p-2">
-                    <input
-                      type="checkbox"
-                      aria-label={`${r.model} 보관함 선택`}
-                      checked={selected.has(r.id)}
-                      onChange={() => onToggleSelect(r.id)}
-                    />
-                  </td>
-                  <td className="p-2 font-mono text-[var(--muted)]">{idx + 1}</td>
-                  <td className="p-2">
-                    <div className="flex flex-wrap items-center gap-1">
-                      {r.inf?.runnable ? (
-                        <button
-                          type="button"
-                          onClick={() => onOpenWorkbench(r)}
-                          className="text-left font-bold hover:text-[var(--accent)]"
-                        >
-                          {r.model}
-                        </button>
-                      ) : (
-                        <span className="font-bold">{r.model}</span>
-                      )}
-                      <ModBadge mod={r.mod} />
-                    </div>
-                    <div className="text-2xs text-[var(--muted)]">{r.cat} · {r.sub}</div>
-                  </td>
-                  <td className="p-2 font-bold whitespace-nowrap">{r.inf?.runnable ? ev.badge : "보조/데이터"}</td>
-                  <td className="p-2">
-                    {r.inf?.runnable ? (
-                      <>
-                        <div className="font-semibold">{ev.quant}</div>
-                        <div className="text-2xs text-[var(--muted)]">{ev.eng.primary}</div>
-                      </>
-                    ) : (
-                      <span className="text-[var(--muted)]">-</span>
-                    )}
-                  </td>
-                  <td className="p-2 text-right font-mono font-bold tabular-nums">{fmtGB(r.orig_gb, r.sheetKey === "s4")}</td>
-                  <td className="p-2 whitespace-nowrap">
-                    {r.inf?.runnable ? (
-                      <div className="flex gap-1">
-                        <button
-                          type="button"
-                          onClick={() => onOpenWorkbench(r)}
-                          className="rounded-md bg-[var(--accent)] px-2 py-1 font-semibold text-[var(--on-accent)]"
-                          aria-label={`${r.model} 워크벤치`}
-                        >
-                          🔬
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onAddCompare(r)}
-                          className="rounded-md border border-[var(--border)] px-2 py-1 font-semibold"
-                          aria-label={`${r.model} VS 비교 추가`}
-                        >
-                          ⚖️
-                        </button>
+              {visibleTop.map(({ r, ev }, idx) => {
+                const primaryDom = r.inf?.domains?.[0];
+                const domainChipLabel = (primaryDom && DOMAIN_LABEL_BY_ID[primaryDom]) || r.cat || "맞춤 추천";
+                const recFitTarget: RecFitFilter =
+                  ev?.status === "full"
+                    ? "full"
+                    : ev?.status === "hybrid"
+                      ? "hybrid"
+                      : ev?.status === "over"
+                        ? "over"
+                        : "runnable";
+                return (
+                  <tr key={r.id} className="hover:bg-[var(--surface2)]">
+                    <td className="p-2">
+                      <input
+                        type="checkbox"
+                        aria-label={`${r.model} 보관함 선택`}
+                        checked={selected.has(r.id)}
+                        onChange={() => onToggleSelect(r.id)}
+                      />
+                    </td>
+                    <td className="p-2 font-mono text-[var(--muted)]">{idx + 1}</td>
+                    <td className="p-2">
+                      <div className="flex flex-wrap items-center gap-1">
+                        {r.inf?.runnable ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenWorkbench(r)}
+                            className="text-left font-bold hover:text-[var(--accent)]"
+                          >
+                            {r.model}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openInCatalog(r)}
+                            className="text-left font-bold hover:text-[var(--accent)] hover:underline"
+                          >
+                            {r.model}
+                          </button>
+                        )}
+                        <ModBadge mod={r.mod} />
                       </div>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
+                      <div className="text-2xs text-[var(--muted)]">
+                        {r.cat} · {r.sub}
+                      </div>
+                      {showRationale && r.inf?.runnable && ev && (
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-2xs">
+                          {ev.tip && <span className="break-keep text-[var(--text)]">💡 {ev.tip}</span>}
+                          <button
+                            type="button"
+                            onClick={() => onNavigate("rec", { fit: recFitTarget, focusId: r.id })}
+                            className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface2)] px-2 py-0.5 text-3xs font-bold text-[var(--accent)] hover:border-[var(--accent)]"
+                          >
+                            {domainChipLabel} →
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                    <td className="p-2 font-bold whitespace-nowrap">{r.inf?.runnable ? ev.badge : "보조/데이터"}</td>
+                    <td className="p-2">
+                      {r.inf?.runnable ? (
+                        <>
+                          <div className="font-semibold">{ev.quant}</div>
+                          <div className="text-2xs text-[var(--muted)]">{ev.eng.primary}</div>
+                        </>
+                      ) : (
+                        <span className="text-[var(--muted)]">-</span>
+                      )}
+                    </td>
+                    <td className="p-2 text-right font-mono font-bold tabular-nums">{fmtGB(r.orig_gb, r.sheetKey === "s4")}</td>
+                    <td className="p-2 whitespace-nowrap">
+                      {r.inf?.runnable ? (
+                        <div className="flex gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onOpenWorkbench(r)}
+                            className="rounded-md bg-[var(--accent)] px-2 py-1 font-semibold text-[var(--on-accent)]"
+                            aria-label={`${r.model} 워크벤치`}
+                          >
+                            🔬
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onAddCompare(r)}
+                            className="rounded-md border border-[var(--border)] px-2 py-1 font-semibold"
+                            aria-label={`${r.model} VS 비교 추가`}
+                          >
+                            ⚖️
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => openInCatalog(r)}
+                          className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 font-semibold hover:border-[var(--accent)]"
+                          aria-label={`${r.model} 카탈로그에서 보기`}
+                        >
+                          📚 보기
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

@@ -5,6 +5,8 @@ import {
   fmtRam,
   getArchFamily,
   getHwBudget,
+  HW_PRESETS,
+  isHfSearchUrl,
   isLlmRole,
   isMediaRole,
   kvMultiplier,
@@ -15,6 +17,7 @@ import type {
   CatalogRow,
   CtxCap,
   EnginePick,
+  EngineSpec,
   EvalResult,
   HwBudget,
   HwDiffResult,
@@ -26,6 +29,8 @@ import type {
   QuantMatrixRow,
   QuantQualityInfo,
   RecommendedStack,
+  ReversePcPresetMatch,
+  ReversePcResult,
   RunnableCounts,
   ScenarioSpec,
   TaxonomyV3,
@@ -753,7 +758,14 @@ export function buildModelScenarios(row: CatalogRow, hw: HwSpec, tax: TaxonomyV3
   const extCand = allCands[allCands.length - 1];
   const extCtxK = Math.min(8, modelMaxK);
   const extKvGb = (extCtxK * kvBase * 0.32) / 1024;
-  const extEngine = pickBestCustomEngineFor(arch, null, "extreme", isMoe, tax);
+  const rawExtEngine = pickBestCustomEngineFor(arch, null, "extreme", isMoe, tax);
+  const extPlat: PlatformId = rawExtEngine === "basalt" || rawExtEngine === "infernix" ? "blackwell" : "ada";
+  const extCompat = getQuantCompatEngines(extCand, arch, inf.role);
+  const extPlatCompat = extCompat.filter((eid) => Boolean(tax.engines[eid]?.platforms.includes(extPlat)));
+  const extPool = extPlatCompat.length > 0 ? extPlatCompat : extCompat;
+  const extEngine = extPool.includes(rawExtEngine)
+    ? rawExtEngine
+    : pickBestEngineForQuant(extPool, extPlat, true, tax);
   let extVramReq: number;
   let extRamReq: number;
   let extNvmeSpill = 0;
@@ -767,7 +779,7 @@ export function buildModelScenarios(row: CatalogRow, hw: HwSpec, tax: TaxonomyV3
       extRamReq = Math.max(16, Math.ceil((Math.max(0, totalExtMem - extVramReq * 0.7) + 8) / 16) * 16);
     }
   } else {
-    extVramReq = Math.max(6, Math.min(12, Math.ceil((extCand.wGb * 0.45 + extKvGb + 1.5) / 2) * 2));
+    extVramReq = Math.max(8, Math.min(12, Math.ceil((extCand.wGb * 0.45 + extKvGb + 1.5) / 2) * 2));
     extRamReq = Math.max(16, Math.ceil((extCand.wGb + extKvGb + 6) / 16) * 16);
   }
 
@@ -775,7 +787,8 @@ export function buildModelScenarios(row: CatalogRow, hw: HwSpec, tax: TaxonomyV3
   const sweetCtxK = Math.min(64, modelMaxK);
   const sweetKv = "Q8_0";
   const sweetKvGb = (sweetCtxK * kvBase * 0.55) / 1024;
-  const sweetEngine = pickBestCustomEngineFor(arch, hw.plat === "cpu" ? "blackwell" : hw.plat, "sweet", isMoe, tax);
+  const sweetPlat: PlatformId = hw.plat === "cpu" ? "blackwell" : hw.plat;
+  const rawSweetEngine = pickBestCustomEngineFor(arch, sweetPlat, "sweet", isMoe, tax);
   const sweetTotalMem = sweetCand.wGb + mm + sweetKvGb + 2.5;
   let sweetVramReq: number;
   let sweetRamReq: number;
@@ -788,6 +801,12 @@ export function buildModelScenarios(row: CatalogRow, hw: HwSpec, tax: TaxonomyV3
     sweetVramReq = Math.max(8, Math.ceil(sweetTotalMem / 4) * 4);
     sweetRamReq = Math.max(32, Math.ceil(sweetVramReq / 16) * 16);
   }
+  const sweetCompat = getQuantCompatEngines(sweetCand, arch, inf.role);
+  const sweetPlatCompat = sweetCompat.filter((eid) => Boolean(tax.engines[eid]?.platforms.includes(sweetPlat)));
+  const sweetPool = sweetPlatCompat.length > 0 ? sweetPlatCompat : sweetCompat;
+  const sweetEngine = sweetPool.includes(rawSweetEngine)
+    ? rawSweetEngine
+    : pickBestEngineForQuant(sweetPool, sweetPlat, sweetOffload === "hybrid", tax);
 
   let rigCand = allCands.find((c) => c.id === evNow.quantId) || sweetCand;
   let rigEngine = evNow.eng.primaryId || pickBestCustomEngineFor(arch, hw.plat, "sweet", isMoe, tax);
@@ -813,12 +832,24 @@ export function buildModelScenarios(row: CatalogRow, hw: HwSpec, tax: TaxonomyV3
       rigWarn = `VRAM+RAM(${budget.usableTotal.toFixed(0)}G)을 ${rigNvmeSpill.toFixed(0)}G 초과 → NVMe SSD 스트리밍(Strata/Colibri/mmap) 시 초저속 체험만 가능.`;
     }
   }
+  const rigCompat = getQuantCompatEngines(rigCand, arch, inf.role);
+  const rigPlatCompat = rigCompat.filter((eid) => Boolean(tax.engines[eid]?.platforms.includes(hw.plat)));
+  const rigPool = rigPlatCompat.length > 0 ? rigPlatCompat : rigCompat;
+  if (!rigPool.includes(rigEngine)) {
+    rigEngine = pickBestEngineForQuant(rigPool, hw.plat, rigOffload !== "full", tax);
+  }
 
   const optCand = allCands[0];
   const optCtxK = Math.min(128, modelMaxK);
   const optKv = optCand.fmt === "fp8" || optCand.fmt === "nvfp4" ? "FP8" : "FP16";
   const optKvGb = (optCtxK * kvBase * kvMultiplier(optKv)) / 1024;
-  const optEngine = pickBestCustomEngineFor(arch, "blackwell", "optimal", isMoe, tax);
+  const rawOptEngine = pickBestCustomEngineFor(arch, "blackwell", "optimal", isMoe, tax);
+  const optCompat = getQuantCompatEngines(optCand, arch, inf.role);
+  const optPlatCompat = optCompat.filter((eid) => Boolean(tax.engines[eid]?.platforms.includes("blackwell")));
+  const optPool = optPlatCompat.length > 0 ? optPlatCompat : optCompat;
+  const optEngine = optPool.includes(rawOptEngine)
+    ? rawOptEngine
+    : pickBestEngineForQuant(optPool, "blackwell", false, tax);
   const optVramReq = Math.max(16, Math.ceil((optCand.wGb + mm + optKvGb + 4) / 16) * 16);
   const optRamReq = Math.max(64, Math.ceil((optVramReq * 1.2) / 64) * 64);
 
@@ -916,14 +947,17 @@ export function getQuantCompatEngines(cand: QuantCandidate, arch: ArchFamily | n
 export function getQuantHfSearchInfo(row: CatalogRow, cand: QuantCandidate): QuantHfInfo {
   const inf = row.inf;
   const maxN = inf.max_native || "bf16";
+  const linkIsSearch = isHfSearchUrl(row.link_url);
   const isDirect =
-    Boolean(inf.fixed_quant) ||
-    (cand.id === "bf16" && (maxN === "bf16" || maxN === "fp32")) ||
-    ((cand.id === "fp8_nat" || cand.id === "fp8") && maxN === "fp8") ||
-    ((cand.id === "nvfp4" || cand.id === "mxfp4_gguf") && (maxN === "mxfp4" || maxN === "nvfp4"));
+    !linkIsSearch &&
+    (Boolean(inf.fixed_quant) ||
+      (cand.id === "bf16" && (maxN === "bf16" || maxN === "fp32")) ||
+      ((cand.id === "fp8_nat" || cand.id === "fp8") && maxN === "fp8") ||
+      ((cand.id === "nvfp4" || cand.id === "mxfp4_gguf") && (maxN === "mxfp4" || maxN === "nvfp4")));
   if (isDirect && row.link_url) {
-    return { url: row.link_url, label: "공식 원본 레포 ↗", isDirect: true };
+    return { url: row.link_url, label: "공식 원본 레포 ↗", isDirect: true, directRepoUrl: row.link_url };
   }
+  const hasVariantTag = /Uncensored|Abliterated|Obliterated|Heretic/i.test(String(row.model || ""));
   const cleanName = String(row.model || "")
     .replace(/\([^)]*\)/g, "")
     .replace(/Instruct|Preview|Uncensored|Abliterated|Obliterated|Heretic/gi, "")
@@ -946,7 +980,14 @@ export function getQuantHfSearchInfo(row: CatalogRow, cand: QuantCandidate): Qua
                   ? "GGUF IQ2"
                   : "GGUF";
   const q = encodeURIComponent(`${cleanName} ${fmtKw}`);
-  return { url: `https://huggingface.co/models?search=${q}`, label: `HF ${fmtKw} 찾기 ↗`, isDirect: false, fmtKw };
+  return {
+    url: `https://huggingface.co/models?search=${q}`,
+    label: hasVariantTag ? `계열 ${fmtKw} 검색 ↗` : `HF ${fmtKw} 찾기 ↗`,
+    isDirect: false,
+    fmtKw,
+    isVariantFallback: hasVariantTag,
+    directRepoUrl: !linkIsSearch && row.link_url ? row.link_url : undefined,
+  };
 }
 
 export function getQuantHwWarning(cand: QuantCandidate, hw: HwSpec): string {
@@ -1018,16 +1059,40 @@ function pickBestEngineForQuant(compatEngines: string[], plat: PlatformId, isOff
   return pool[0] || "llamacpp";
 }
 
+/** True intersection of compatible attention kernels (platform ∩ engine ∩ arch; always includes "auto") */
+export function getCompatAttnKernels(
+  plat: PlatformId,
+  engine: EngineSpec,
+  arch: ArchFamily | null,
+  tax: TaxonomyV3,
+): string[] {
+  const engSet = new Set(engine.attnKernels || []);
+  const archList = arch?.attnKernels || [];
+  const archSet = archList.length > 0 ? new Set(archList) : null;
+  const out: string[] = ["auto"];
+  for (const ak of Object.values(tax.attentionKernels)) {
+    if (ak.id === "auto") continue;
+    if (!ak.platforms.includes(plat)) continue;
+    if (!engSet.has(ak.id)) continue;
+    if (archSet && !archSet.has(ak.id)) continue;
+    out.push(ak.id);
+  }
+  return out;
+}
+
 export function buildQuantMatrix(
   row: CatalogRow,
   hw: HwSpec,
   wbState: Partial<WorkbenchOverrides>,
   tax: TaxonomyV3,
+  opts?: { mode?: "preset" | "current"; currentCfg?: WorkbenchConfig | null },
 ): QuantMatrixRow[] {
   const inf = row.inf;
   const arch = getArchFamily(row, tax);
-  const budget = getHwBudget(hw);
-  const quants = buildAllModelQuants(row, hw);
+  const useCurrent = opts?.mode === "current" && Boolean(opts.currentCfg);
+  const evalHw = useCurrent && opts?.currentCfg ? opts.currentCfg.simHw : hw;
+  const budget = getHwBudget(evalHw);
+  const quants = buildAllModelQuants(row, evalHw);
   const isLlm = isLlmRole(inf.role);
   const kvBase = inf.kv_mb || 96;
   const mm = inf.mmproj_gb || 0;
@@ -1038,14 +1103,35 @@ export function buildQuantMatrix(
     const compatEngines = getQuantCompatEngines(cand, arch, inf.role);
     const baseMem = cand.wGb + mm + act;
     const isOffloadOnRig = budget.isCpuOnly || baseMem > budget.usableVram * 0.96;
-    const bestEngineId = pickBestEngineForQuant(compatEngines, hw.plat, isOffloadOnRig, tax);
+    const platCompat = compatEngines.filter((eid) => tax.engines[eid]?.platforms.includes(evalHw.plat));
+    const effectivePool = platCompat.length > 0 ? platCompat : compatEngines;
+    const bestEngineId =
+      useCurrent && opts?.currentCfg && effectivePool.includes(opts.currentCfg.engineId)
+        ? opts.currentCfg.engineId
+        : pickBestEngineForQuant(compatEngines, evalHw.plat, isOffloadOnRig, tax);
     const bestEng = tax.engines[bestEngineId] || tax.engines.llamacpp;
 
-    const anyPlatEngine = compatEngines.some((eid) => tax.engines[eid]?.platforms.includes(hw.plat));
-    const hwWarn = getQuantHwWarning(cand, hw);
+    const anyPlatEngine = platCompat.length > 0;
+    const hwWarn = getQuantHwWarning(cand, evalHw);
 
     const ctxCapV = isLlm ? computeCtxCap(budget.usableVram - baseMem, kvBase, modelMaxK) : null;
     const ctxCapT = isLlm ? computeCtxCap(budget.usableTotal - baseMem, kvBase, modelMaxK) : null;
+
+    const curKv = useCurrent && opts?.currentCfg && bestEng.kvTypes.includes(opts.currentCfg.kv) ? opts.currentCfg.kv : null;
+    const kvPick =
+      curKv ||
+      (bestEng.kvTypes.includes("Q8_0")
+        ? "Q8_0"
+        : bestEng.kvTypes.includes("INT8")
+          ? "INT8"
+          : bestEng.kvTypes.includes("FP8")
+            ? "FP8"
+            : "FP16");
+    const reqPromptLen = Math.min(wbState.wbPromptLen || opts?.currentCfg?.promptLen || 8192, Math.max(512, modelMaxK * 1024));
+    const reqCtx = useCurrent && opts?.currentCfg
+      ? Math.min(modelMaxK * 1024, Math.max(opts.currentCfg.ctx, reqPromptLen))
+      : Math.min(modelMaxK * 1024, Math.max(evalHw.ctx || 32768, reqPromptLen));
+    const promptKvGb = isLlm ? ((reqPromptLen / 1024) * kvBase * kvMultiplier(kvPick)) / 1024 : 0;
 
     let fitStatus: QuantMatrixRow["fitStatus"] = "full";
     let fitLabel = budget.isUnified ? "🟢 통합 풀상주" : "🟢 풀 VRAM";
@@ -1053,10 +1139,12 @@ export function buildQuantMatrix(
       fitStatus = "blocked";
       fitLabel = "⛔ 플랫폼 미지원";
     } else if (isLlm && ctxCapV && ctxCapT) {
-      if (!budget.isCpuOnly && ctxCapV.maxQ4K >= 4) {
+      const fitsPromptVram = !budget.isCpuOnly && baseMem + promptKvGb <= budget.usableVram;
+      const fitsPromptTot = baseMem + promptKvGb <= budget.usableTotal;
+      if (useCurrent ? fitsPromptVram : !budget.isCpuOnly && ctxCapV.maxQ4K >= 4) {
         fitStatus = "full";
         fitLabel = budget.isUnified ? "🟢 통합 풀상주" : "🟢 풀 VRAM";
-      } else if (!budget.isUnified && bestEng.supportsOffload && ctxCapT.maxQ4K >= 4) {
+      } else if (!budget.isUnified && bestEng.supportsOffload && (useCurrent ? fitsPromptTot : ctxCapT.maxQ4K >= 4)) {
         fitStatus = "hybrid";
         fitLabel = budget.isCpuOnly ? "🟡 CPU+RAM" : inf.is_moe ? "🟡 MoE 오프로드" : "🟡 RAM 오프로드";
       } else if (!budget.isUnified && bestEng.supportsNvme) {
@@ -1081,28 +1169,19 @@ export function buildQuantMatrix(
       }
     }
 
-    const kvPick = bestEng.kvTypes.includes("Q8_0")
-      ? "Q8_0"
-      : bestEng.kvTypes.includes("INT8")
-        ? "INT8"
-        : bestEng.kvTypes.includes("FP8")
-          ? "FP8"
-          : "FP16";
     const archSpecs = new Set(arch?.specSupport || ["none"]);
     const engSpecs = new Set(bestEng.specMethods || ["none"]);
     const compatSpecs = [...archSpecs].filter((s) => s !== "none" && engSpecs.has(s));
+    const prefSpec = useCurrent ? opts?.currentCfg?.specId : wbState.wbSpec;
     const specPick =
-      wbState.wbSpec && (wbState.wbSpec === "none" || (archSpecs.has(wbState.wbSpec) && engSpecs.has(wbState.wbSpec)))
-        ? wbState.wbSpec
+      prefSpec && (prefSpec === "none" || (archSpecs.has(prefSpec) && engSpecs.has(prefSpec)))
+        ? prefSpec
         : fitStatus === "full" && arch?.recommendedSpec && engSpecs.has(arch.recommendedSpec)
           ? arch.recommendedSpec
           : "none";
-    const archAttns = new Set(arch?.attnKernels || ["auto"]);
-    const engAttns = new Set(bestEng.attnKernels || ["auto"]);
-    const compatAttns = [...archAttns].filter(
-      (a) => a !== "auto" && engAttns.has(a) && tax.attentionKernels[a]?.platforms.includes(hw.plat),
-    );
-    const attnPick = compatAttns[0] || "auto";
+    const compatAttns = getCompatAttnKernels(evalHw.plat, bestEng, arch, tax).filter((a) => a !== "auto");
+    const prefAttn = useCurrent ? opts?.currentCfg?.attnId : undefined;
+    const attnPick = prefAttn && compatAttns.includes(prefAttn) ? prefAttn : compatAttns[0] || "auto";
 
     const perf = estimatePerformance(
       row,
@@ -1111,11 +1190,11 @@ export function buildQuantMatrix(
         engine: bestEng,
         quant: cand,
         kv: kvPick,
-        ctx: Math.min(modelMaxK * 1024, Math.max(hw.ctx || 32768, wbState.wbPromptLen || 8192)),
+        ctx: reqCtx,
         specId: specPick,
         attnId: attnPick,
-        promptLen: Math.min(wbState.wbPromptLen || 8192, Math.max(512, modelMaxK * 1024)),
-        simHw: hw,
+        promptLen: reqPromptLen,
+        simHw: evalHw,
         arch,
       },
       tax,
@@ -1229,10 +1308,13 @@ export function resolveWorkbenchConfig(
     specId = "none";
   }
 
-  let attnId = wbState.wbAttn && wbState.wbAttn !== "auto" ? wbState.wbAttn : activeSc.attnDefault || "auto";
-  const akObj = tax.attentionKernels[attnId];
-  if (attnId !== "auto" && (!akObj || !akObj.platforms.includes(simHw.plat))) {
-    attnId = "auto";
+  const compatAttnKernels = getCompatAttnKernels(simHw.plat, engine, arch, tax);
+  const requestedAttn = wbState.wbAttn && wbState.wbAttn !== "auto" ? wbState.wbAttn : activeSc.attnDefault || "auto";
+  let attnId = requestedAttn;
+  let attnAutoAdjusted = false;
+  if (attnId !== "auto" && !compatAttnKernels.includes(attnId)) {
+    attnId = compatAttnKernels.find((a) => a !== "auto") || "auto";
+    attnAutoAdjusted = true;
   }
 
   return {
@@ -1243,6 +1325,8 @@ export function resolveWorkbenchConfig(
     quant: quantObj,
     quantQuality: getQuantQualityInfo(quantObj.bpw, quantObj.fmt, inf.is_moe),
     quantCompatEngines: effectiveCompatEngines,
+    compatAttnKernels,
+    attnAutoAdjusted,
     quantHf: getQuantHfSearchInfo(row, quantObj),
     quantWarn: getQuantHwWarning(quantObj, simHw),
     allCands,
@@ -1385,9 +1469,32 @@ export function countRunnableForHw(
 }
 
 export function meetsTargetContext(ev: EvalResult, targetCtx: number, role: string | undefined): boolean {
-  if (!isLlmRole(role)) return true;
+  if (!isLlmRole(role)) return false;
   if (!ev.ctxInfo) return false;
   return ev.ctxInfo.effCtxK >= Math.round(targetCtx / 1024);
+}
+
+/** v3.5 Reverse PC Matcher: evaluate one model across all hardware presets (grouped into full/hybrid/over) */
+export function findCompatiblePresetsForModel(
+  row: CatalogRow,
+  baseHw: HwSpec,
+  tax: TaxonomyV3,
+  keepCtxAndMode = true,
+): ReversePcResult {
+  const full: ReversePcPresetMatch[] = [];
+  const hybrid: ReversePcPresetMatch[] = [];
+  const over: ReversePcPresetMatch[] = [];
+  for (const preset of HW_PRESETS) {
+    const effHw: HwSpec = keepCtxAndMode
+      ? { ...preset.hw, ctx: baseHw.ctx, mode: baseHw.mode }
+      : { ...preset.hw };
+    const ev = evaluateModel(row, effHw, tax);
+    const match: ReversePcPresetMatch = { preset, ev, effHw };
+    if (ev.status === "full") full.push(match);
+    else if (ev.status === "hybrid") hybrid.push(match);
+    else over.push(match);
+  }
+  return { full, hybrid, over, totalPresets: HW_PRESETS.length };
 }
 
 export function diffHwCandidates(

@@ -8,6 +8,7 @@ import {
   buildSelectedCsv,
   calcStorageBudget,
   DEFAULT_HW,
+  fmtCompactSize,
   fmtGB,
   fmtRam,
   fmtTB,
@@ -20,8 +21,12 @@ import type {
   CatalogRow,
   CatalogScope,
   CatalogV3,
+  CompareOutputTokens,
+  ComparePromptLen,
   HwSource,
   HwSpec,
+  RecFitFilter,
+  SavedHwRig,
   SavedStoragePlan,
   SheetKey,
   TaxonomyV3,
@@ -45,6 +50,9 @@ const STORAGE_HW = "open_weight_ark_hw_v1";
 const STORAGE_THEME = "open_weight_ark_theme_v1";
 const STORAGE_TARGET_TB = "open_weight_ark_target_tb_v1";
 const STORAGE_PLANS = "open_weight_ark_plans_v1";
+const STORAGE_COMPARE = "open_weight_ark_compare_v1";
+const STORAGE_RIGS = "open_weight_ark_rigs_v1";
+const STORAGE_RECENT = "open_weight_ark_recent_v1";
 
 const DEFAULT_WB_OV: WorkbenchOverrides = {
   wbScenario: "my_rig",
@@ -54,9 +62,40 @@ const DEFAULT_WB_OV: WorkbenchOverrides = {
   wbSpec: null,
   wbAttn: "auto",
   wbPromptLen: 8192,
+  wbOutputTokens: 128,
 };
 
 const SHEET_KEYS = new Set<SheetKey>(["s1", "s2", "s3", "s4"]);
+
+function loadSavedCompare(): string[] {
+  try {
+    const arr = JSON.parse(localStorage.getItem(STORAGE_COMPARE) || "[]");
+    if (Array.isArray(arr)) return arr.filter((s): s is string => typeof s === "string").slice(0, 4);
+  } catch {
+    /* ignore */
+  }
+  return [];
+}
+
+function loadSavedRigs(): SavedHwRig[] {
+  try {
+    const arr = JSON.parse(localStorage.getItem(STORAGE_RIGS) || "[]");
+    if (Array.isArray(arr)) return arr.filter((r) => r?.id && r?.name && r?.hw?.plat).slice(0, 3);
+  } catch {
+    /* ignore */
+  }
+  return [];
+}
+
+function loadRecentIds(): string[] {
+  try {
+    const arr = JSON.parse(localStorage.getItem(STORAGE_RECENT) || "[]");
+    if (Array.isArray(arr)) return arr.filter((s): s is string => typeof s === "string").slice(0, 8);
+  } catch {
+    /* ignore */
+  }
+  return [];
+}
 
 function loadSavedHw(): { hw: HwSpec; source: HwSource } {
   try {
@@ -113,14 +152,20 @@ export const App: React.FC = () => {
   const [wbSlug, setWbSlug] = useState<string>("");
   const [wbSubTab, setWbSubTab] = useState<WorkbenchSubTab>("scenarios");
   const [wbOverrides, setWbOverrides] = useState<WorkbenchOverrides>(DEFAULT_WB_OV);
-  const [compareSlugs, setCompareSlugs] = useState<string[]>([]);
+  const [compareSlugs, setCompareSlugs] = useState<string[]>(() => loadSavedCompare());
+  const [comparePrompt, setComparePrompt] = useState<ComparePromptLen>(2048);
+  const [compareOut, setCompareOut] = useState<CompareOutputTokens>(128);
+  const [savedRigs, setSavedRigs] = useState<SavedHwRig[]>(() => loadSavedRigs());
+  const [recentRowIds, setRecentRowIds] = useState<string[]>(() => loadRecentIds());
+  const [previewHw, setPreviewHw] = useState<HwSpec | null>(null);
+  const [previewLabel, setPreviewLabel] = useState<string | null>(null);
 
   // Catalog & Recommender cross-view filter handoffs + return focus row
   const [catalogQuery, setCatalogQuery] = useState<string>("");
   const [catalogMod, setCatalogMod] = useState<string>("전체");
-  const [catalogArch, setCatalogArch] = useState<string>("전체");
+  const [catalogArches, setCatalogArches] = useState<string[]>([]);
   const [focusRowId, setFocusRowId] = useState<string | null>(null);
-  const [recInitialFit, setRecInitialFit] = useState<"runnable" | "full" | "hybrid" | "all">("runnable");
+  const [recFit, setRecFit] = useState<RecFitFilter>("runnable");
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -182,26 +227,63 @@ export const App: React.FC = () => {
   const rowsById = useMemo(() => Object.fromEntries(allRows.map((r) => [r.id, r])), [allRows]);
   const rowsBySlug = useMemo(() => Object.fromEntries(allRows.map((r) => [r.slug, r])), [allRows]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_COMPARE, JSON.stringify(compareSlugs.slice(0, 4)));
+    } catch {
+      /* ignore */
+    }
+  }, [compareSlugs]);
+
+  const recordRecentRow = useCallback((id: string) => {
+    setRecentRowIds((prev) => {
+      const next = [id, ...prev.filter((x) => x !== id)].slice(0, 8);
+      try {
+        localStorage.setItem(STORAGE_RECENT, JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }, []);
+
   const applyHashRoute = useCallback(
     (hashStr: string, histState?: { focusRowId?: string } | null) => {
       const parsed = parseHashRoute(hashStr, rowsById);
       setView(parsed.view);
+      if (parsed.view !== "workbench") {
+        setPreviewHw(null);
+        setPreviewLabel(null);
+      }
       if (parsed.view === "catalog") setLastCatalogScope("all");
       else if (SHEET_KEYS.has(parsed.view as SheetKey)) setLastCatalogScope(parsed.view as SheetKey);
 
       if (parsed.wbSlug && rowsBySlug[parsed.wbSlug]) setWbSlug(parsed.wbSlug);
-      if (parsed.wbSubTab) setWbSubTab(parsed.wbSubTab);
-      if (parsed.wbOverrides) setWbOverrides((prev) => ({ ...prev, ...parsed.wbOverrides }));
+      if (parsed.view === "workbench") {
+        setWbSubTab(parsed.wbSubTab || "scenarios");
+        setWbOverrides({ ...DEFAULT_WB_OV, ...(parsed.wbOverrides || {}) });
+      }
       if (parsed.hwPatch) {
         setHw((prev) => ({ ...prev, ...parsed.hwPatch }));
         setHwSource("shared");
       }
       if (parsed.compareSlugs?.length) setCompareSlugs(parsed.compareSlugs);
+      if (parsed.view === "compare") {
+        setComparePrompt(parsed.comparePrompt || 2048);
+        setCompareOut(parsed.compareOut || 128);
+      }
+      if (parsed.view === "rec") {
+        setRecFit(parsed.recFit || "runnable");
+      }
       if (parsed.selectedIds?.length) setSelected(new Set(parsed.selectedIds));
+      if (parsed.targetTb) {
+        setTargetTb(parsed.targetTb);
+        setTargetInput(String(parsed.targetTb));
+      }
       if (parsed.view === "catalog" || SHEET_KEYS.has(parsed.view as SheetKey)) {
         setCatalogQuery(parsed.catalogQuery || "");
         setCatalogMod(parsed.catalogMod || "전체");
-        setCatalogArch(parsed.catalogArch || "전체");
+        setCatalogArches(parsed.catalogArches || (parsed.catalogArch ? [parsed.catalogArch] : []));
       }
       if (histState?.focusRowId) {
         setFocusRowId(histState.focusRowId);
@@ -246,22 +328,57 @@ export const App: React.FC = () => {
     }
     const nextHash = buildHashRoute({
       view,
-      hw,
+      hw: view === "workbench" && previewHw ? previewHw : hw,
       wbSlug: wbSlug || undefined,
       wbSubTab,
       wbOverrides,
+      recFit: view === "rec" ? recFit : undefined,
       compareSlugs: view === "compare" ? compareSlugs : undefined,
+      comparePrompt: view === "compare" ? comparePrompt : undefined,
+      compareOut: view === "compare" ? compareOut : undefined,
       catalogQuery: isCatalogView && catalogQuery ? catalogQuery : undefined,
       catalogMod: isCatalogView && catalogMod !== "전체" ? catalogMod : undefined,
-      catalogArch: isCatalogView && catalogArch !== "전체" ? catalogArch : undefined,
+      catalogArches: isCatalogView && catalogArches.length > 0 ? catalogArches : undefined,
     });
     if (window.location.hash !== nextHash) {
       window.history.replaceState(window.history.state, "", nextHash);
     }
-  }, [allRows.length, hashHydrated, view, hw, wbSlug, wbSubTab, wbOverrides, compareSlugs, isCatalogView, catalogQuery, catalogMod, catalogArch]);
+  }, [
+    allRows.length,
+    hashHydrated,
+    view,
+    hw,
+    previewHw,
+    wbSlug,
+    wbSubTab,
+    wbOverrides,
+    recFit,
+    compareSlugs,
+    comparePrompt,
+    compareOut,
+    isCatalogView,
+    catalogQuery,
+    catalogMod,
+    catalogArches,
+  ]);
 
   const pushHistoryRoute = useCallback(
-    (nextView: TopView, extra?: { wbSlug?: string; q?: string; mod?: string; arch?: string; returnRowId?: string }) => {
+    (
+      nextView: TopView,
+      extra?: {
+        wbSlug?: string;
+        wbSubTab?: WorkbenchSubTab;
+        wbOverrides?: WorkbenchOverrides;
+        hwOverride?: HwSpec;
+        q?: string;
+        mod?: string;
+        arches?: string[];
+        fit?: RecFitFilter;
+        comparePrompt?: ComparePromptLen;
+        compareOut?: CompareOutputTokens;
+        returnRowId?: string;
+      },
+    ) => {
       if (extra?.returnRowId) {
         // Stamp current history entry so browser Back restores focus to that exact row
         window.history.replaceState({ ...(window.history.state || {}), focusRowId: extra.returnRowId }, "", window.location.hash);
@@ -270,19 +387,22 @@ export const App: React.FC = () => {
       const nextIsCat = nextView === "catalog" || SHEET_KEYS.has(nextView as SheetKey);
       const nextHash = buildHashRoute({
         view: nextView,
-        hw,
+        hw: extra?.hwOverride || hw,
         wbSlug: extra?.wbSlug ?? (wbSlug || undefined),
-        wbSubTab,
-        wbOverrides,
+        wbSubTab: extra?.wbSubTab ?? wbSubTab,
+        wbOverrides: extra?.wbOverrides ?? wbOverrides,
+        recFit: nextView === "rec" ? extra?.fit ?? recFit : undefined,
         compareSlugs: nextView === "compare" ? compareSlugs : undefined,
+        comparePrompt: nextView === "compare" ? extra?.comparePrompt ?? comparePrompt : undefined,
+        compareOut: nextView === "compare" ? extra?.compareOut ?? compareOut : undefined,
         catalogQuery: nextIsCat ? extra?.q : undefined,
         catalogMod: nextIsCat && extra?.mod && extra.mod !== "전체" ? extra.mod : undefined,
-        catalogArch: nextIsCat && extra?.arch && extra.arch !== "전체" ? extra.arch : undefined,
+        catalogArches: nextIsCat && extra?.arches?.length ? extra.arches : undefined,
       });
       skipNextReplaceRef.current = true;
       window.history.pushState({ focusRowId: extra?.returnRowId }, "", nextHash);
     },
-    [hw, wbSlug, wbSubTab, wbOverrides, compareSlugs],
+    [hw, wbSlug, wbSubTab, wbOverrides, recFit, compareSlugs, comparePrompt, compareOut],
   );
 
   const updateHw = useCallback((next: HwSpec) => {
@@ -294,6 +414,53 @@ export const App: React.FC = () => {
       /* ignore */
     }
   }, []);
+
+  const saveRig = useCallback(
+    (name: string) => {
+      const cleanName = name.trim() || `내 PC ${savedRigs.length + 1}`;
+      const rig: SavedHwRig = {
+        id: `rig_${Date.now()}`,
+        name: cleanName.slice(0, 24),
+        hw: { ...hw },
+        savedAt: new Date().toISOString().slice(0, 10),
+      };
+      setSavedRigs((prev) => {
+        const next = [rig, ...prev.filter((r) => r.name !== rig.name)].slice(0, 3);
+        try {
+          localStorage.setItem(STORAGE_RIGS, JSON.stringify(next));
+        } catch {
+          /* ignore */
+        }
+        return next;
+      });
+      notify(`'${rig.name}' PC 프로필을 로컬에 저장했습니다 (최대 3대).`);
+    },
+    [hw, savedRigs.length, notify],
+  );
+
+  const loadRig = useCallback(
+    (rig: SavedHwRig) => {
+      updateHw({ ...rig.hw });
+      notify(`'${rig.name}' PC 프로필로 전환했습니다.`);
+    },
+    [updateHw, notify],
+  );
+
+  const deleteRig = useCallback(
+    (id: string) => {
+      setSavedRigs((prev) => {
+        const next = prev.filter((r) => r.id !== id);
+        try {
+          localStorage.setItem(STORAGE_RIGS, JSON.stringify(next));
+        } catch {
+          /* ignore */
+        }
+        return next;
+      });
+      notify("저장된 PC 프로필을 삭제했습니다.");
+    },
+    [notify],
+  );
 
   const persistTargetTb = useCallback((val: number) => {
     const clamped = Math.min(500, Math.max(1, Math.round(val)));
@@ -345,25 +512,66 @@ export const App: React.FC = () => {
     (ids: string[]) => {
       if (ids.length === 0) return;
       const uniqueIds = Array.from(new Set(ids));
-      const added = uniqueIds.filter((id) => !selected.has(id)).length;
-      const dup = uniqueIds.length - added;
-      if (added > 0) {
+      const addedIds = uniqueIds.filter((id) => !selected.has(id));
+      const dup = uniqueIds.length - addedIds.length;
+      if (addedIds.length > 0) {
         const next = new Set(selected);
-        uniqueIds.forEach((id) => next.add(id));
+        addedIds.forEach((id) => next.add(id));
         setSelected(next);
         try {
           localStorage.setItem(STORAGE_SEL, JSON.stringify([...next]));
         } catch {
           /* ignore */
         }
-      }
-      if (added === 0) {
-        notify("이미 모두 보관함에 담겨 있습니다.");
-      } else if (dup > 0) {
-        notify(`${added}종을 보관함에 추가했습니다 (중복 ${dup}종 제외).`);
+        const msg =
+          dup > 0
+            ? `${addedIds.length}종을 보관함에 추가했습니다 (중복 ${dup}종 제외).`
+            : `${addedIds.length}종을 보관함에 담았습니다.`;
+        notify(msg, () => {
+          setSelected((cur) => {
+            const reverted = new Set(cur);
+            addedIds.forEach((id) => reverted.delete(id));
+            try {
+              localStorage.setItem(STORAGE_SEL, JSON.stringify([...reverted]));
+            } catch {
+              /* ignore */
+            }
+            return reverted;
+          });
+          setToast(null);
+        });
       } else {
-        notify(`${added}종을 보관함에 담았습니다.`);
+        notify("이미 모두 보관함에 담겨 있습니다.");
       }
+    },
+    [selected, notify],
+  );
+
+  const removeBatch = useCallback(
+    (ids: string[]) => {
+      const removedIds = Array.from(new Set(ids)).filter((id) => selected.has(id));
+      if (removedIds.length === 0) return;
+      const next = new Set(selected);
+      removedIds.forEach((id) => next.delete(id));
+      setSelected(next);
+      try {
+        localStorage.setItem(STORAGE_SEL, JSON.stringify([...next]));
+      } catch {
+        /* ignore */
+      }
+      notify(`${removedIds.length}종을 보관함에서 제외했습니다.`, () => {
+        setSelected((cur) => {
+          const restored = new Set(cur);
+          removedIds.forEach((id) => restored.add(id));
+          try {
+            localStorage.setItem(STORAGE_SEL, JSON.stringify([...restored]));
+          } catch {
+            /* ignore */
+          }
+          return restored;
+        });
+        setToast(null);
+      });
     },
     [selected, notify],
   );
@@ -414,19 +622,73 @@ export const App: React.FC = () => {
     [selected, targetTb, notify],
   );
 
-  const loadStoragePlan = useCallback(
-    (plan: SavedStoragePlan) => {
+  const loadStoragePlanMode = useCallback(
+    (plan: SavedStoragePlan, mode: "replace" | "merge") => {
+      const prevIds = [...selected];
+      const prevTb = targetTb;
       const validIds = plan.ids.filter((id) => Boolean(rowsById[id]));
-      setSelected(new Set(validIds));
-      persistTargetTb(plan.targetTb);
+      const nextIds = mode === "merge" ? Array.from(new Set([...prevIds, ...validIds])) : validIds;
+      setSelected(new Set(nextIds));
+      if (mode === "replace") persistTargetTb(plan.targetTb);
       try {
-        localStorage.setItem(STORAGE_SEL, JSON.stringify(validIds));
+        localStorage.setItem(STORAGE_SEL, JSON.stringify(nextIds));
       } catch {
         /* ignore */
       }
-      notify(`보관안 '${plan.name}' (${validIds.length}종 · ${plan.targetTb}TB)을 불러왔습니다.`);
+      notify(
+        mode === "merge"
+          ? `보관안 '${plan.name}'을 현재 선택과 합쳤습니다 (총 ${nextIds.length}종).`
+          : `보관안 '${plan.name}' (${validIds.length}종 · ${plan.targetTb}TB)로 교체했습니다.`,
+        () => {
+          setSelected(new Set(prevIds));
+          if (mode === "replace") persistTargetTb(prevTb);
+          try {
+            localStorage.setItem(STORAGE_SEL, JSON.stringify(prevIds));
+          } catch {
+            /* ignore */
+          }
+          setToast(null);
+        },
+      );
     },
-    [rowsById, persistTargetTb, notify],
+    [selected, targetTb, rowsById, persistTargetTb, notify],
+  );
+
+  const loadStoragePlan = useCallback(
+    (plan: SavedStoragePlan) => loadStoragePlanMode(plan, "replace"),
+    [loadStoragePlanMode],
+  );
+
+  const importSelectionJson = useCallback(
+    (validIds: string[], nextTargetTb: number, mode: "replace" | "merge") => {
+      const prevIds = [...selected];
+      const prevTb = targetTb;
+      const cleanValid = validIds.filter((id) => Boolean(rowsById[id]));
+      const nextIds = mode === "merge" ? Array.from(new Set([...prevIds, ...cleanValid])) : cleanValid;
+      setSelected(new Set(nextIds));
+      if (mode === "replace") persistTargetTb(nextTargetTb);
+      try {
+        localStorage.setItem(STORAGE_SEL, JSON.stringify(nextIds));
+      } catch {
+        /* ignore */
+      }
+      notify(
+        mode === "merge"
+          ? `JSON 보관안에서 합치기 완료 (총 ${nextIds.length}종).`
+          : `JSON 보관안 ${cleanValid.length}종 · ${nextTargetTb}TB를 복원했습니다.`,
+        () => {
+          setSelected(new Set(prevIds));
+          if (mode === "replace") persistTargetTb(prevTb);
+          try {
+            localStorage.setItem(STORAGE_SEL, JSON.stringify(prevIds));
+          } catch {
+            /* ignore */
+          }
+          setToast(null);
+        },
+      );
+    },
+    [selected, targetTb, rowsById, persistTargetTb, notify],
   );
 
   const deleteStoragePlan = useCallback((planId: string) => {
@@ -444,41 +706,90 @@ export const App: React.FC = () => {
   const navigateView = useCallback(
     (
       nextView: TopView,
-      opts?: { query?: string; mod?: string; arch?: string; fit?: "runnable" | "full" | "hybrid" | "all"; focusId?: string },
+      opts?: { query?: string; mod?: string; arch?: string; arches?: string[]; fit?: RecFitFilter; focusId?: string },
     ) => {
+      if (nextView !== "workbench") {
+        setPreviewHw(null);
+        setPreviewLabel(null);
+      }
       if (nextView === "catalog") setLastCatalogScope("all");
       else if (SHEET_KEYS.has(nextView as SheetKey)) setLastCatalogScope(nextView as SheetKey);
 
-      if (opts?.query !== undefined) setCatalogQuery(opts.query);
-      else if (nextView === "catalog" || SHEET_KEYS.has(nextView as SheetKey)) setCatalogQuery("");
+      const nextQuery = opts?.query !== undefined ? opts.query : nextView === "catalog" || SHEET_KEYS.has(nextView as SheetKey) ? "" : catalogQuery;
+      const nextMod = opts?.mod !== undefined ? opts.mod : nextView === "catalog" || SHEET_KEYS.has(nextView as SheetKey) ? "전체" : catalogMod;
+      const nextArches =
+        opts?.arches !== undefined
+          ? opts.arches.filter((a) => Boolean(a) && a !== "전체")
+          : opts?.arch !== undefined
+            ? opts.arch && opts.arch !== "전체"
+              ? [opts.arch]
+              : []
+            : nextView === "catalog" || SHEET_KEYS.has(nextView as SheetKey)
+              ? []
+              : catalogArches;
 
-      if (opts?.mod !== undefined) setCatalogMod(opts.mod);
-      else if (nextView === "catalog" || SHEET_KEYS.has(nextView as SheetKey)) setCatalogMod("전체");
+      if (opts?.query !== undefined || nextView === "catalog" || SHEET_KEYS.has(nextView as SheetKey)) {
+        setCatalogQuery(nextQuery);
+      }
+      if (opts?.mod !== undefined || nextView === "catalog" || SHEET_KEYS.has(nextView as SheetKey)) {
+        setCatalogMod(nextMod);
+      }
+      if (opts?.arches !== undefined || opts?.arch !== undefined || nextView === "catalog" || SHEET_KEYS.has(nextView as SheetKey)) {
+        setCatalogArches(nextArches);
+      }
 
-      if (opts?.arch !== undefined) setCatalogArch(opts.arch);
-      else if (nextView === "catalog" || SHEET_KEYS.has(nextView as SheetKey)) setCatalogArch("전체");
-
-      if (opts?.fit) setRecInitialFit(opts.fit);
+      if (opts?.fit) setRecFit(opts.fit);
       if (opts?.focusId) setFocusRowId(opts.focusId);
 
-      pushHistoryRoute(nextView, { q: opts?.query, mod: opts?.mod, arch: opts?.arch, returnRowId: opts?.focusId });
+      pushHistoryRoute(nextView, {
+        q: nextQuery || undefined,
+        mod: nextMod !== "전체" ? nextMod : undefined,
+        arches: nextArches.length > 0 ? nextArches : undefined,
+        fit: opts?.fit,
+        returnRowId: opts?.focusId,
+      });
       setView(nextView);
       setMobileMenuOpen(false);
       setCatalogMenuOpen(false);
       setBasketOpen(false);
       setDisplayOpen(false);
     },
-    [pushHistoryRoute],
+    [pushHistoryRoute, catalogQuery, catalogMod, catalogArches],
   );
 
   const openWorkbench = useCallback(
-    (r: CatalogRow) => {
-      setWbSlug(r.slug);
-      setWbOverrides({
+    (
+      r: CatalogRow,
+      opts?: {
+        previewHw?: HwSpec;
+        previewLabel?: string;
+        promptLen?: number;
+        outputTokens?: CompareOutputTokens;
+        engineId?: string;
+        subTab?: WorkbenchSubTab;
+      },
+    ) => {
+      const nextPrompt = Math.min(opts?.promptLen || 8192, (r.inf.max_ctx_k || 128) * 1024);
+      const nextOv: WorkbenchOverrides = {
         ...DEFAULT_WB_OV,
-        wbPromptLen: Math.min(8192, (r.inf.max_ctx_k || 128) * 1024),
+        wbEngine: opts?.engineId || null,
+        wbPromptLen: nextPrompt,
+        wbOutputTokens: opts?.outputTokens || 128,
+      };
+      const nextSub = opts?.subTab || "scenarios";
+      setWbSlug(r.slug);
+      setWbSubTab(nextSub);
+      setWbOverrides(nextOv);
+      setPreviewHw(opts?.previewHw || null);
+      setPreviewLabel(opts?.previewLabel || null);
+      recordRecentRow(r.id);
+      pushHistoryRoute("workbench", {
+        wbSlug: r.slug,
+        wbSubTab: nextSub,
+        wbOverrides: nextOv,
+        hwOverride: opts?.previewHw,
+        returnRowId: r.id,
       });
-      pushHistoryRoute("workbench", { wbSlug: r.slug, returnRowId: r.id });
       setView("workbench");
       setMobileMenuOpen(false);
       setCatalogMenuOpen(false);
@@ -486,7 +797,7 @@ export const App: React.FC = () => {
       setDisplayOpen(false);
       window.scrollTo({ top: 0, behavior: "smooth" });
     },
-    [pushHistoryRoute],
+    [pushHistoryRoute, recordRecentRow],
   );
 
   const addCompare = useCallback(
@@ -507,29 +818,109 @@ export const App: React.FC = () => {
     [notify],
   );
 
+  const addCompareWithOptions = useCallback(
+    (r: CatalogRow, promptLen: number, outTokens: CompareOutputTokens) => {
+      const snapPrompt: ComparePromptLen = promptLen >= 32768 ? 32768 : promptLen >= 8192 ? 8192 : 2048;
+      setComparePrompt(snapPrompt);
+      setCompareOut(outTokens);
+      addCompare(r);
+    },
+    [addCompare],
+  );
+
+  const addCompareBatch = useCallback(
+    (rows: CatalogRow[]) => {
+      const runnable = rows.filter((r) => r.inf?.runnable).slice(0, 4);
+      if (runnable.length === 0) {
+        notify("보관함에 VS 비교 가능한 구동 모델이 없습니다.");
+        return;
+      }
+      setCompareSlugs(runnable.map((r) => r.slug));
+      setBasketOpen(false);
+      navigateView("compare");
+      notify(`보관함에서 ${runnable.length}종을 VS 비교로 불러왔습니다.`);
+    },
+    [navigateView, notify],
+  );
+
   const copyShareLink = useCallback(() => {
     const hash = buildHashRoute({
       view,
-      hw,
+      hw: view === "workbench" && previewHw ? previewHw : hw,
       wbSlug: wbSlug || undefined,
       wbSubTab,
       wbOverrides,
+      recFit: view === "rec" ? recFit : undefined,
       compareSlugs: view === "compare" ? compareSlugs : undefined,
-      selectedIds: selected.size > 0 ? [...selected] : undefined,
+      comparePrompt: view === "compare" ? comparePrompt : undefined,
+      compareOut: view === "compare" ? compareOut : undefined,
       catalogQuery: isCatalogView && catalogQuery ? catalogQuery : undefined,
       catalogMod: isCatalogView && catalogMod !== "전체" ? catalogMod : undefined,
-      catalogArch: isCatalogView && catalogArch !== "전체" ? catalogArch : undefined,
+      catalogArches: isCatalogView && catalogArches.length > 0 ? catalogArches : undefined,
     });
     const fullUrl = `${window.location.origin}${window.location.pathname}${hash}`;
-    const truncNote =
-      selected.size > MAX_URL_SELECTED
-        ? ` (URL 길이 제한으로 선택 항목은 최대 ${MAX_URL_SELECTED}종까지만 포함됩니다)`
-        : "";
-    navigator.clipboard?.writeText(fullUrl).then(
-      () => notify(`현재 상태 딥링크 URL을 복사했습니다!${truncNote}`),
+    if (!navigator.clipboard?.writeText) {
+      notify("클립보드 API를 지원하지 않아 주소창 URL을 직접 복사해 주세요.");
+      return;
+    }
+    navigator.clipboard.writeText(fullUrl).then(
+      () => notify("현재 화면·조건 딥링크 URL을 복사했습니다! (보관함 공유는 📦 보관함에서 별도 지원)"),
       () => notify("URL 복사에 실패했습니다."),
     );
-  }, [view, hw, wbSlug, wbSubTab, wbOverrides, compareSlugs, selected, isCatalogView, catalogQuery, catalogMod, catalogArch, notify]);
+  }, [
+    view,
+    hw,
+    previewHw,
+    wbSlug,
+    wbSubTab,
+    wbOverrides,
+    recFit,
+    compareSlugs,
+    comparePrompt,
+    compareOut,
+    isCatalogView,
+    catalogQuery,
+    catalogMod,
+    catalogArches,
+    notify,
+  ]);
+
+  const copyBasketShareLink = useCallback(() => {
+    if (selected.size === 0) {
+      notify("공유할 보관함 항목이 없습니다.");
+      return;
+    }
+    if (selected.size > MAX_URL_SELECTED) {
+      notify(`80종 초과(${selected.size}종)는 링크가 잘리므로 보관함의 '💾 JSON 저장'을 이용해 주세요.`);
+      return;
+    }
+    const hash = buildHashRoute({
+      view: "catalog",
+      hw,
+      selectedIds: [...selected],
+      targetTb,
+    });
+    const fullUrl = `${window.location.origin}${window.location.pathname}${hash}`;
+    if (!navigator.clipboard?.writeText) {
+      notify("클립보드 API를 지원하지 않아 JSON 저장을 이용해 주세요.");
+      return;
+    }
+    navigator.clipboard.writeText(fullUrl).then(
+      () => notify(`보관함 ${selected.size}종 (목표 ${targetTb}TB) 공유 링크를 복사했습니다!`),
+      () => notify("보관함 링크 복사에 실패했습니다."),
+    );
+  }, [selected, hw, targetTb, notify]);
+
+  const handleCatalogFiltersChange = useCallback(
+    (state: { query: string; mod: string; arches: string[] }) => {
+      setCatalogQuery((prev) => (prev === state.query ? prev : state.query));
+      setCatalogMod((prev) => (prev === state.mod ? prev : state.mod));
+      setCatalogArches((prev) =>
+        prev.length === state.arches.length && prev.every((v, i) => v === state.arches[i]) ? prev : state.arches,
+      );
+    },
+    [],
+  );
 
   // Single-pass shared evaluation Map reused by Summary, Recommender, and Catalog
   const evalMap = useMemo(
@@ -619,7 +1010,7 @@ export const App: React.FC = () => {
       <header className="border-b border-[var(--border)] bg-[var(--surface)]">
         <div className="ark-shell flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-2 sm:px-4">
           <h1 className="order-1 basis-full text-sm font-extrabold sm:basis-auto sm:text-base">
-            🗄️ 2026-12 오픈웨이트 AI 모델 방주 · 워크벤치 <span className="badge b-nat ml-1">v3.4</span>
+            🗄️ 2026-12 오픈웨이트 AI 모델 방주 · 워크벤치 <span className="badge b-nat ml-1">v3.5</span>
           </h1>
           <div className="order-2">
             <DisplaySettings
@@ -681,7 +1072,8 @@ export const App: React.FC = () => {
                   title={`선택 보관함 열기/닫기 (${selRows.length}종 · ${fmtTB(selGb)}/${targetTb}TB)`}
                 >
                   <span className="truncate">
-                    {storageBudget.isOver ? "⛔" : storageBudget.isWarn ? "⚠️" : "✅"} {selRows.length}종 · {Number(fmtTB(selGb)).toFixed(1)}T
+                    {storageBudget.isOver ? "⛔" : storageBudget.isWarn ? "⚠️" : "✅"} {selRows.length}종 ·{" "}
+                    {selGb > 0 && selGb < 1 ? fmtCompactSize(selGb) : `${Number(fmtTB(selGb)).toFixed(1)}T`}
                   </span>
                 </button>
                 <button
@@ -808,7 +1200,7 @@ export const App: React.FC = () => {
                   title={`10진법 HDD 스펙 기준: ${fmtGB(selGb)} GB (${fmtTB(selGb)} TB · OS ≈ ${fmtTiB(selGb)} TiB). 클릭해 보관함 플래너 열기.`}
                 >
                   <span>
-                    ✅ {selRows.length}종 · {fmtTB(selGb)} TB
+                    ✅ {selRows.length}종 · {selGb > 0 && selGb < 1 ? fmtCompactSize(selGb) : `${fmtTB(selGb)} TB`}
                   </span>
                   <span className="hidden font-normal text-[var(--muted)] xl:inline">(OS ≈ {fmtTiB(selGb)} TiB)</span>
                   <span className="text-3xs text-[var(--muted)]">{basketOpen ? "▴" : "▾"}</span>
@@ -1013,16 +1405,25 @@ export const App: React.FC = () => {
             targetInput={targetInput}
             storageBudget={storageBudget}
             savedPlans={savedPlans}
+            evalMap={evalMap}
+            rowsById={rowsById}
+            catalogGeneratedAt={data.catalog.generatedAt}
             onTargetInputChange={handleTargetChange}
             onCommitTargetInput={commitTargetInput}
             onQuickTargetTb={persistTargetTb}
             onExportCsv={exportSelectedCsv}
             onClearSelected={clearSelected}
             onToggleSelect={toggleSelect}
-            onOpenWorkbench={openWorkbench}
+            onOpenWorkbench={(r) => openWorkbench(r)}
             onSavePlan={saveStoragePlan}
             onLoadPlan={loadStoragePlan}
+            onLoadPlanMode={loadStoragePlanMode}
             onDeletePlan={deleteStoragePlan}
+            onAddCompareBatch={addCompareBatch}
+            onCopyBasketShareLink={copyBasketShareLink}
+            onImportSelectionJson={importSelectionJson}
+            onRemoveBatch={removeBatch}
+            onNotify={notify}
             onClose={() => setBasketOpen(false)}
           />
         </div>
@@ -1040,10 +1441,12 @@ export const App: React.FC = () => {
             selGb={selGb}
             targetTb={targetTb}
             runnableCounts={runnableCounts}
+            taxonomy={data.taxonomy}
             onNavigate={(v, opts) => navigateView(v, opts)}
+            onOpenInCatalog={(row) => navigateView(row.sheetKey || "catalog", { query: row.model, focusId: row.id })}
             onToggleSelect={toggleSelect}
             onSelectBatch={selectBatch}
-            onOpenWorkbench={openWorkbench}
+            onOpenWorkbench={(r) => openWorkbench(r)}
             onAddCompare={addCompare}
           />
         )}
@@ -1057,8 +1460,13 @@ export const App: React.FC = () => {
             selected={selected}
             selGb={selGb}
             targetTb={targetTb}
-            initialFitFilter={recInitialFit}
+            initialFitFilter={recFit}
             focusRowId={focusRowId}
+            savedRigs={savedRigs}
+            onSaveRig={saveRig}
+            onLoadRig={loadRig}
+            onDeleteRig={deleteRig}
+            onFitFilterChange={setRecFit}
             onClearFocusRow={() => setFocusRowId(null)}
             onChangeHw={updateHw}
             onToggleSelect={toggleSelect}
@@ -1077,12 +1485,33 @@ export const App: React.FC = () => {
             subTab={wbSubTab}
             overrides={wbOverrides}
             selected={selected}
-            onSelectModel={openWorkbench}
-            onChangeHw={updateHw}
+            previewHw={previewHw}
+            previewLabel={previewLabel}
+            onExitPreviewHw={() => {
+              setPreviewHw(null);
+              setPreviewLabel(null);
+              notify("저장된 원래 PC 조건으로 복귀했습니다.");
+            }}
+            onApplyPreviewHw={() => {
+              if (!previewHw) return;
+              updateHw(previewHw);
+              setPreviewHw(null);
+              setPreviewLabel(null);
+              notify("미리보기 PC를 내 기본 PC로 적용했습니다.");
+            }}
+            onSelectModel={(r) => openWorkbench(r, previewHw ? { previewHw, previewLabel: previewLabel || undefined } : undefined)}
+            onChangeHw={(next) => {
+              setPreviewHw(null);
+              setPreviewLabel(null);
+              updateHw(next);
+            }}
             onChangeSubTab={setWbSubTab}
             onChangeOverrides={setWbOverrides}
             onToggleSelect={toggleSelect}
             onAddCompare={addCompare}
+            onAddCompareWithOptions={addCompareWithOptions}
+            onOpenInCatalog={(r) => navigateView(r.sheetKey || "catalog", { query: r.model, focusId: r.id })}
+            onExploreArchFamily={(famId) => navigateView("catalog", { arches: [famId] })}
             onGoHwSetup={() => navigateView("rec")}
             onCopyShareLink={copyShareLink}
             onNotify={(m) => notify(m)}
@@ -1094,6 +1523,11 @@ export const App: React.FC = () => {
             compareSlugs={compareSlugs}
             hw={hw}
             taxonomy={data.taxonomy}
+            comparePrompt={comparePrompt}
+            onChangeComparePrompt={setComparePrompt}
+            compareOut={compareOut}
+            onChangeCompareOut={setCompareOut}
+            onChangeHw={updateHw}
             onChangeCompareSlugs={setCompareSlugs}
             onOpenWorkbench={openWorkbench}
             onCopyShareLink={copyShareLink}
@@ -1103,13 +1537,17 @@ export const App: React.FC = () => {
           <RoadmapView
             allRows={allRows}
             taxonomy={data.taxonomy}
-            onOpenWorkbench={openWorkbench}
-            onExploreArchFamily={(famId) => navigateView("catalog", { arch: famId })}
+            hw={hw}
+            activeWbRow={activeWbRow}
+            onOpenWorkbench={(r) => openWorkbench(r)}
+            onExploreArchFamily={(famId) => navigateView("catalog", { arches: [famId] })}
+            onExploreArchFamilies={(famIds) => navigateView("catalog", { arches: famIds })}
+            onJumpWorkbenchEngine={(r, engineId) => openWorkbench(r, { engineId, subTab: "scenarios" })}
           />
         )}
         {isCatalogView && (
           <CatalogSheetView
-            key={`${activeCatalogScope}-${catalogMod}-${catalogArch}`}
+            key={activeCatalogScope}
             scope={activeCatalogScope}
             sheets={data.catalog.sheets}
             allRows={allRows}
@@ -1121,13 +1559,15 @@ export const App: React.FC = () => {
             targetTb={targetTb}
             initialQuery={catalogQuery}
             initialModFilter={catalogMod}
-            initialArchFilter={catalogArch}
+            initialArchFilter={catalogArches.length === 1 ? catalogArches[0] : "전체"}
+            initialArchFilters={catalogArches}
             focusRowId={focusRowId}
+            onFiltersChange={handleCatalogFiltersChange}
             onClearFocusRow={() => setFocusRowId(null)}
             onChangeScope={(nextScope) => navigateView(nextScope === "all" ? "catalog" : nextScope)}
             onToggleSelect={toggleSelect}
             onSelectBatch={selectBatch}
-            onOpenWorkbench={openWorkbench}
+            onOpenWorkbench={(r) => openWorkbench(r)}
             onAddCompare={addCompare}
             onNotify={(m) => notify(m)}
           />
@@ -1138,14 +1578,25 @@ export const App: React.FC = () => {
         open={paletteOpen}
         rows={allRows}
         selected={selected}
+        evalMap={evalMap}
+        recentRowIds={recentRowIds}
         onClose={() => setPaletteOpen(false)}
-        onOpenWorkbench={openWorkbench}
+        onOpenWorkbench={(r) => openWorkbench(r)}
         onAddCompare={addCompare}
         onToggleSelect={toggleSelect}
         onOpenInCatalog={(row, q) =>
           navigateView(row.sheetKey || "catalog", { query: q || row.model, focusId: row.id })
         }
         onSearchAllInCatalog={(q) => navigateView("catalog", { query: q })}
+        onNavigate={(v) => navigateView(v)}
+        onQuickPreset={(pid) => {
+          const p = HW_PRESET_BY_ID[pid];
+          if (p) {
+            updateHw({ ...p.hw });
+            notify(`기준 PC를 '${p.label}'로 전환했습니다.`);
+          }
+        }}
+        onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
       />
 
       {toast && (

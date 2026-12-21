@@ -34,6 +34,7 @@ export interface BlueprintNodeLayout {
   subLines: string[];
   hasArrow: boolean;
   isLoop: boolean;
+  loopLabel?: string;
 }
 
 export interface BlueprintLayout {
@@ -124,22 +125,34 @@ export function buildBlueprintLayout(arch: ArchFamily | null): BlueprintLayout |
   const hasLoop = stages.some((s) => s.kind === "loop");
   const totalH = padY * 2 + boxH + (hasLoop ? 34 : 12);
 
-  const nodes: BlueprintNodeLayout[] = wrapped.map(({ st, titleLines, subLines }, idx) => ({
-    idx,
-    x: padX + idx * (boxW + gap),
-    y: padY,
-    w: boxW,
-    h: boxH,
-    stage: st,
-    palette: STAGE_COLORS[st.kind] || STAGE_COLORS.head,
-    titleShort: st.title,
-    titleLines,
-    subLine1: subLines[0] || "",
-    subLine2: subLines[1] || "",
-    subLines,
-    hasArrow: idx < stages.length - 1,
-    isLoop: st.kind === "loop",
-  }));
+  const nodes: BlueprintNodeLayout[] = wrapped.map(({ st, titleLines, subLines }, idx) => {
+    const basePal = STAGE_COLORS[st.kind] || STAGE_COLORS.head;
+    let palette = basePal;
+    let loopLabel: string | undefined;
+    if (st.kind === "loop") {
+      const m = `${st.title} ${st.sub || ""}`.match(/(\d+)\s*[×x]|×\s*(\d+)|(\d+)\s*회/i);
+      const count = m ? m[1] || m[2] || m[3] : null;
+      palette = { ...basePal, badge: count ? `${count}× LOOP` : "LOOP" };
+      loopLabel = count ? `×${count} Loop Recurrence` : "Loop Recurrence";
+    }
+    return {
+      idx,
+      x: padX + idx * (boxW + gap),
+      y: padY,
+      w: boxW,
+      h: boxH,
+      stage: st,
+      palette,
+      titleShort: st.title,
+      titleLines,
+      subLine1: subLines[0] || "",
+      subLine2: subLines[1] || "",
+      subLines,
+      hasArrow: idx < stages.length - 1,
+      isLoop: st.kind === "loop",
+      loopLabel,
+    };
+  });
 
   return { totalW, totalH, gap, nodes };
 }
