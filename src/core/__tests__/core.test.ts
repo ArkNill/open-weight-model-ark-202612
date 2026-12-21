@@ -102,7 +102,9 @@ import {
   scaleUmaClusterRam,
 } from "../presets";
 import {
+  buildBenchmarkedModelSummaries,
   CommunityBenchmarksSchema,
+  getBenchmarkedModelCountMap,
   getBenchmarksForModel,
   isSafeCommunityUrl,
   type CommunityBenchmarksV1,
@@ -1361,5 +1363,15 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
     if (sampleEntry.hwPresetId !== null) {
       expect(ranked[0].hwPresetId).toBe(sampleEntry.hwPresetId);
     }
+
+    // Verify spotlight summaries and O(1) count map prioritize active PC matches then run count
+    const countMap = getBenchmarkedModelCountMap(parsed);
+    expect(countMap.size).toBeGreaterThanOrEqual(8);
+    const summariesRtx5090 = buildBenchmarkedModelSummaries(parsed, allRows, "rtx5090");
+    expect(summariesRtx5090.length).toBe(countMap.size);
+    expect(summariesRtx5090[0].matchesCurrentHw).toBe(true);
+    expect(summariesRtx5090[0].topEntry.hwPresetId).toBe("rtx5090");
+    const summariesDefault = buildBenchmarkedModelSummaries(parsed, allRows, null);
+    expect(summariesDefault[0].count).toBeGreaterThanOrEqual(summariesDefault[1].count);
   });
 });

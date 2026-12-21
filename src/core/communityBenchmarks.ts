@@ -1,5 +1,6 @@
 /* Pure TypeScript Community Benchmarks Schema, Safe URL Guard & Lazy Loader (Zero React/DOM coupling) */
 import { z } from "zod";
+import type { CatalogRow } from "./types";
 
 export interface CommunityBenchmarkSource {
   community: string;
@@ -138,4 +139,76 @@ export function getBenchmarksForModel(
 
       return a.id.localeCompare(b.id);
     });
+}
+
+export interface BenchmarkedModelSummary {
+  row: CatalogRow;
+  count: number;
+  entries: CommunityBenchmarkEntry[];
+  topEntry: CommunityBenchmarkEntry;
+  maxDecodeTps: number | null;
+  matchesCurrentHw: boolean;
+}
+
+/** Map of modelId -> number of verified community benchmark entries (O(1) badge/filter lookup). */
+export function getBenchmarkedModelCountMap(data: CommunityBenchmarksV1 | null): Map<string, number> {
+  const counts = new Map<string, number>();
+  if (!data) return counts;
+  for (const e of data.entries) {
+    counts.set(e.modelId, (counts.get(e.modelId) || 0) + 1);
+  }
+  return counts;
+}
+
+/** Group community benchmarks by model and return spotlight summaries ranked by PC match -> run count -> top tok/s. */
+export function buildBenchmarkedModelSummaries(
+  data: CommunityBenchmarksV1 | null,
+  allRows: CatalogRow[],
+  currentHwPresetId?: string | null,
+): BenchmarkedModelSummary[] {
+  if (!data || data.entries.length === 0 || allRows.length === 0) return [];
+  const rowsById = new Map<string, CatalogRow>();
+  for (const r of allRows) {
+    if (r.inf?.runnable) rowsById.set(r.id, r);
+  }
+  const grouped = new Map<string, CommunityBenchmarkEntry[]>();
+  for (const e of data.entries) {
+    if (!rowsById.has(e.modelId)) continue;
+    const list = grouped.get(e.modelId);
+    if (list) list.push(e);
+    else grouped.set(e.modelId, [e]);
+  }
+  const targetHw = currentHwPresetId || null;
+  const out: BenchmarkedModelSummary[] = [];
+  for (const [modelId, rawList] of grouped.entries()) {
+    const row = rowsById.get(modelId)!;
+    const entries = [...rawList].sort((a, b) => {
+      const aHw = targetHw && a.hwPresetId === targetHw ? 1 : 0;
+      const bHw = targetHw && b.hwPresetId === targetHw ? 1 : 0;
+      if (bHw !== aHw) return bHw - aHw;
+      const tpsDiff = (b.decodeTps ?? -1) - (a.decodeTps ?? -1);
+      if (tpsDiff !== 0) return tpsDiff;
+      return b.measuredDate.localeCompare(a.measuredDate);
+    });
+    const maxDecodeTps = entries.reduce<number | null>(
+      (mx, e) => (e.decodeTps !== null && (mx === null || e.decodeTps > mx) ? e.decodeTps : mx),
+      null,
+    );
+    out.push({
+      row,
+      count: entries.length,
+      entries,
+      topEntry: entries[0],
+      maxDecodeTps,
+      matchesCurrentHw: Boolean(targetHw && entries.some((e) => e.hwPresetId === targetHw)),
+    });
+  }
+  out.sort((a, b) => {
+    if (a.matchesCurrentHw !== b.matchesCurrentHw) return a.matchesCurrentHw ? -1 : 1;
+    if (b.count !== a.count) return b.count - a.count;
+    const tpsDiff = (b.maxDecodeTps ?? -1) - (a.maxDecodeTps ?? -1);
+    if (tpsDiff !== 0) return tpsDiff;
+    return a.row.model.localeCompare(b.row.model);
+  });
+  return out;
 }

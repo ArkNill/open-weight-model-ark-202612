@@ -1,6 +1,11 @@
 import React, { Fragment, useEffect, useMemo, useState } from "react";
 import { buildWorkbenchCommands } from "@core/commands";
 import {
+  getBenchmarkedModelCountMap,
+  loadCommunityBenchmarks,
+  type CommunityBenchmarksV1,
+} from "@core/communityBenchmarks";
+import {
   buildRecommendedStacks,
   diffHwCandidates,
   evaluateModel,
@@ -52,6 +57,7 @@ import type {
   ReversePcPresetMatch,
   SavedHwRig,
   TaxonomyV3,
+  WorkbenchSubTab,
 } from "@core/types";
 import { ModBadge } from "@components/Badges";
 import { CopyLlmButton } from "@components/CopyLlmButton";
@@ -79,7 +85,7 @@ interface Props {
   onChangeHw: (hw: HwSpec) => void;
   onToggleSelect: (id: string) => void;
   onSelectBatch: (ids: string[]) => void;
-  onOpenWorkbench: (row: CatalogRow, opts?: { previewHw?: HwSpec; previewLabel?: string }) => void;
+  onOpenWorkbench: (row: CatalogRow, opts?: { previewHw?: HwSpec; previewLabel?: string; subTab?: WorkbenchSubTab }) => void;
   onAddCompare: (row: CatalogRow) => void;
   onNotify?: (msg: string) => void;
 }
@@ -212,6 +218,20 @@ export const RecommenderView: React.FC<Props> = ({
   const [domSet, setDomSet] = useState<Set<string>>(() => new Set(["all"]));
   const [fitFilter, setFitFilter] = useState<RecFitFilter>(initialFitFilter);
   const [ctxOnly, setCtxOnly] = useState(false);
+  const [benchOnly, setBenchOnly] = useState(false);
+  const [benchData, setBenchData] = useState<CommunityBenchmarksV1 | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    loadCommunityBenchmarks().then((d) => {
+      if (alive && d) setBenchData(d);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const benchCountMap = useMemo(() => getBenchmarkedModelCountMap(benchData), [benchData]);
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState<RecSortMode>("rank");
   const [showLimit, setShowLimit] = useState(120);
@@ -351,6 +371,7 @@ export const RecommenderView: React.FC<Props> = ({
           if (!rDoms.some((d) => domSet.has(d))) return false;
         }
         if (q && matchRowSearch(r, q) === 0) return false;
+        if (benchOnly && !benchCountMap.has(r.id)) return false;
         return true;
       })
       .map((r) => ({ r, ev: evalMap.get(r.id) ?? evaluateModel(r, hw, taxonomy, locale) }))
@@ -359,7 +380,7 @@ export const RecommenderView: React.FC<Props> = ({
         if (ctxOnly && !meetsTargetContext(ev, hw.ctx, r.inf.role)) return false;
         return true;
       });
-  }, [allRows, evalMap, domSet, search, ctxOnly, hw, taxonomy, locale]);
+  }, [allRows, evalMap, domSet, search, benchOnly, benchCountMap, ctxOnly, hw, taxonomy, locale]);
 
   const fitCounts = useMemo(() => {
     let full = 0;
@@ -1202,6 +1223,21 @@ export const RecommenderView: React.FC<Props> = ({
                     : `목표 문맥(${fmtCtxK(Math.round(hw.ctx / 1024))}) 충족 LLM만`}
                 </span>
               </label>
+
+              {benchCountMap.size > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setBenchOnly((v) => !v)}
+                  aria-pressed={benchOnly}
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-bold tabular-nums transition ${
+                    benchOnly
+                      ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                      : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
+                  }`}
+                >
+                  📊 {isEn ? `Measured Only (${benchCountMap.size})` : `실측 있음만 (${benchCountMap.size})`}
+                </button>
+              )}
             </div>
             <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
               <span className="text-2xs text-[var(--muted)] tabular-nums">
@@ -1660,6 +1696,23 @@ export const RecommenderView: React.FC<Props> = ({
                                         {r.model}
                                       </button>
                                       <ModBadge mod={r.mod} />
+                                      {(benchCountMap.get(r.id) ?? 0) > 0 && (
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            onOpenWorkbench(r, { subTab: "perf" });
+                                          }}
+                                          title={
+                                            isEn
+                                              ? "Open community measured benchmarks in Workbench"
+                                              : "워크벤치에서 커뮤니티 실측 벤치마크 비교 열기"
+                                          }
+                                          className="badge b-custom hover:opacity-85"
+                                        >
+                                          📊 {isEn ? `${benchCountMap.get(r.id)} bench` : `실측 ${benchCountMap.get(r.id)}`}
+                                        </button>
+                                      )}
                                     </div>
                                     <div className="text-2xs text-[var(--muted)]">
                                       {isEn

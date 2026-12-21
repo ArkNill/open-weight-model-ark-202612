@@ -1579,7 +1579,7 @@ export const App: React.FC = () => {
               onOpenInCatalog={(row) => navigateView(row.sheetKey || "catalog", { query: row.model, focusId: row.id })}
               onToggleSelect={toggleSelect}
               onSelectBatch={selectBatch}
-              onOpenWorkbench={(r) => openWorkbench(r)}
+              onOpenWorkbench={(r, opts) => openWorkbench(r, opts)}
               onAddCompare={addCompare}
             />
           )}

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  buildBenchmarkedModelSummaries,
   getBenchmarksForModel,
   loadCommunityBenchmarks,
   type CommunityBenchmarksV1,
@@ -123,6 +124,7 @@ export const WorkbenchView: React.FC<Props> = ({
   const [stageIdx, setStageIdx] = useState(0);
   const [cmdIdx, setCmdIdx] = useState(0);
   const [showFeatured, setShowFeatured] = useState(false);
+  const [showBenchQuick, setShowBenchQuick] = useState(false);
   const [showAllQuickQuants, setShowAllQuickQuants] = useState(false);
   const [wrapCli, setWrapCli] = useState(false);
   const [localPreview, setLocalPreview] = useState<{ hw: HwSpec; label: string } | null>(null);
@@ -246,6 +248,10 @@ export const WorkbenchView: React.FC<Props> = ({
         engineId: cfg?.engineId ?? null,
       }),
     [communityData, row.id, curPid, cfg?.engineId],
+  );
+  const benchmarkedQuickModels = useMemo(
+    () => buildBenchmarkedModelSummaries(communityData, runnableRows, curPid),
+    [communityData, runnableRows, curPid],
   );
 
   if (!cfg || !perf) {
@@ -609,38 +615,84 @@ export const WorkbenchView: React.FC<Props> = ({
         )}
 
         {/* Compact Quick Model Switcher (hidden on mobile until expanded so hero stays above the fold) */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setShowFeatured((v) => !v)}
-            aria-expanded={showFeatured}
-            className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-0.5 text-2xs font-bold hover:border-[var(--accent)]"
-          >
-            {showFeatured ? (isEn ? "Hide Featured ▴" : "주요 모델 접기 ▴") : `${t("wbFeaturedToggle")} ▾`}
-          </button>
-          <div className={`${showFeatured ? "flex" : "hidden sm:flex"} flex-wrap items-center gap-1.5`}>
-            {(showFeatured ? FEATURED_MODELS : FEATURED_MODELS.slice(0, 4))
-              .map((name) => byName[name])
-              .filter(Boolean)
-              .map((r) => (
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setShowFeatured((v) => !v)}
+              aria-expanded={showFeatured}
+              className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-0.5 text-2xs font-bold hover:border-[var(--accent)]"
+            >
+              {showFeatured ? (isEn ? "Hide Featured ▴" : "주요 모델 접기 ▴") : `${t("wbFeaturedToggle")} ▾`}
+            </button>
+            {benchmarkedQuickModels.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowBenchQuick((v) => !v)}
+                aria-expanded={showBenchQuick}
+                className={`rounded-md border px-2 py-0.5 text-2xs font-bold transition ${
+                  showBenchQuick
+                    ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                    : "border-[var(--accent)]/50 bg-[var(--accent-soft)] text-[var(--accent)] hover:border-[var(--accent)]"
+                }`}
+              >
+                📊{" "}
+                {isEn
+                  ? `Measured Models (${benchmarkedQuickModels.length}) ${showBenchQuick ? "▴" : "▾"}`
+                  : `챈 실측 모델 (${benchmarkedQuickModels.length}종) ${showBenchQuick ? "▴" : "▾"}`}
+              </button>
+            )}
+            <div className={`${showFeatured ? "flex" : "hidden sm:flex"} flex-wrap items-center gap-1.5`}>
+              {(showFeatured ? FEATURED_MODELS : FEATURED_MODELS.slice(0, 4))
+                .map((name) => byName[name])
+                .filter(Boolean)
+                .map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => {
+                      setStageIdx(0);
+                      setCmdIdx(0);
+                      onSelectModel(r);
+                    }}
+                    className={`rounded-full border px-2.5 py-0.5 text-2xs font-semibold ${
+                      r.id === row.id
+                        ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                        : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
+                    }`}
+                  >
+                    {r.model.replace(" Instruct", "").replace(" (+M3.1-Flash)", "")}
+                  </button>
+                ))}
+            </div>
+          </div>
+
+          {showBenchQuick && benchmarkedQuickModels.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-[var(--accent)]/35 bg-[var(--accent-soft)]/35 px-2.5 py-1.5">
+              <span className="text-3xs font-bold text-[var(--muted)]">
+                {isEn ? "Quick-switch models with ArcaLive measurements:" : "실측 연동 모델 바로 전환:"}
+              </span>
+              {benchmarkedQuickModels.map((item) => (
                 <button
-                  key={r.id}
+                  key={item.row.id}
                   type="button"
                   onClick={() => {
                     setStageIdx(0);
                     setCmdIdx(0);
-                    onSelectModel(r);
+                    onSelectModel(item.row);
                   }}
-                  className={`rounded-full border px-2.5 py-0.5 text-2xs font-semibold ${
-                    r.id === row.id
+                  className={`rounded-full border px-2.5 py-0.5 text-2xs font-semibold tabular-nums ${
+                    item.row.id === row.id
                       ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
-                      : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
+                      : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]"
                   }`}
                 >
-                  {r.model.replace(" Instruct", "").replace(" (+M3.1-Flash)", "")}
+                  {item.row.model.replace(" Instruct", "")}{" "}
+                  <span className="opacity-80">({item.count})</span>
                 </button>
               ))}
-          </div>
+            </div>
+          )}
         </div>
 
         {/* PC Quick Selector Bar + Reverse PC Finder Toggle */}

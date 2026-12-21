@@ -1,6 +1,13 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  buildBenchmarkedModelSummaries,
+  isSafeCommunityUrl,
+  isSafeHttpsUrl,
+  loadCommunityBenchmarks,
+  type CommunityBenchmarksV1,
+} from "@core/communityBenchmarks";
 import { tDomain, tMod, tRole, tSheet, tSheetDesc } from "@core/i18n";
-import { calcNetSelectionPreview, fmtCtxK, fmtGB, fmtTB, fmtTiB, getHwBudget } from "@core/presets";
+import { activePresetId, calcNetSelectionPreview, fmtCtxK, fmtGB, fmtNum, fmtTB, fmtTiB, getHwBudget } from "@core/presets";
 import type {
   CatalogRow,
   CatalogV3,
@@ -13,6 +20,7 @@ import type {
   SheetKey,
   TaxonomyV3,
   TopView,
+  WorkbenchSubTab,
 } from "@core/types";
 import { ModBadge } from "@components/Badges";
 import { useLocale } from "../i18n";
@@ -35,7 +43,7 @@ interface Props {
   onOpenInCatalog?: (row: CatalogRow) => void;
   onToggleSelect: (id: string) => void;
   onSelectBatch: (ids: string[]) => void;
-  onOpenWorkbench: (row: CatalogRow) => void;
+  onOpenWorkbench: (row: CatalogRow, opts?: { subTab?: WorkbenchSubTab }) => void;
   onAddCompare: (row: CatalogRow) => void;
 }
 
@@ -79,6 +87,24 @@ export const SummaryView: React.FC<Props> = ({
   const [topMode, setTopMode] = useState<"recommended" | "largest">("recommended");
   const [showAllTop10, setShowAllTop10] = useState(false);
   const [showRationale, setShowRationale] = useState(false);
+  const [benchData, setBenchData] = useState<CommunityBenchmarksV1 | null>(null);
+  const [showAllBenchModels, setShowAllBenchModels] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    loadCommunityBenchmarks().then((d) => {
+      if (alive && d) setBenchData(d);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const curHwPresetId = activePresetId(hw);
+  const benchmarkedModels = useMemo(
+    () => buildBenchmarkedModelSummaries(benchData, allRows, curHwPresetId),
+    [benchData, allRows, curHwPresetId],
+  );
 
   const openInCatalog = (r: CatalogRow) => {
     if (onOpenInCatalog) onOpenInCatalog(r);
@@ -448,6 +474,152 @@ export const SummaryView: React.FC<Props> = ({
           </div>
         </div>
       </section>
+
+      {/* Community Measured Benchmark Spotlight (ArcaLive AI Homelab) */}
+      {benchData && benchmarkedModels.length > 0 && (
+        <section className="rounded-xl border border-[var(--accent)]/40 bg-[var(--surface)] p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="flex flex-wrap items-center gap-1.5 text-sm font-extrabold">
+                <span>
+                  {isEn
+                    ? `📊 Community-Measured Spotlight (${benchmarkedModels.length} Models · ${benchData.entries.length} Runs)`
+                    : `📊 챈 실측 벤치마크 검증 대표 모델 (${benchmarkedModels.length}종 · 실측 ${benchData.entries.length}건)`}
+                </span>
+                <span className="badge b-nat">
+                  {isEn ? benchData.source.community : benchData.source.communityKo}
+                </span>
+              </h2>
+              <p className="mt-0.5 text-2xs text-[var(--muted)]">
+                {isEn
+                  ? "Models with real single-stream (c=1) tok/s measurements linked to original posts. Click any card to compare Roofline vs. measured speed in Workbench."
+                  : "단일 스트림(c=1) 실측 tok/s가 확인된 대표 모델입니다. 카드를 누르면 워크벤치에서 이론 추정치와 챈 실측 원글을 바로 비교할 수 있습니다."}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 text-2xs">
+              {benchmarkedModels.length > 6 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllBenchModels((v) => !v)}
+                  className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1 font-bold hover:border-[var(--accent)]"
+                >
+                  {showAllBenchModels
+                    ? isEn
+                      ? "Show Top 6 ▴"
+                      : "대표 6종만 보기 ▴"
+                    : isEn
+                      ? `Show All ${benchmarkedModels.length} ▾`
+                      : `전체 ${benchmarkedModels.length}종 보기 ▾`}
+                </button>
+              )}
+              {isSafeHttpsUrl(benchData.source.optOutUrl) && (
+                <a
+                  href={benchData.source.optOutUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-lg border border-[var(--border)] px-2.5 py-1 font-semibold text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--text)]"
+                >
+                  {isEn ? "Submit / Opt-out ↗" : "실측 제보·옵트아웃 ↗"}
+                </a>
+              )}
+            </div>
+          </div>
+
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {(showAllBenchModels ? benchmarkedModels : benchmarkedModels.slice(0, 6)).map((item) => {
+              const ev = evalMap.get(item.row.id);
+              const top = item.topEntry;
+              const engName = taxonomy?.engines[top.engineId]?.name || top.engineId;
+              const safeUrl = isSafeCommunityUrl(top.sourceUrl);
+              return (
+                <div
+                  key={item.row.id}
+                  className="flex flex-col justify-between rounded-xl border border-[var(--border)] bg-[var(--surface2)]/55 p-3 transition hover:border-[var(--accent)]"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-start justify-between gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onOpenWorkbench(item.row, { subTab: "perf" })}
+                        className="text-left text-xs font-extrabold hover:text-[var(--accent)]"
+                      >
+                        {item.row.model}
+                      </button>
+                      <span className="badge b-custom shrink-0 tabular-nums">
+                        {isEn ? `${item.count} run${item.count > 1 ? "s" : ""}` : `실측 ${item.count}건`}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1 text-3xs">
+                      <ModBadge mod={item.row.mod} />
+                      {ev && (
+                        <span
+                          className={`badge ${
+                            ev.status === "full" ? "b-ok" : ev.status === "hybrid" ? "b-warn" : "b-err"
+                          }`}
+                        >
+                          {ev.badge}
+                        </span>
+                      )}
+                      {item.matchesCurrentHw && (
+                        <span className="badge b-ok">
+                          {isEn ? "🎯 Same PC" : "🎯 내 PC 일치"}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="rounded-lg border border-[var(--border)]/70 bg-[var(--surface)] px-2.5 py-1.5 text-2xs tabular-nums">
+                      <div className="flex flex-wrap items-center justify-between gap-1">
+                        <span className="font-bold text-[var(--text)]">{top.hwLabel}</span>
+                        {top.decodeTps !== null && (
+                          <span className="font-mono font-extrabold text-[var(--ok)]">
+                            ⚡ {fmtNum(top.decodeTps, 1)} tok/s
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 text-3xs text-[var(--muted)]">
+                        {engName} · {top.quant}
+                        {top.contextK ? ` · ${top.contextK}K` : ""}
+                        {(isEn ? top.summaryEn : top.summaryKo) ? ` · ${isEn ? top.summaryEn : top.summaryKo}` : ""}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-2.5 flex items-center justify-between gap-1.5 border-t border-[var(--border)]/60 pt-2 text-2xs">
+                    <button
+                      type="button"
+                      onClick={() => onOpenWorkbench(item.row, { subTab: "perf" })}
+                      className="rounded-md bg-[var(--accent)] px-2.5 py-1 font-bold text-[var(--on-accent)] hover:opacity-90"
+                    >
+                      {isEn ? "🔬 Compare in WB" : "🔬 실측 비교 열기"}
+                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => onAddCompare(item.row)}
+                        className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 font-semibold hover:border-[var(--accent)]"
+                        title={isEn ? "Add to VS Compare" : "VS 비교 추가"}
+                      >
+                        ⚖️
+                      </button>
+                      {safeUrl && (
+                        <a
+                          href={top.sourceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 font-semibold text-[var(--accent)] hover:border-[var(--accent)]"
+                        >
+                          {isEn ? "Post ↗" : "원글 ↗"}
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Top 10 Quick Entry (Recommended / Largest) with Net-Increment HDD Preview */}
       <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
