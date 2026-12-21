@@ -204,7 +204,30 @@ export const CommandPalette: React.FC<Props> = ({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] bg-[var(--surface2)]/60 px-4 py-2 text-2xs text-[var(--muted)]">
+        {hits[activeIdx] && (
+          <div
+            data-palette-active-repo
+            className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-[var(--border)] bg-[var(--surface2)]/90 px-4 py-2 text-2xs"
+          >
+            <div className="min-w-0 flex-1">
+              <span className="mr-1.5 font-bold text-[var(--muted)]">선택 리포:</span>
+              <span className="font-mono text-[var(--text)] break-all">{hits[activeIdx].link_txt}</span>
+              <span className="ml-2 whitespace-nowrap text-[var(--muted)] tabular-nums">
+                ({hits[activeIdx].prec} · {fmtGB(hits[activeIdx].orig_gb, hits[activeIdx].sheetKey === "s4")} GB · {hits[activeIdx].lic})
+              </span>
+            </div>
+            <a
+              href={hits[activeIdx].link_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="shrink-0 whitespace-nowrap font-semibold text-[var(--accent)] hover:underline"
+            >
+              HF 원문 ↗
+            </a>
+          </div>
+        )}
+
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] bg-[var(--surface2)]/60 px-4 py-2 text-2xs text-[var(--muted)]">
           <span>↑↓ 이동 · Enter 열기 · Shift+Enter VS 추가 · Esc 닫기</span>
           {query.trim() && totalMatched > 0 && (
             <button

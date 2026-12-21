@@ -112,13 +112,13 @@ export function buildBlueprintLayout(arch: ArchFamily | null): BlueprintLayout |
 
   const wrapped = stages.map((st) => {
     const titleLines = wrapSvgLines(st.title, 23, 2);
-    const subLines = wrapSvgLines(st.sub || "", 28, 2);
+    const subLines = wrapSvgLines(st.sub || "", 26, 2);
     return { st, titleLines, subLines };
   });
 
   const maxTitleLines = Math.max(1, ...wrapped.map((w) => w.titleLines.length));
   const maxSubLines = Math.max(1, ...wrapped.map((w) => w.subLines.length));
-  const boxH = 34 + maxTitleLines * 15 + 6 + maxSubLines * 14 + 10;
+  const boxH = 34 + maxTitleLines * 15 + 6 + maxSubLines * 15 + 10;
 
   const totalW = padX * 2 + stages.length * boxW + (stages.length - 1) * gap;
   const hasLoop = stages.some((s) => s.kind === "loop");

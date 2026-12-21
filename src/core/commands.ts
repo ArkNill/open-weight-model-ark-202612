@@ -75,9 +75,12 @@ strata serve \\
     const pleFlag =
       arch && (arch.id === "qwen4_engram_moe" || arch.id === "qwen38_flash_next") ? " \\\n  --ple-io direct" : "";
     const resBudget = Math.max(6, Math.floor((budget.usableVram || 24) * 0.86));
+    const isQwen4 = arch?.id === "qwen4_engram_moe" || row.model.toLowerCase().includes("qwen4");
+    const qwen4KvNote = isQwen4
+      ? "\n# ※ Qwen4 계열에서는 --kv q4_0 미허용 → int8 / k8v4 / k8v5 / nvfp4 사용"
+      : "";
     return `# Basalt — NVIDIA Blackwell(sm_120) 전용 커널 + ExpertCache (${safeQuantLabel} · ${fmtCtx(ctx)})
-# 공식 레포: https://github.com/jesdga95/basalt
-# ※ Qwen4 계열에서는 --kv q4_0 미허용 → int8 / k8v4 / k8v5 / nvfp4 사용
+# 공식 레포: https://github.com/jesdga95/basalt${qwen4KvNote}
 # ※ 배치 병렬 시 RAM 보호를 위해 --ram-reserve-mib 지정 권장
 basalt serve \\
   --model ./${slug}.basalt \\
@@ -104,9 +107,12 @@ maya serve \\
   if (engineId === "infernix") {
     const specFlag =
       specId === "dflash2" || specId === "dspine" ? " \\\n  --draft-model ./drafter-dflash2 --draft-tree-nodes auto" : "";
+    const isQwen4 = arch?.id === "qwen4_engram_moe" || row.model.toLowerCase().includes("qwen4");
+    const qwen4ReproNote = isQwen4
+      ? "\n# ※ Qwen4 계열은 엄격한 prefix 불변성 필요 시 --reproducible 추가 권장"
+      : "";
     return `# Infernix — 단일 Blackwell 초고처리량 커널 (Int8 PV8 · Chunked GDN · ReplaySSM)
-# 공식 레포: https://github.com/Wallawalla47/Infernix
-# ※ Qwen4 계열은 엄격한 prefix 불변성 필요 시 --reproducible 추가 권장
+# 공식 레포: https://github.com/Wallawalla47/Infernix${qwen4ReproNote}
 infernix-server \\
   --model ./${slug}.ninfer \\
   --ctx-size ${ctx} \\

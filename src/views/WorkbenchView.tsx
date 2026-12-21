@@ -509,7 +509,12 @@ export const WorkbenchView: React.FC<Props> = ({
               {matrix.map((m) => {
                 const isAct = m.cand.id === cfg.quant.id;
                 const isBlocked = m.fitStatus === "blocked";
-                const differsFromActive = isAct && (m.bestEng.id !== cfg.engineId || cfg.scenario.id !== "my_rig");
+                const speedDiffers =
+                  isAct &&
+                  m.perf?.kind === "llm" &&
+                  perf.kind === "llm" &&
+                  Math.abs(m.perf.decodeTps - perf.decodeTps) >= 0.5;
+                const differsFromActive = isAct && (m.bestEng.id !== cfg.engineId || cfg.scenario.id !== "my_rig" || speedDiffers);
                 return (
                   <tr
                     key={m.cand.id}
@@ -555,7 +560,7 @@ export const WorkbenchView: React.FC<Props> = ({
                       )}
                       {differsFromActive && perf.kind === "llm" && (
                         <div className="font-sans text-3xs text-[var(--accent)]">
-                          상단 적용: {fmtNum(perf.decodeTps)} tok/s
+                          상단 적용({cfg.kv}·{fmtCtx(cfg.promptLen)}): {fmtNum(perf.decodeTps)} tok/s
                         </div>
                       )}
                     </td>

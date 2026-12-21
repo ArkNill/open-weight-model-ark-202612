@@ -412,10 +412,14 @@ export function estimatePerformance(row: CatalogRow, cfg: PerfConfigInput, tax: 
       detail: `${Math.round(promptLen / 1024)}K 입력에서 어텐션 비중이 커집니다. FA3/FA4·FlashMLA 커널 및 선형/희소(GDN/MLA/SWA) 아키텍처의 이점이 극대화됩니다.`,
     };
   } else {
+    const specHint =
+      specMid > 1.01
+        ? `투기적 디코딩(${spec.short})이 디코드 속도를 직접 끌어올립니다.`
+        : "④ 탭에서 투기적 디코딩을 켜면 디코드 속도를 추가로 끌어올릴 수 있습니다.";
     bottleneck = {
       cls: "b-ok",
       label: "⚡ VRAM 대역폭 병목 (가장 이상적)",
-      detail: `전체 가중치와 KV 캐시가 GPU VRAM(${effVramBw.toFixed(0)} GB/s 유효)에 풀 상주합니다. 투기적 디코딩(${spec.short})이 디코드 속도를 직접 끌어올립니다.`,
+      detail: `전체 가중치와 KV 캐시가 GPU VRAM(${effVramBw.toFixed(0)} GB/s 유효)에 풀 상주합니다. ${specHint}`,
     };
   }
 

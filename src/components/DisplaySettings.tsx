@@ -61,7 +61,7 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
 
   const sizeBadgeLabel =
     prefs.size === "auto"
-      ? "자동 (모바일 +1.5 · 데스크톱 +2 · QHD +3px)"
+      ? "자동 (+1.5/+2/+3px)"
       : prefs.size === "base"
         ? "+0px (기본 12px)"
         : prefs.size === "lg"
@@ -97,9 +97,9 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
           id="ark-display-popover"
           role="dialog"
           aria-label="화면 최적화 설정"
-          className="fixed left-2 right-2 top-14 z-50 mx-auto max-h-[calc(100dvh-4.5rem)] max-w-sm overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-xs shadow-2xl lg:absolute lg:left-0 lg:right-auto lg:top-full lg:mt-1.5 lg:mx-0 lg:w-[380px] lg:max-w-[calc(100vw-1rem)]"
+          className="fixed left-2 right-2 top-12 z-50 mx-auto flex max-h-[calc(100dvh-3.75rem)] max-w-sm flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-xs shadow-2xl lg:absolute lg:left-0 lg:right-auto lg:top-full lg:mt-1.5 lg:mx-0 lg:w-[404px] lg:max-w-[calc(100vw-1rem)] lg:max-h-[calc(100dvh-4.25rem)]"
         >
-          <div className="mb-3 flex items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-3.5 py-2.5">
             <div>
               <strong className="text-sm">Aa 화면 최적화</strong>
               <p className="break-keep text-2xs text-[var(--muted)]">기본값은 집중 폭(1280px)과 화면별 자동 글자 크기(+1.5~+3px)입니다</p>
@@ -114,10 +114,10 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
             </button>
           </div>
 
-          <div className="grid gap-3.5">
+          <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3.5 py-2.5">
             {/* 1. Font Scale (Auto by viewport + manual 100/115/128%) */}
             <fieldset className="m-0 border-0 p-0">
-              <legend className="mb-1.5 text-xs font-bold text-[var(--text)]">
+              <legend className="mb-1 text-xs font-bold text-[var(--text)]">
                 글자 크기 <span className="font-normal text-2xs text-[var(--muted)]">(글자만 확대 · 도크·여백 보존)</span>
               </legend>
               <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
@@ -130,7 +130,7 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
                       role="radio"
                       aria-checked={active}
                       onClick={() => updatePrefs({ size: opt.id })}
-                      className={`min-h-[42px] rounded-lg border px-1.5 py-1.5 text-center transition ${
+                      className={`min-h-[38px] rounded-lg border px-1.5 py-1 text-center transition ${
                         active
                           ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                           : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
@@ -147,7 +147,7 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
 
             {/* 2. Container Width */}
             <fieldset className="m-0 border-0 p-0">
-              <legend className="mb-1.5 text-xs font-bold text-[var(--text)]">화면 폭</legend>
+              <legend className="mb-1 text-xs font-bold text-[var(--text)]">화면 폭</legend>
               <div className="grid grid-cols-3 gap-1.5">
                 {DISPLAY_WIDTH_OPTIONS.map((opt) => {
                   const active = prefs.width === opt.id;
@@ -158,7 +158,7 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
                       role="radio"
                       aria-checked={active}
                       onClick={() => updatePrefs({ width: opt.id })}
-                      className={`min-h-[40px] rounded-lg border px-2 py-1.5 text-center transition ${
+                      className={`min-h-[38px] rounded-lg border px-2 py-1 text-center transition ${
                         active
                           ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                           : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
@@ -174,7 +174,7 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
 
             {/* 3. Table Row Density */}
             <fieldset className="m-0 border-0 p-0">
-              <legend className="mb-1.5 text-xs font-bold text-[var(--text)]">
+              <legend className="mb-1 text-xs font-bold text-[var(--text)]">
                 표 간격 <span className="font-normal text-2xs text-[var(--muted)]">(셀 세로 여백만 조절)</span>
               </legend>
               <div className="grid grid-cols-2 gap-1.5">
@@ -187,7 +187,7 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
                       role="radio"
                       aria-checked={active}
                       onClick={() => updatePrefs({ density: opt.id })}
-                      className={`min-h-[38px] rounded-lg border px-2.5 py-1.5 text-left transition ${
+                      className={`min-h-[36px] rounded-lg border px-2.5 py-1 text-left transition ${
                         active
                           ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                           : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
@@ -203,7 +203,7 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
 
             {/* 4. One-Click Font Selector (Always visible for instant toggle) */}
             <fieldset className="m-0 border-0 p-0">
-              <legend className="mb-1.5 text-xs font-bold text-[var(--text)]">
+              <legend className="mb-1 text-xs font-bold text-[var(--text)]">
                 본문 글꼴 <span className="font-normal text-2xs text-[var(--muted)]">(외부 제3자 요청 0건)</span>
               </legend>
               <div className="grid grid-cols-2 gap-1.5">
@@ -216,7 +216,7 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
                       role="radio"
                       aria-checked={active}
                       onClick={() => updatePrefs({ font: opt.id })}
-                      className={`min-h-[42px] rounded-lg border px-2.5 py-1.5 text-left transition ${
+                      className={`min-h-[38px] rounded-lg border px-2.5 py-1 text-left transition ${
                         active
                           ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                           : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
@@ -234,7 +234,7 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
 
             {/* 5. Monospace Font Selector (v3.3 Same-origin Opt-in JetBrains Mono) */}
             <fieldset className="m-0 border-0 p-0">
-              <legend className="mb-1.5 text-xs font-bold text-[var(--text)]">
+              <legend className="mb-1 text-xs font-bold text-[var(--text)]">
                 숫자·CLI 고정폭 <span className="font-normal text-2xs text-[var(--muted)]">(리거처 해제 · 동일 출처)</span>
               </legend>
               <div className="grid grid-cols-2 gap-1.5">
@@ -247,7 +247,7 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
                       role="radio"
                       aria-checked={active}
                       onClick={() => updatePrefs({ monoFont: opt.id })}
-                      className={`min-h-[42px] rounded-lg border px-2.5 py-1.5 text-left transition ${
+                      className={`min-h-[38px] rounded-lg border px-2.5 py-1 text-left transition ${
                         active
                           ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                           : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
@@ -261,11 +261,11 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
               </div>
             </fieldset>
 
-            {/* 5. Live Numeric + Korean + CLI Preview Box */}
-            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface2)]/70 p-2.5">
-              <div className="mb-1 flex items-center justify-between text-3xs text-[var(--muted)]">
-                <span className="font-bold">표시 예시 (가독성 샘플)</span>
-                <span className="font-mono">{sizeBadgeLabel}</span>
+            {/* 6. Live Numeric + Korean + CLI Preview Box */}
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface2)]/70 p-2">
+              <div className="mb-1 flex items-center justify-between gap-2 text-3xs text-[var(--muted)]">
+                <span className="whitespace-nowrap font-bold">표시 예시</span>
+                <span className="truncate font-mono">{sizeBadgeLabel}</span>
               </div>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums">
                 <strong className="text-[var(--text)]">Qwen4-35B-A3B</strong>
@@ -274,27 +274,27 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
                 <span className="font-mono text-[var(--ok)]">42.8 tok/s</span>
               </div>
               <div className="mt-0.5 text-2xs text-[var(--muted)]">한글 받침 가독성 · 라이선스 조건 보존 확인</div>
-              <div className="mt-1.5 overflow-x-auto rounded bg-slate-950 px-2 py-1 font-mono text-2xs text-slate-100 whitespace-pre-wrap break-words">
+              <div className="mt-1 overflow-x-auto rounded bg-slate-950 px-2 py-1 font-mono text-2xs text-slate-100 whitespace-pre-wrap break-words">
                 llama-server -m model.gguf -c 8192
               </div>
             </div>
+          </div>
 
-            {/* Footer: Privacy/Storage Note + Reset */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-2 text-3xs text-[var(--muted)]">
-              <span>
-                {storageBlocked
-                  ? "⚠ 저장소 차단됨 — 현재 탭에서만 유지"
-                  : "이 브라우저에만 저장 (공유 URL 미포함)"}
-              </span>
-              <button
-                type="button"
-                disabled={isDefault}
-                onClick={resetPrefs}
-                className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 text-2xs font-semibold text-[var(--text)] hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                자동 기본값 복원
-              </button>
-            </div>
+          {/* Sticky Footer: Privacy/Storage Note + Reset (never clipped on 1280x800 or mobile 390x844) */}
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-3xs text-[var(--muted)]">
+            <span>
+              {storageBlocked
+                ? "⚠ 저장소 차단됨 — 현재 탭에서만 유지"
+                : "이 브라우저에만 저장 (공유 URL 미포함)"}
+            </span>
+            <button
+              type="button"
+              disabled={isDefault}
+              onClick={resetPrefs}
+              className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1 text-2xs font-semibold text-[var(--text)] hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              자동 기본값 복원
+            </button>
           </div>
         </div>
       )}

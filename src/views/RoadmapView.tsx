@@ -191,10 +191,22 @@ export const RoadmapView: React.FC<Props> = ({ allRows, taxonomy, onOpenWorkbenc
                   <div className="text-2xs text-[var(--muted)]">{e.supportsNvme ? "NVMe 스트리밍" : "-"}</div>
                 </td>
                 <td className="p-2.5">
-                  {e.specMethods
-                    .filter((s) => s !== "none")
-                    .map((s) => taxonomy.specDecoders[s]?.short || s)
-                    .join(", ") || "-"}
+                  {(() => {
+                    const specs = e.specMethods
+                      .filter((s) => s !== "none")
+                      .map((s) => taxonomy.specDecoders[s]?.short || s);
+                    if (specs.length === 0) return "-";
+                    return (
+                      <div className="flex flex-wrap gap-x-1.5 gap-y-0.5">
+                        {specs.map((label, i) => (
+                          <span key={label} className="whitespace-nowrap">
+                            {label}
+                            {i < specs.length - 1 ? "," : ""}
+                          </span>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </td>
                 <td className="break-keep p-2.5">
                   <div>{e.tagline}</div>

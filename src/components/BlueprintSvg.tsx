@@ -73,11 +73,11 @@ export const BlueprintSvg: React.FC<Props> = ({ row, arch, activeIdx, onSelectSt
                     <text
                       x={n.x + 10}
                       y={n.y + 41 + n.titleLines.length * 14 + 4}
-                      fontSize="9.5"
+                      fontSize="10.5"
                       fill="#334155"
                     >
                       {n.subLines.map((line, li) => (
-                        <tspan key={li} x={n.x + 10} dy={li === 0 ? 0 : 13}>
+                        <tspan key={li} x={n.x + 10} dy={li === 0 ? 0 : 14}>
                           {line}
                         </tspan>
                       ))}

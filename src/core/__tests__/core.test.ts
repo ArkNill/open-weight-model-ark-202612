@@ -555,8 +555,12 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
     const sample4 = runnableRows.slice(0, 4).map((r) => r.slug);
     expect(pinCompareBase(sample4, sample4[2])).toEqual([sample4[2], sample4[0], sample4[1], sample4[3]]);
     expect(replaceCompareSlot(sample4, 1, sample4[3])).toEqual([sample4[0], sample4[3], sample4[2], sample4[1]]);
+    // Locked base prevents mutating slot 0 directly or swapping slot 0 via opponent dropdown
+    expect(replaceCompareSlot(sample4, 0, sample4[2], true)).toEqual(sample4);
+    expect(replaceCompareSlot(sample4, 2, sample4[0], true)).toEqual(sample4);
+    expect(cycleCompareSlot(sample4, 0, runnableRows, 1, true)).toEqual(sample4);
     expect(clearCompareOpponents(sample4)).toEqual([sample4[0]]);
-    const cycled = cycleCompareSlot(sample4, 1, runnableRows, 1);
+    const cycled = cycleCompareSlot(sample4, 1, runnableRows, 1, true);
     expect(cycled[0]).toBe(sample4[0]);
     expect(cycled[1]).not.toBe(sample4[1]);
     expect(new Set(cycled).size).toBe(4);
@@ -576,10 +580,13 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
     expect(cliffs.nvmeDropPct).toBe(82);
     expect(cliffs.startsOffloaded).toBe(false);
 
-    // 3) Nice Y-axis prevents equal-spaced integer skips like 1,2,3,5 on maxTps=4.1
+    // 3) Nice Y-axis prevents equal-spaced integer skips like 1,2,3,5 on maxTps=4.1 and keeps exact decimal steps
     const axis = computeNiceAxis(4.1, 4);
     expect(axis.ticks).toEqual([1, 2, 3, 4, 5]);
     expect(axis.max).toBe(5);
+    const axisHalf = computeNiceAxis(10, 4);
+    expect(axisHalf.step).toBe(2.5);
+    expect(axisHalf.ticks).toEqual([2.5, 5, 7.5, 10, 12.5]);
 
     // 4) IQ1_S HF search link points to GGUF IQ1_S instead of GGUF IQ2
     const mistral = runnableRows.find((r) => r.model.includes("Mistral 5 Flash"))!;
@@ -588,6 +595,36 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
     expect(iq1Info.fmtKw).toBe("GGUF IQ1_S");
     expect(iq1Info.label).toContain("IQ1_S");
     expect(iq2Info.fmtKw).toBe("GGUF IQ2");
+
+    // 5) v3.3/v3.4 audit fixes: OFF spec decoding does not claim speedup; non-Qwen4 Basalt CLI omits Qwen4 caveat
+    const gemma31 = runnableRows.find((r) => r.slug === "gemma-4-31b-instruct")!;
+    const rtx5090 = HW_PRESET_BY_ID["rtx5090"].hw;
+    const gemmaCfg = resolveWorkbenchConfig(
+      gemma31,
+      rtx5090,
+      { wbScenario: "my_rig", wbEngine: "basalt", wbQuantId: "nvfp4", wbKv: null, wbSpec: "none", wbAttn: "auto", wbPromptLen: 8192 },
+      taxonomy,
+    );
+    expect(gemmaCfg).not.toBeNull();
+    const gemmaPerf = estimatePerformance(gemma31, gemmaCfg!, taxonomy);
+    expect(gemmaPerf.kind).toBe("llm");
+    if (gemmaPerf.kind === "llm") {
+      expect(gemmaPerf.bottleneck.detail).not.toContain("OFF (기준선))이 디코드 속도를 직접");
+    }
+    const gemmaCmds = buildWorkbenchCommands(gemma31, gemmaCfg!, gemmaPerf, taxonomy);
+    expect(gemmaCmds[0].code).not.toContain("Qwen4 계열");
+
+    const qwen4 = runnableRows.find((r) => r.slug === "qwen4-35b-a3b")!;
+    const qwen4Cfg = resolveWorkbenchConfig(
+      qwen4,
+      rtx5090,
+      { wbScenario: "my_rig", wbEngine: "basalt", wbQuantId: "nvfp4", wbKv: null, wbSpec: "none", wbAttn: "auto", wbPromptLen: 8192 },
+      taxonomy,
+    );
+    expect(qwen4Cfg).not.toBeNull();
+    const qwen4Perf = estimatePerformance(qwen4, qwen4Cfg!, taxonomy);
+    const qwen4Cmds = buildWorkbenchCommands(qwen4, qwen4Cfg!, qwen4Perf, taxonomy);
+    expect(qwen4Cmds[0].code).toContain("Qwen4 계열");
   });
 
   it("passes strict zero-privacy-leak, zero-hardware-probing & zero-3rd-party-asset gates", () => {

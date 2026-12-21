@@ -326,7 +326,7 @@ export const CatalogSheetView: React.FC<Props> = ({
           }
           if (!row.inf?.runnable) return <span className="whitespace-nowrap text-2xs text-[var(--muted)]">보조/자료</span>;
           return (
-            <div className="min-w-[112px] max-w-[168px] break-keep">
+            <div className="min-w-[134px] max-w-[168px] break-keep">
               <div className="font-bold leading-snug">{ev.badge}</div>
               <div className="text-2xs text-[var(--muted)]">{ev.quant}</div>
             </div>
@@ -511,7 +511,7 @@ export const CatalogSheetView: React.FC<Props> = ({
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="통합 검색 (Wan2.2 / Wan 2.2 / 모델명 / 리포 / 계열 / 라이선스 / 비고)..."
+            placeholder="통합 검색 (모델명 · 리포 · 계열 · Wan2.2)..."
             className="col-span-2 min-w-0 w-full rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-1.5 outline-none sm:min-w-[240px] sm:w-auto sm:flex-1"
           />
           <select
@@ -786,8 +786,15 @@ export const CatalogSheetView: React.FC<Props> = ({
                                 )}
                               </div>
                               <div className="truncate text-2xs text-[var(--muted)]">
-                                {row.cat} · {row.sub} ·{" "}
-                                <a href={row.link_url} target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline">
+                                {row.cat} · {row.sub}
+                              </div>
+                              <div className="mt-0.5 text-2xs">
+                                <a
+                                  href={row.link_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="font-mono text-[var(--accent)] break-all hover:underline"
+                                >
                                   {row.link_txt} ↗
                                 </a>
                               </div>

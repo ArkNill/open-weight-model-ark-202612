@@ -42,12 +42,19 @@ export function pinCompareBase(slugs: string[], targetSlug: string): string[] {
   return [targetSlug, ...rest].slice(0, 4);
 }
 
-export function replaceCompareSlot(slugs: string[], slotIdx: number, nextSlug: string): string[] {
+export function replaceCompareSlot(
+  slugs: string[],
+  slotIdx: number,
+  nextSlug: string,
+  lockBase = false,
+): string[] {
   if (!nextSlug || slotIdx < 0 || slotIdx >= slugs.length) return slugs;
+  if (lockBase && slotIdx === 0) return slugs;
   const next = [...slugs];
   const existingIdx = next.indexOf(nextSlug);
   if (existingIdx === slotIdx) return slugs;
   if (existingIdx >= 0) {
+    if (lockBase && existingIdx === 0) return slugs;
     // Swap positions so no duplicate slug is created and base/opponent stay intact
     const prev = next[slotIdx];
     next[slotIdx] = nextSlug;
@@ -63,8 +70,10 @@ export function cycleCompareSlot(
   slotIdx: number,
   candidates: CatalogRow[],
   direction: 1 | -1,
+  lockBase = false,
 ): string[] {
   if (slotIdx < 0 || slotIdx >= slugs.length || candidates.length === 0) return slugs;
+  if (lockBase && slotIdx === 0) return slugs;
   const curSlug = slugs[slotIdx];
   const otherSlugs = new Set(slugs.filter((_, i) => i !== slotIdx));
   const curRow = candidates.find((r) => r.slug === curSlug);

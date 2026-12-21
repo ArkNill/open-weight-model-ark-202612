@@ -619,7 +619,7 @@ export const App: React.FC = () => {
       <header className="border-b border-[var(--border)] bg-[var(--surface)]">
         <div className="ark-shell flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-2 sm:px-4">
           <h1 className="order-1 basis-full text-sm font-extrabold sm:basis-auto sm:text-base">
-            🗄️ 2026-12 오픈웨이트 AI 모델 방주 · 워크벤치 <span className="badge b-nat ml-1">v3.3</span>
+            🗄️ 2026-12 오픈웨이트 AI 모델 방주 · 워크벤치 <span className="badge b-nat ml-1">v3.4</span>
           </h1>
           <div className="order-2">
             <DisplaySettings
@@ -1065,6 +1065,7 @@ export const App: React.FC = () => {
             onSelectBatch={selectBatch}
             onOpenWorkbench={openWorkbench}
             onAddCompare={addCompare}
+            onNotify={(m) => notify(m)}
           />
         )}
         {view === "workbench" && activeWbRow && (

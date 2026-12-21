@@ -251,9 +251,9 @@ export const SummaryView: React.FC<Props> = ({
       <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-extrabold">📊 시트별 · 모달리티별 분포 (클릭 시 통합 카탈로그로 이동)</h2>
+            <h2 className="text-sm font-extrabold">📊 시트별 · 모달리티별 분포</h2>
             <p className="text-2xs text-[var(--muted)]">
-              원본 용량 비중과 항목 수 비중을 한 번에 전환해 대용량 멀티모달·텍스트 편중을 정확히 비교할 수 있습니다.
+              막대를 클릭하면 해당 필터의 통합 카탈로그로 이동합니다. 원본 용량·항목 수 비중을 한 번에 비교할 수 있습니다.
             </p>
           </div>
           <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-0.5 text-xs">

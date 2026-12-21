@@ -34,7 +34,11 @@ export const ContextCurveChart: React.FC<Props> = ({ points, activePromptLen, on
   const firstOffloadIdx = points.findIndex((p) => p.isOffloaded || p.ssdSpillGb > NVME_SPILL_THRESHOLD_GB);
   const firstNvmeIdx = points.findIndex((p) => p.ssdSpillGb > NVME_SPILL_THRESHOLD_GB);
 
-  const fmtTick = (v: number) => (axis.step < 1 ? v.toFixed(1) : fmtNum(v, 0));
+  const fmtTick = (v: number) => {
+    if (Math.abs(axis.step - Math.round(axis.step)) < 1e-6) return fmtNum(v, 0);
+    if (Math.abs(axis.step * 10 - Math.round(axis.step * 10)) < 1e-6) return v.toFixed(1);
+    return v.toFixed(2);
+  };
 
   return (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">

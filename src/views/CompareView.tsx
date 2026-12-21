@@ -185,12 +185,14 @@ export const CompareView: React.FC<Props> = ({
         </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--surface)]">
-          <table className="ark-table w-full border-collapse text-left text-xs">
+          <table className="ark-table w-full border-collapse text-left text-xs lg:table-fixed">
             <thead>
               <tr className="border-b border-[var(--border)] bg-[var(--surface2)]">
-                <th className="w-36 p-3 font-bold text-[var(--muted)]">비교 항목</th>
-                {items.map(({ row }, colIdx) => (
-                  <th key={row.id} className="min-w-[225px] p-3 align-top">
+                <th className="w-32 p-3 font-bold text-[var(--muted)] lg:w-36">비교 항목</th>
+                {items.map(({ row }, colIdx) => {
+                  const slotLocked = colIdx === 0 && pinBaseLocked;
+                  return (
+                  <th key={row.id} className="min-w-[215px] p-3 align-top lg:min-w-0">
                     <div className="flex items-start justify-between gap-1">
                       <div className="min-w-0 flex-1">
                         <div className="mb-1 flex min-h-[24px] flex-wrap items-center gap-1">
@@ -239,35 +241,44 @@ export const CompareView: React.FC<Props> = ({
                       <ModBadge mod={row.mod} />
                       <PrecBadge prec={row.prec} grp={row.p_grp} />
                     </div>
-                    {/* v3.3 Inline Opponent Switcher / Base Switcher */}
-                    <div className="mt-2 flex items-center gap-1">
+                    {/* v3.3 Inline Opponent Switcher / Base Switcher (width-safe in table-fixed & auto) */}
+                    <div className="mt-2 flex min-w-0 items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => onChangeCompareSlugs(cycleCompareSlot(activeSlugs, colIdx, runnable, -1))}
-                        className="rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-3xs font-bold hover:border-[var(--accent)]"
+                        disabled={slotLocked}
+                        onClick={() => onChangeCompareSlugs(cycleCompareSlot(activeSlugs, colIdx, runnable, -1, pinBaseLocked))}
+                        className="shrink-0 rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-3xs font-bold hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-35"
                         aria-label={`슬롯 ${colIdx + 1} 이전 모델로 전환`}
-                        title="동일 역할군 이전 모델로 전환"
+                        title={slotLocked ? "기준 고정 해제 후 교체 가능" : "동일 역할군 이전 모델로 전환"}
                       >
                         ◀
                       </button>
                       <select
                         value={row.slug}
-                        onChange={(e) => onChangeCompareSlugs(replaceCompareSlot(activeSlugs, colIdx, e.target.value))}
+                        disabled={slotLocked}
+                        onChange={(e) => onChangeCompareSlugs(replaceCompareSlot(activeSlugs, colIdx, e.target.value, pinBaseLocked))}
                         aria-label={`슬롯 ${colIdx + 1} 모델 빠른 교체`}
-                        className="min-w-0 flex-1 rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-3xs font-normal"
+                        title={slotLocked ? "기준 고정 해제 후 교체 가능" : "비교 모델 빠르게 교체"}
+                        className="w-0 min-w-0 flex-1 truncate rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-3xs font-normal disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {runnable.map((cand) => (
-                          <option key={cand.id} value={cand.slug}>
+                          <option
+                            key={cand.id}
+                            value={cand.slug}
+                            disabled={pinBaseLocked && colIdx > 0 && cand.slug === activeSlugs[0]}
+                          >
                             {cand.model}
+                            {pinBaseLocked && colIdx > 0 && cand.slug === activeSlugs[0] ? " (기준 고정)" : ""}
                           </option>
                         ))}
                       </select>
                       <button
                         type="button"
-                        onClick={() => onChangeCompareSlugs(cycleCompareSlot(activeSlugs, colIdx, runnable, 1))}
-                        className="rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-3xs font-bold hover:border-[var(--accent)]"
+                        disabled={slotLocked}
+                        onClick={() => onChangeCompareSlugs(cycleCompareSlot(activeSlugs, colIdx, runnable, 1, pinBaseLocked))}
+                        className="shrink-0 rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-3xs font-bold hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-35"
                         aria-label={`슬롯 ${colIdx + 1} 다음 모델로 전환`}
-                        title="동일 역할군 다음 모델로 전환"
+                        title={slotLocked ? "기준 고정 해제 후 교체 가능" : "동일 역할군 다음 모델로 전환"}
                       >
                         ▶
                       </button>
@@ -280,7 +291,8 @@ export const CompareView: React.FC<Props> = ({
                       🔬 워크벤치 열기
                     </button>
                   </th>
-                ))}
+                  );
+                })}
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)] tabular-nums">
@@ -402,7 +414,12 @@ export const CompareView: React.FC<Props> = ({
                     모델 {row.inf.max_ctx_k ? fmtCtxK(row.inf.max_ctx_k) : "-"}
                     {ev.ctxInfo && (
                       <div className="text-[var(--muted)]">
-                        FP16 {fmtCtxK(ev.ctxInfo.maxFp16K)} · Q8 {fmtCtxK(ev.ctxInfo.maxQ8K)} · Q4 {fmtCtxK(ev.ctxInfo.maxQ4K)}
+                        {ev.status === "over" &&
+                        ev.ctxInfo.maxFp16K === 0 &&
+                        ev.ctxInfo.maxQ8K === 0 &&
+                        ev.ctxInfo.maxQ4K === 0
+                          ? "표준 설정 메모리 부족 (극한 컷 별도 확인)"
+                          : `FP16 ${fmtCtxK(ev.ctxInfo.maxFp16K)} · Q8 ${fmtCtxK(ev.ctxInfo.maxQ8K)} · Q4 ${fmtCtxK(ev.ctxInfo.maxQ4K)}`}
                       </div>
                     )}
                   </td>
