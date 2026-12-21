@@ -217,7 +217,7 @@ export const CatalogSheetView: React.FC<Props> = ({
         cell: (info) => {
           const r = info.row.original.row;
           return (
-            <span className="font-mono text-[var(--muted)] tabular-nums">
+            <span className="whitespace-nowrap font-mono text-[var(--muted)] tabular-nums">
               {scope === "all" ? `${(r.sheetKey || "s1").toUpperCase()}-${r.no}` : r.no}
             </span>
           );
@@ -263,7 +263,7 @@ export const CatalogSheetView: React.FC<Props> = ({
                 </a>
               </div>
               {r.note && (
-                <div className="mt-0.5 max-w-md truncate text-2xs text-[var(--muted)] opacity-85 xl:max-w-xl 2xl:max-w-2xl" title={r.note}>
+                <div className="ark-cat-note mt-0.5 truncate text-2xs text-[var(--muted)] opacity-85" title={r.note}>
                   {r.note}
                 </div>
               )}
@@ -279,7 +279,7 @@ export const CatalogSheetView: React.FC<Props> = ({
           const rowIsDs = info.row.original.row.sheetKey === "s4" || isDs;
           const tinyHint = val > 0 && val < 0.001 ? `≈ ${(val * 1000).toFixed(2)} MB (${Math.round(val * 1e6)} KB)` : undefined;
           return (
-            <span className="font-mono font-bold tabular-nums" title={tinyHint}>
+            <span className="whitespace-nowrap font-mono font-bold tabular-nums" title={tinyHint}>
               {fmtGB(val, rowIsDs)}
             </span>
           );
@@ -289,7 +289,7 @@ export const CatalogSheetView: React.FC<Props> = ({
         id: "prec",
         header: "정밀도",
         cell: (info) => (
-          <div className="max-w-[10.5em]">
+          <div className="min-w-[72px] max-w-[11em]">
             <PrecBadge prec={info.row.original.row.prec} grp={info.row.original.row.p_grp} wrap />
           </div>
         ),
@@ -323,10 +323,10 @@ export const CatalogSheetView: React.FC<Props> = ({
               </div>
             );
           }
-          if (!row.inf?.runnable) return <span className="text-2xs text-[var(--muted)]">보조/자료</span>;
+          if (!row.inf?.runnable) return <span className="whitespace-nowrap text-2xs text-[var(--muted)]">보조/자료</span>;
           return (
-            <div className="min-w-0 break-words">
-              <div className="font-bold">{ev.badge}</div>
+            <div className="min-w-[118px] break-keep">
+              <div className="whitespace-nowrap font-bold">{ev.badge}</div>
               <div className="text-2xs text-[var(--muted)]">{ev.quant}</div>
             </div>
           );
@@ -862,7 +862,7 @@ export const CatalogSheetView: React.FC<Props> = ({
                               key={h.id}
                               onClick={h.column.getToggleSortingHandler()}
                               aria-sort={sortDir === "asc" ? "ascending" : sortDir === "desc" ? "descending" : "none"}
-                              className={`p-2.5 select-none ${h.column.getCanSort() ? "cursor-pointer hover:text-[var(--text)]" : ""}`}
+                              className={`whitespace-nowrap p-2.5 select-none ${h.column.getCanSort() ? "cursor-pointer hover:text-[var(--text)]" : ""}`}
                             >
                               {flexRender(h.column.columnDef.header, h.getContext())}
                               {sortDir === "asc" ? " ▲" : sortDir === "desc" ? " ▼" : ""}

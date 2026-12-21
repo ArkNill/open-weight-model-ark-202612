@@ -160,12 +160,16 @@ export const CompareView: React.FC<Props> = ({
                 {items.map(({ row }, colIdx) => (
                   <th key={row.id} className="min-w-[215px] p-3 align-top">
                     <div className="flex items-start justify-between gap-1">
-                      <div>
-                        {colIdx === 0 && (
-                          <span className="mb-1 inline-block rounded bg-[var(--accent-soft)] px-1.5 py-0.2 text-3xs font-bold text-[var(--accent)]">
-                            기준 모델
-                          </span>
-                        )}
+                      <div className="min-w-0">
+                        <div className="mb-1 flex min-h-[20px] items-center">
+                          {colIdx === 0 ? (
+                            <span className="inline-block rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-3xs font-bold text-[var(--accent)]">
+                              기준 모델
+                            </span>
+                          ) : (
+                            <span className="inline-block text-3xs font-semibold text-[var(--muted)]">비교 {colIdx}</span>
+                          )}
+                        </div>
                         <div className="text-sm font-extrabold">{row.model}</div>
                       </div>
                       <button
@@ -228,8 +232,10 @@ export const CompareView: React.FC<Props> = ({
                           ) : (
                             <div className="font-sans font-bold text-[var(--warn)]">⚠️ 문맥 초과 (입력 축소 필요)</div>
                           )}
-                          <div className="text-2xs text-[var(--muted)]">
-                            Decode {fmtNum(perf.decodeTps)} tok/s · TTFT {fmtSecMs(perf.ttftSec)}
+                          <div className="flex flex-wrap items-center gap-x-1.5 text-2xs text-[var(--muted)]">
+                            <span className="whitespace-nowrap">Decode {fmtNum(perf.decodeTps)} tok/s</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="whitespace-nowrap">TTFT {fmtSecMs(perf.ttftSec)}</span>
                           </div>
                           {deltaTxt && <div className={`font-sans text-2xs font-bold ${deltaCls}`}>{deltaTxt}</div>}
                         </div>

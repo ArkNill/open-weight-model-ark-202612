@@ -26,7 +26,7 @@
 :root {
   /* Display & typography tokens (root html stays 16px so layout spacing/breakpoints never drift) */
   --ark-font-add: 0.125rem;
-  --ark-limit: 112rem;
+  --ark-limit: 80rem;
   --ark-cell-y: 0.625rem;
   --ark-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
   --ark-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
@@ -137,6 +137,9 @@
 [data-layout-width="focused"] {
   --ark-limit: 80rem;
 }
+[data-layout-width="auto"] {
+  --ark-limit: 112rem;
+}
 [data-layout-width="wide"] {
   --ark-limit: min(96vw, 138rem);
 }
@@ -211,6 +214,16 @@ body {
     font-size: calc(1rem + var(--ark-font-add));
   }
 
+  .ark-cat-note {
+    max-width: 22rem;
+  }
+
+  @container catalog (min-width: 84em) {
+    .ark-cat-note {
+      max-width: 36rem;
+    }
+  }
+
   .ark-cat-summary-auto {
     display: block;
   }
@@ -257,7 +270,8 @@ body {
 
   .badge-wrap {
     white-space: normal;
-    overflow-wrap: anywhere;
+    word-break: keep-all;
+    overflow-wrap: break-word;
   }
 
   .b-ok, .b-bf16 { background: var(--b-ok-bg); color: var(--b-ok-fg); }

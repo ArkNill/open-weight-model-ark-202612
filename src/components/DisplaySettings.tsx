@@ -50,7 +50,7 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
                 ? "+3px"
                 : "+4px"
             : null,
-          prefs.width !== "auto" ? (prefs.width === "focused" ? "1280" : "넓게") : null,
+          prefs.width !== "focused" ? (prefs.width === "auto" ? "와이드" : "꽉 차게") : null,
           prefs.density === "compact" ? "조밀" : null,
           prefs.font === "pretendard" ? "Pretendard" : null,
         ]
@@ -75,12 +75,12 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
         aria-expanded={open}
         aria-controls="ark-display-popover"
         aria-haspopup="dialog"
-        className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-2xs font-bold transition ${
+        className={`inline-flex min-h-[30px] items-center gap-1 rounded-lg border px-3 py-1 text-xs font-bold transition ${
           open
             ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
             : !isDefault
               ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
-              : "border-[var(--accent)]/50 bg-[var(--accent-soft)]/60 text-[var(--accent)] hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]"
+              : "border-[var(--accent)]/55 bg-[var(--accent-soft)]/70 text-[var(--accent)] hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]"
         }`}
         title="해상도별 글자 크기(+2px 기준)·화면 폭·표 간격·글꼴 최적화"
       >
@@ -100,7 +100,7 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
           <div className="mb-3 flex items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
             <div>
               <strong className="text-sm">Aa 화면 최적화</strong>
-              <p className="text-2xs text-[var(--muted)]">기본값은 해상도에 맞춰 글자·폭을 자동 최적화합니다</p>
+              <p className="break-keep text-2xs text-[var(--muted)]">기본값은 집중 폭(1280px)과 +2px 자동 글자 크기로 최적화됩니다</p>
             </div>
             <button
               type="button"
@@ -112,7 +112,7 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
             </button>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-3.5">
             {/* 1. Font Scale (Auto by viewport + manual 100/115/128%) */}
             <fieldset className="m-0 space-y-1.5 border-0 p-0">
               <legend className="text-xs font-bold text-[var(--text)]">
@@ -243,8 +243,8 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
                 <span className="font-mono text-[var(--ok)]">42.8 tok/s</span>
               </div>
               <div className="mt-0.5 text-2xs text-[var(--muted)]">한글 받침 가독성 · 라이선스 조건 보존 확인</div>
-              <div className="mt-1 overflow-x-auto rounded bg-slate-950 px-2 py-1 font-mono text-2xs text-slate-100 whitespace-nowrap">
-                llama-server -m model.gguf --ctx-size 8192
+              <div className="mt-1.5 overflow-x-auto rounded bg-slate-950 px-2 py-1 font-mono text-2xs text-slate-100 whitespace-pre-wrap break-words">
+                llama-server -m model.gguf -c 8192
               </div>
             </div>
 

@@ -75,7 +75,7 @@ export const MemoryStackBar: React.FC<Props> = ({ perf, simHw, compact = false, 
     <div className={`rounded-xl border border-[var(--border)] bg-[var(--surface2)] ${compact ? "p-2.5" : "p-3"} text-xs`}>
       <div className="flex flex-wrap items-center justify-between gap-1.5">
         <span className="font-bold">
-          🧱 추정 적재 구성 <span className="font-mono tabular-nums text-[var(--muted)]">(합계 {total.toFixed(1)} GB)</span>
+          🧱 추정 적재 구성 <span className="whitespace-nowrap font-mono tabular-nums text-[var(--muted)]">(합계 {total.toFixed(1)} GB)</span>
         </span>
         {!compact && <span className="text-2xs text-[var(--muted)]">{vramBudgetNote}</span>}
       </div>

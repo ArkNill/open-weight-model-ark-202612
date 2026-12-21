@@ -33,7 +33,7 @@ export const PRETENDARD_CSS_REL_PATH = "fonts/pretendard/1.3.9/pretendardvariabl
 export const DEFAULT_DISPLAY_PREFS: Readonly<DisplayPrefs> = Object.freeze({
   v: 1,
   size: "auto",
-  width: "auto",
+  width: "focused",
   density: "standard",
   font: "system",
 });
@@ -52,9 +52,9 @@ export const DISPLAY_SIZE_OPTIONS: ReadonlyArray<{ id: DisplaySize; label: strin
 ];
 
 export const DISPLAY_WIDTH_OPTIONS: ReadonlyArray<{ id: DisplayWidth; label: string; hint: string }> = [
-  { id: "auto", label: "자동", hint: "최대 1792px" },
-  { id: "focused", label: "집중", hint: "1280px" },
-  { id: "wide", label: "넓게", hint: "최대 2208px" },
+  { id: "focused", label: "집중", hint: "기본 · 1280px" },
+  { id: "auto", label: "와이드", hint: "최대 1792px" },
+  { id: "wide", label: "꽉 차게", hint: "최대 2208px" },
 ];
 
 export const DISPLAY_DENSITY_OPTIONS: ReadonlyArray<{ id: DisplayDensity; label: string; hint: string }> = [

@@ -451,6 +451,7 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
     }
     expect(count).toBe(48);
     expect(DEFAULT_DISPLAY_PREFS.size).toBe("auto");
+    expect(DEFAULT_DISPLAY_PREFS.width).toBe("focused");
     expect(isDefaultDisplayPrefs(DEFAULT_DISPLAY_PREFS)).toBe(true);
     expect(isDefaultDisplayPrefs({ ...DEFAULT_DISPLAY_PREFS, size: "lg" })).toBe(false);
 
@@ -464,7 +465,7 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
     expect(normalizeDisplayPrefs({ v: 1, size: "xl", width: "invalid", density: "compact", font: "pretendard" })).toEqual({
       v: 1,
       size: "xl",
-      width: "auto",
+      width: "focused",
       density: "compact",
       font: "pretendard",
     });
