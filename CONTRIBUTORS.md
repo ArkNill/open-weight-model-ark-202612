@@ -15,5 +15,5 @@
 <!-- CONTRIBUTORS-TABLE:START -->
 | GitHub | 기여 분야 | 주요 기여 내역 | 횟수 | 최근 반영일 |
 |---|---|---|---:|---|
-| *(메인테이너 승인 후 기여자가 여기에 자동 등재됩니다)* | - | - | 0 | - |
+| [@evehour](https://github.com/evehour) | 피드백·제안 | 10진법 TB 및 OS 표기용 TiB 용량 병기 피드백 제안 (커뮤니티 피드백) | 1 | 2026-12-21 |
 <!-- CONTRIBUTORS-TABLE:END -->
