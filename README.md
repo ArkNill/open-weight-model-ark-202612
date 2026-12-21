@@ -1,5 +1,7 @@
 # 2026-12 오픈웨이트 AI 모델 & 데이터셋 마스터 아카이브 (`434종` · 원본 가중치 기준)
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
 - **인터랙티브 웹 뷰어 (모델 워크벤치 · 커스텀 엔진 시나리오 · 성능 시뮬레이터 · 아키텍처 설계도)**: [https://arknill.github.io/open-weight-model-ark-202612/](https://arknill.github.io/open-weight-model-ark-202612/)
 - **원본 엑셀 다운로드**: [OPEN-WEIGHT-MODEL-ARK-20261218.xlsx](./OPEN-WEIGHT-MODEL-ARK-20261218.xlsx)
 
@@ -28,3 +30,7 @@
 1. **원본 가중치 최우선**: 공식 BF16/FP16 원본 레포를 기준으로 집계했습니다. 공식 BF16이 없는 네이티브 FP8/MXFP4/INT4 모델(DeepSeek-V4*, Kimi-K3.1/K2.5, Mistral 5 NemoChonk, Amazon Ergo MXFP4, gpt-oss-120b/20b 등)은 공식 네이티브 원본을 채택했습니다.
 2. **단일벌 정밀도 필터 & 복합 레포 표시**: 중복 포맷(`original/`·`metal/`·`consolidated`·`ONNX`·`.pt`·`.nemo`)은 제거해 단일벌 기준으로 계상했으며, 멀티 판본이 혼재된 복합 레포(`Vidu-S3` · `RWKV-7 G1` · `MMAudio` 등)와 원본 BF16 미공개 항목은 표와 웹뷰어에 명시했습니다.
 3. **라이선스·게이트 정규화**: `cc-by-nc-4.0`/`sa` 비상업, 매출/MAU 제한 약관(Mistral 5 $1B · Chandra $2M · LFM $10M 등), 수동/자동 게이트(`gated:manual`/`auto`)를 일괄 정규화해 표기했습니다.
+
+## 라이선스
+
+이 저장소의 코드·문서·웹 뷰어·편찬 데이터는 [MITNC-1.0](LICENSE) (MIT + No Claude) 라이선스를 따릅니다. 수록된 각 오픈웨이트 모델 및 데이터셋의 원본 라이선스는 해당 제공처의 약관을 따릅니다.
