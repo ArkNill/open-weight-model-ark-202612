@@ -17,6 +17,7 @@ import type {
   EnginePick,
   EvalResult,
   HwBudget,
+  HwDiffResult,
   HwSpec,
   InferenceMeta,
   PlatformId,
@@ -25,6 +26,7 @@ import type {
   QuantMatrixRow,
   QuantQualityInfo,
   RecommendedStack,
+  RunnableCounts,
   ScenarioSpec,
   TaxonomyV3,
   WorkbenchConfig,
@@ -1349,16 +1351,84 @@ export function buildRecommendedStacks(
   ];
 }
 
-export function countRunnableForHw(allRows: CatalogRow[], hw: HwSpec, tax: TaxonomyV3) {
+export function evaluateAllRunnable(
+  allRows: CatalogRow[],
+  hw: HwSpec,
+  tax: TaxonomyV3,
+): Map<string, EvalResult> {
+  const map = new Map<string, EvalResult>();
+  for (const r of allRows) {
+    map.set(r.id, evaluateModel(r, hw, tax));
+  }
+  return map;
+}
+
+export function countRunnableForHw(
+  allRows: CatalogRow[],
+  hw: HwSpec,
+  tax: TaxonomyV3,
+  evalMap?: Map<string, EvalResult>,
+): RunnableCounts {
   let full = 0;
   let hybrid = 0;
   let over = 0;
   for (const r of allRows) {
     if (!r.inf?.runnable) continue;
-    const ev = evaluateModel(r, hw, tax);
+    const ev = evalMap?.get(r.id) || evaluateModel(r, hw, tax);
     if (ev.status === "full") full++;
     else if (ev.status === "hybrid") hybrid++;
     else over++;
   }
   return { full, hybrid, over, ok: full + hybrid, total: full + hybrid + over };
+}
+
+export function meetsTargetContext(ev: EvalResult, targetCtx: number, role: string | undefined): boolean {
+  if (!isLlmRole(role)) return true;
+  if (!ev.ctxInfo) return false;
+  return ev.ctxInfo.effCtxK >= Math.round(targetCtx / 1024);
+}
+
+export function diffHwCandidates(
+  allRows: CatalogRow[],
+  baseHw: HwSpec,
+  candHw: HwSpec,
+  tax: TaxonomyV3,
+  baseEvalMap?: Map<string, EvalResult>,
+): HwDiffResult {
+  const baseMap = baseEvalMap || evaluateAllRunnable(allRows, baseHw, tax);
+  const candMap = evaluateAllRunnable(allRows, candHw, tax);
+
+  const newlyRunnable: CatalogRow[] = [];
+  const upgradedToFull: CatalogRow[] = [];
+  const lostRunnable: CatalogRow[] = [];
+  const downgradedToHybrid: CatalogRow[] = [];
+
+  for (const r of allRows) {
+    if (!r.inf?.runnable) continue;
+    const b = baseMap.get(r.id);
+    const c = candMap.get(r.id);
+    if (!b || !c) continue;
+    const bOk = b.status === "full" || b.status === "hybrid";
+    const cOk = c.status === "full" || c.status === "hybrid";
+    if (!bOk && cOk) newlyRunnable.push(r);
+    else if (bOk && !cOk) lostRunnable.push(r);
+    else if (b.status === "hybrid" && c.status === "full") upgradedToFull.push(r);
+    else if (b.status === "full" && c.status === "hybrid") downgradedToHybrid.push(r);
+  }
+
+  const byImpact = (a: CatalogRow, b: CatalogRow) =>
+    (b.inf.params_b || 0) - (a.inf.params_b || 0) || b.orig_gb - a.orig_gb;
+  newlyRunnable.sort(byImpact);
+  upgradedToFull.sort(byImpact);
+  lostRunnable.sort(byImpact);
+  downgradedToHybrid.sort(byImpact);
+
+  return {
+    baseCounts: countRunnableForHw(allRows, baseHw, tax, baseMap),
+    candCounts: countRunnableForHw(allRows, candHw, tax, candMap),
+    newlyRunnable,
+    upgradedToFull,
+    lostRunnable,
+    downgradedToHybrid,
+  };
 }

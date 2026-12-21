@@ -12,10 +12,12 @@ import {
 import type {
   ArchFamily,
   CatalogRow,
+  CompletionTimeEstimate,
   ContextCurvePoint,
   EngineSpec,
   HwRooflineProfile,
   HwSpec,
+  PerfLlmResult,
   PerfResult,
   QuantCandidate,
   TaxonomyV3,
@@ -448,6 +450,34 @@ export function estimatePerformance(row: CatalogRow, cfg: PerfConfigInput, tax: 
       `어텐션 스케일링: ${arch ? arch.attnComplexity : "O(L²)"} (${attn.short} 프리필 ${attn.prefillMult.toFixed(2)}× / 디코드 ${attn.decodeMult.toFixed(2)}×)`,
       `투기적 디코딩(${spec.short}): 기본 ${baseDecodeTps.toFixed(1)} tok/s × ${specMid.toFixed(2)}× → ${decodeTps.toFixed(1)} tok/s (※ 물리 모델 기반 추정치이며 실측은 프롬프트·온도·배치·드라이버에 따라 ±20% 이상 차이 날 수 있음)`,
     ],
+  };
+}
+
+/** Wave 2 Killer UX #2: Unified TTFT + (N-1)/decodeTps Completion Time Meter */
+export function estimateCompletionTime(
+  perf: PerfLlmResult,
+  outputTokens: number,
+  ctx: number,
+): CompletionTimeEstimate {
+  const safeOut = Math.max(1, Math.round(outputTokens));
+  const safeCtx = Math.max(1024, Math.round(ctx));
+  const overflowTokens = Math.max(0, perf.promptLen + safeOut - safeCtx);
+  const fitsContext = overflowTokens === 0;
+  const genTokens = Math.max(0, safeOut - 1);
+  const decodeSec = genTokens / Math.max(0.05, perf.decodeTps);
+  const totalSec = perf.ttftSec + decodeSec;
+  const lowTotal = perf.ttftRange[0] + genTokens / Math.max(0.05, perf.decodeRange[1]);
+  const highTotal = perf.ttftRange[1] + genTokens / Math.max(0.05, perf.decodeRange[0]);
+  return {
+    fitsContext,
+    outputTokens: safeOut,
+    promptLen: perf.promptLen,
+    ctx: safeCtx,
+    overflowTokens,
+    ttftSec: perf.ttftSec,
+    decodeSec,
+    totalSec,
+    totalRange: [Math.min(lowTotal, totalSec), Math.max(highTotal, totalSec)],
   };
 }
 

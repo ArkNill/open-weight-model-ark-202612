@@ -5,16 +5,20 @@ import {
   buildQuantMatrix,
   buildRecommendedStacks,
   countRunnableForHw,
+  diffHwCandidates,
+  evaluateAllRunnable,
   evaluateModel,
+  meetsTargetContext,
   resolveWorkbenchConfig,
 } from "../engine";
-import { buildContextCurve, estimatePerformance } from "../perf";
+import { buildContextCurve, estimateCompletionTime, estimatePerformance } from "../perf";
 import { buildWorkbenchCommands } from "../commands";
 import { buildBlueprintLayout } from "../blueprint";
 import { buildHashRoute, parseHashRoute } from "../urlState";
-import { buildCompareItems } from "../compare";
+import { buildCompareItems, canCompareSpeed } from "../compare";
 import {
   buildSelectedCsv,
+  calcNetSelectionPreview,
   calcStorageBudget,
   DEFAULT_HW,
   fmtCtx,
@@ -25,6 +29,7 @@ import {
   fmtTiB,
   HW_PRESET_BY_ID,
   HW_PRESETS,
+  matchRowSearch,
 } from "../presets";
 import { scanForbiddenApis, scanPublicLeaks } from "../privacyGuard";
 import type { CatalogRow, CatalogV3, TaxonomyV3 } from "../types";
@@ -332,6 +337,84 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
       const p = estimatePerformance(hugeMoe, cfg, taxonomy);
       expect(p.bottleneck.detail).not.toContain("0.2~2 tok/s");
     }
+  });
+
+  it("supports Wave 2 core UX: HW diff, TTFT+N completion meter, net-increment storage preview, normalized search, and 1M/catalog routes", () => {
+    // 1) Shared evalMap matches direct countRunnableForHw & HW diff detects 24G -> 5090 newly runnable upgrades
+    const rtx24 = HW_PRESET_BY_ID["rtx24"].hw;
+    const rtx5090 = HW_PRESET_BY_ID["rtx5090"].hw;
+    const baseMap = evaluateAllRunnable(allRows, rtx24, taxonomy);
+    expect(countRunnableForHw(allRows, rtx24, taxonomy, baseMap)).toEqual(
+      countRunnableForHw(allRows, rtx24, taxonomy),
+    );
+    const diff = diffHwCandidates(allRows, rtx24, rtx5090, taxonomy, baseMap);
+    expect(diff.candCounts.ok).toBeGreaterThan(diff.baseCounts.ok);
+    expect(diff.newlyRunnable.length).toBe(diff.candCounts.ok - diff.baseCounts.ok + diff.lostRunnable.length);
+    expect(diff.lostRunnable.length).toBe(0);
+
+    // 2) Target context filter accurately separates LLM models that meet target ctx vs clamped/lower-max models
+    const mac128 = HW_PRESET_BY_ID["mac128"].hw; // 64K ctx
+    const macMap = evaluateAllRunnable(allRows, mac128, taxonomy);
+    const llmRun = runnableRows.filter((r) => r.inf.role === "llm_dense" || r.inf.role === "llm_moe");
+    const meeting64k = llmRun.filter((r) => meetsTargetContext(macMap.get(r.id)!, mac128.ctx, r.inf.role));
+    expect(meeting64k.length).toBeGreaterThan(0);
+    expect(meeting64k.length).toBeLessThanOrEqual(llmRun.length);
+
+    // 3) Unified TTFT + (N-1)/decodeTps completion meter & context overflow check
+    const mistral = runnableRows.find((r) => r.model.includes("Mistral 5 Flash"))!;
+    const cfg2k = resolveWorkbenchConfig(
+      mistral,
+      rtx24,
+      { wbScenario: "my_rig", wbEngine: null, wbQuantId: null, wbKv: null, wbSpec: null, wbAttn: "auto", wbPromptLen: 2048 },
+      taxonomy,
+    )!;
+    const perf2k = estimatePerformance(mistral, cfg2k, taxonomy);
+    expect(perf2k.kind).toBe("llm");
+    if (perf2k.kind === "llm") {
+      const est128 = estimateCompletionTime(perf2k, 128, cfg2k.ctx);
+      expect(est128.fitsContext).toBe(true);
+      expect(est128.totalSec).toBeCloseTo(perf2k.ttftSec + 127 / perf2k.decodeTps, 4);
+      const overflow = estimateCompletionTime(perf2k, 128, 2048);
+      expect(overflow.fitsContext).toBe(false);
+      expect(overflow.overflowTokens).toBe(128);
+    }
+
+    // 4) Net-increment storage preview deduplicates already-selected models & tiny GB formats non-zero everywhere
+    const wanRow = allRows.find((r) => r.id === "1_121") || allRows[0];
+    const loraRow = allRows.find((r) => r.sheetKey === "s3") || allRows[1];
+    const previewEmpty = calcNetSelectionPreview(new Set(), [wanRow, loraRow, wanRow], 0, 24);
+    expect(previewEmpty.newCount).toBe(2);
+    expect(previewEmpty.alreadyCount).toBe(0);
+    expect(previewEmpty.addedGb).toBeCloseTo(wanRow.orig_gb + loraRow.orig_gb, 3);
+    const previewHasBase = calcNetSelectionPreview(new Set([wanRow.id]), [wanRow, loraRow], wanRow.orig_gb, 24);
+    expect(previewHasBase.newCount).toBe(1);
+    expect(previewHasBase.alreadyCount).toBe(1);
+    expect(previewHasBase.addedGb).toBeCloseTo(loraRow.orig_gb, 3);
+    expect(fmtGB(0.00002)).toBe("0.00002");
+
+    // 5) Normalized search matches both "Wan2.2" and "Wan 2.2" identically
+    const hitsNoSpace = allRows.filter((r) => matchRowSearch(r, "Wan2.2") > 0).length;
+    const hitsSpace = allRows.filter((r) => matchRowSearch(r, "Wan 2.2") > 0).length;
+    expect(hitsNoSpace).toBeGreaterThan(0);
+    expect(hitsNoSpace).toBe(hitsSpace);
+
+    // 6) Unified catalog route + 1M prompt length round-trip cleanly, and cross-modality VS disables speed compare
+    const catHash = buildHashRoute({ view: "catalog", hw: rtx5090, catalogQuery: "Wan2.2", catalogMod: "이미지/영상" });
+    const parsedCat = parseHashRoute(catHash, rowsById);
+    expect(parsedCat.view).toBe("catalog");
+    expect(parsedCat.catalogQuery).toBe("Wan2.2");
+    expect(parsedCat.catalogMod).toBe("이미지/영상");
+    const wb1m = buildHashRoute({
+      view: "workbench",
+      wbSlug: mistral.slug,
+      hw: rtx5090,
+      wbOverrides: { wbPromptLen: 1048576 },
+    });
+    expect(parseHashRoute(wb1m, rowsById).wbOverrides?.wbPromptLen).toBe(1048576);
+
+    const mediaRow = runnableRows.find((r) => r.inf.role === "vid_dit")!;
+    const mixedVs = buildCompareItems([mistral, mediaRow], rtx5090, taxonomy);
+    expect(canCompareSpeed(mixedVs[0], mixedVs[1])).toBe(false);
   });
 
   it("passes strict zero-privacy-leak & zero-hardware-probing gates (dot and bracket notation)", () => {

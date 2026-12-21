@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { buildRecommendedStacks, evaluateModel } from "@core/engine";
+import { buildRecommendedStacks, diffHwCandidates, meetsTargetContext } from "@core/engine";
 import {
   CTX_OPTS,
   DOMAIN_OPTS,
   GPU_CNT_OPTS,
+  HW_PRESET_BY_ID,
   HW_PRESETS,
   MODE_OPTS,
   PLATFORMS,
@@ -12,19 +13,28 @@ import {
   RAM_OPTS,
   VRAM_OPTS,
   activePresetId,
+  calcNetSelectionPreview,
   fmtCtxK,
   fmtGB,
   fmtRam,
   getHwBudget,
+  matchRowSearch,
 } from "@core/presets";
-import type { CatalogRow, HwSpec, TaxonomyV3 } from "@core/types";
+import type { CatalogRow, EvalResult, HwSource, HwSpec, TaxonomyV3 } from "@core/types";
 import { ModBadge } from "@components/Badges";
 
 interface Props {
   allRows: CatalogRow[];
   hw: HwSpec;
+  hwSource: HwSource;
   taxonomy: TaxonomyV3;
+  evalMap: Map<string, EvalResult>;
   selected: Set<string>;
+  selGb: number;
+  targetTb: number;
+  initialFitFilter?: "runnable" | "full" | "hybrid" | "all";
+  focusRowId?: string | null;
+  onClearFocusRow?: () => void;
   onChangeHw: (hw: HwSpec) => void;
   onToggleSelect: (id: string) => void;
   onSelectBatch: (ids: string[]) => void;
@@ -32,11 +42,20 @@ interface Props {
   onAddCompare: (row: CatalogRow) => void;
 }
 
+const QUICK_PRESET_IDS = ["rtx24", "rtx5090", "mac128"] as const;
+
 export const RecommenderView: React.FC<Props> = ({
   allRows,
   hw,
+  hwSource,
   taxonomy,
+  evalMap,
   selected,
+  selGb,
+  targetTb,
+  initialFitFilter = "runnable",
+  focusRowId,
+  onClearFocusRow,
   onChangeHw,
   onToggleSelect,
   onSelectBatch,
@@ -44,13 +63,34 @@ export const RecommenderView: React.FC<Props> = ({
   onAddCompare,
 }) => {
   const [domSet, setDomSet] = useState<Set<string>>(() => new Set(["all"]));
-  const [fitFilter, setFitFilter] = useState<"runnable" | "full" | "hybrid" | "all">("runnable");
+  const [fitFilter, setFitFilter] = useState<"runnable" | "full" | "hybrid" | "all">(initialFitFilter);
+  const [ctxOnly, setCtxOnly] = useState(false);
   const [search, setSearch] = useState("");
   const [visibleCount, setVisibleCount] = useState(120);
+  const [showAllPresets, setShowAllPresets] = useState(false);
+  const [showStacks, setShowStacks] = useState(true);
+
+  // Wave 2 Killer UX #1: Non-destructive What-If PC Comparison Diff
+  const [whatIfPresetId, setWhatIfPresetId] = useState<string>("");
+
+  useEffect(() => {
+    setFitFilter(initialFitFilter);
+  }, [initialFitFilter]);
 
   useEffect(() => {
     setVisibleCount(120);
-  }, [fitFilter, domSet, search, hw]);
+  }, [fitFilter, domSet, ctxOnly, search, hw]);
+
+  // Restore focus/highlight when returning via browser Back
+  useEffect(() => {
+    if (!focusRowId) return;
+    const el = document.getElementById(`rec-row-${focusRowId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      const timer = window.setTimeout(() => onClearFocusRow?.(), 2600);
+      return () => window.clearTimeout(timer);
+    }
+  }, [focusRowId, onClearFocusRow]);
 
   const curPid = activePresetId(hw);
   const platInfo = PLAT_BY_ID[hw.plat];
@@ -67,10 +107,16 @@ export const RecommenderView: React.FC<Props> = ({
     });
   };
 
+  const whatIfPreset = whatIfPresetId ? HW_PRESET_BY_ID[whatIfPresetId] : null;
+  const hwDiff = useMemo(() => {
+    if (!whatIfPreset) return null;
+    return diffHwCandidates(allRows, hw, whatIfPreset.hw, taxonomy, evalMap);
+  }, [allRows, hw, whatIfPreset, taxonomy, evalMap]);
+
   const stacks = useMemo(() => buildRecommendedStacks(allRows, hw, domSet, taxonomy), [allRows, hw, domSet, taxonomy]);
 
   const scopedRows = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = search.trim();
     return allRows
       .filter((r) => r.inf?.runnable)
       .filter((r) => {
@@ -78,12 +124,17 @@ export const RecommenderView: React.FC<Props> = ({
           const rDoms = r.inf.domains || [];
           if (!rDoms.some((d) => domSet.has(d))) return false;
         }
-        if (q && !`${r.model} ${r.cat} ${r.sub} ${r.mod}`.toLowerCase().includes(q)) return false;
+        if (q && matchRowSearch(r, q) === 0) return false;
         return true;
       })
-      .map((r) => ({ r, ev: evaluateModel(r, hw, taxonomy) }))
+      .map((r) => ({ r, ev: evalMap.get(r.id)! }))
+      .filter(({ r, ev }) => {
+        if (!ev) return false;
+        if (ctxOnly && !meetsTargetContext(ev, hw.ctx, r.inf.role)) return false;
+        return true;
+      })
       .sort((a, b) => b.ev.rankScore - a.ev.rankScore || (b.r.inf.params_b || 0) - (a.r.inf.params_b || 0));
-  }, [allRows, hw, taxonomy, domSet, search]);
+  }, [allRows, evalMap, domSet, search, ctxOnly, hw.ctx]);
 
   const counts = useMemo(() => {
     let full = 0;
@@ -108,127 +159,299 @@ export const RecommenderView: React.FC<Props> = ({
 
   return (
     <div className="space-y-4">
-      {/* 100% Click-Based Hardware Selector */}
-      <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3">
+      {/* Compact Click-Based Hardware Selector + What-If Diff Preview */}
+      <section className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-extrabold">🛠️ 내 PC 맞춤 추천 (100% 클릭 선택식 · 하드웨어 자동 스캔 없음)</h2>
-            <p className="text-xs text-[var(--muted)]">현재 기준: {budget.effectiveGpuLabel} · 목표 문맥 {fmtCtxK(Math.round(hw.ctx / 1024))}</p>
+            <h2 className="text-base font-extrabold">🛠️ 내 PC 맞춤 추천 (100% 클릭 선택식 · 자동 스캔 없음)</h2>
+            <p className="text-xs text-[var(--muted)]">
+              {hwSource === "default" ? "예시 PC" : hwSource === "shared" ? "공유 조건" : "저장한 PC"}:{" "}
+              <strong className="text-[var(--text)]">{budget.effectiveGpuLabel}</strong> · 목표 문맥{" "}
+              <strong>{fmtCtxK(Math.round(hw.ctx / 1024))}</strong>
+            </p>
           </div>
-          <span className="badge b-ok">🔒 프라이버시 로컬 연산</span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="badge b-ok">🔒 프라이버시 로컬 연산</span>
+            <button
+              type="button"
+              onClick={() => setShowAllPresets((v) => !v)}
+              className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1 text-xs font-bold hover:border-[var(--accent)]"
+            >
+              {showAllPresets ? "세부·25프리셋 접기 ▴" : "전체 25프리셋 · 세부 편집 ▾"}
+            </button>
+          </div>
         </div>
 
-        <div className="space-y-2">
-          {PRESET_GROUPS.map((grp) => (
-            <div key={grp.id} className="flex flex-wrap items-center gap-1.5">
-              <span className="w-36 shrink-0 text-xs font-bold text-[var(--muted)]">{grp.label}</span>
-              {HW_PRESETS.filter((p) => p.grp === grp.id).map((p) => (
+        {/* Top 3 Quick Presets + What-If PC Upgrade Diff Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-bold text-[var(--muted)]">빠른 선택:</span>
+            {QUICK_PRESET_IDS.map((pid) => {
+              const p = HW_PRESET_BY_ID[pid];
+              if (!p) return null;
+              return (
                 <button
                   key={p.id}
                   type="button"
-                  onClick={() => onChangeHw({ ...p.hw })}
+                  onClick={() => {
+                    onChangeHw({ ...p.hw });
+                    setWhatIfPresetId("");
+                  }}
                   className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
                     curPid === p.id
                       ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                       : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
                   }`}
                 >
-                  {p.label}
+                  {p.label} <span className="opacity-75">({fmtCtxK(Math.round(p.hw.ctx / 1024))})</span>
                 </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="font-bold text-[var(--muted)]">🔄 바꾸면 더 되는 모델:</span>
+            <select
+              value={whatIfPresetId}
+              onChange={(e) => setWhatIfPresetId(e.target.value)}
+              className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 text-xs"
+              aria-label="가상 업그레이드 PC 비교 선택"
+            >
+              <option value="">비교할 PC 선택 (적용 전 미리보기)...</option>
+              {HW_PRESETS.filter((p) => p.id !== curPid).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label} ({p.sub})
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Killer UX #1: Live Non-Destructive HW Diff Panel */}
+        {whatIfPreset && hwDiff && (
+          <div className="space-y-2 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)]/50 p-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 tabular-nums">
+                <strong className="text-[var(--text)]">🔍 '{whatIfPreset.label}'로 바꾸면?</strong>
+                <span className="badge b-nat">
+                  구동 후보 {hwDiff.baseCounts.ok} → {hwDiff.candCounts.ok}종 ({hwDiff.candCounts.ok - hwDiff.baseCounts.ok >= 0 ? "+" : ""}
+                  {hwDiff.candCounts.ok - hwDiff.baseCounts.ok})
+                </span>
+                {hwDiff.newlyRunnable.length > 0 && (
+                  <span className="badge b-ok">✨ 새로 가능 +{hwDiff.newlyRunnable.length}종</span>
+                )}
+                {hwDiff.upgradedToFull.length > 0 && (
+                  <span className="badge b-nat">⚡ 혼합→풀 승격 +{hwDiff.upgradedToFull.length}종</span>
+                )}
+                {hwDiff.lostRunnable.length > 0 && (
+                  <span className="badge b-err">⛔ 제외 -{hwDiff.lostRunnable.length}종</span>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChangeHw({ ...whatIfPreset.hw });
+                    setWhatIfPresetId("");
+                  }}
+                  className="rounded-lg bg-[var(--accent)] px-2.5 py-1 font-bold text-[var(--on-accent)] hover:opacity-90"
+                >
+                  이 PC로 적용
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWhatIfPresetId("")}
+                  className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 font-semibold"
+                >
+                  닫기
+                </button>
+              </div>
+            </div>
+
+            {hwDiff.newlyRunnable.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="text-[11px] font-bold text-[var(--ok)]">새로 구동 가능:</span>
+                {hwDiff.newlyRunnable.slice(0, 12).map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => onOpenWorkbench(r)}
+                    className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[11px] font-semibold hover:border-[var(--accent)]"
+                  >
+                    + {r.model}
+                  </button>
+                ))}
+                {hwDiff.newlyRunnable.length > 12 && (
+                  <span className="text-[11px] text-[var(--muted)]">외 {hwDiff.newlyRunnable.length - 12}종</span>
+                )}
+              </div>
+            )}
+
+            {hwDiff.upgradedToFull.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="text-[11px] font-bold text-[var(--accent)]">풀 VRAM 승격:</span>
+                {hwDiff.upgradedToFull.slice(0, 8).map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => onOpenWorkbench(r)}
+                    className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[11px] font-semibold hover:border-[var(--accent)]"
+                  >
+                    ↑ {r.model}
+                  </button>
+                ))}
+                {hwDiff.upgradedToFull.length > 8 && (
+                  <span className="text-[11px] text-[var(--muted)]">외 {hwDiff.upgradedToFull.length - 8}종</span>
+                )}
+              </div>
+            )}
+
+            {hwDiff.lostRunnable.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="text-[11px] font-bold text-[var(--err)]">제외되는 모델:</span>
+                {hwDiff.lostRunnable.slice(0, 8).map((r) => (
+                  <span
+                    key={r.id}
+                    className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[11px] text-[var(--muted)]"
+                  >
+                    - {r.model}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Collapsible Full 25 Presets & Custom Hardware Controls */}
+        {showAllPresets && (
+          <div className="space-y-3 border-t border-[var(--border)] pt-3">
+            <div className="space-y-2">
+              {PRESET_GROUPS.map((grp) => (
+                <div key={grp.id} className="flex flex-wrap items-center gap-1.5">
+                  <span className="w-36 shrink-0 text-xs font-bold text-[var(--muted)]">{grp.label}</span>
+                  {HW_PRESETS.filter((p) => p.grp === grp.id).map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => onChangeHw({ ...p.hw })}
+                      className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                        curPid === p.id
+                          ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                          : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
               ))}
             </div>
-          ))}
-        </div>
 
-        <div className="grid gap-2 border-t border-[var(--border)] pt-3 sm:grid-cols-2 lg:grid-cols-6 text-xs">
-          <label className="flex flex-col gap-1">
-            <span className="font-bold text-[var(--muted)]">플랫폼</span>
-            <select
-              value={hw.plat}
-              onChange={(e) => onChangeHw({ ...hw, plat: e.target.value as HwSpec["plat"] })}
-              className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-1.5"
-            >
-              {PLATFORMS.map((p) => (
-                <option key={p.id} value={p.id}>{p.short}</option>
-              ))}
-            </select>
-          </label>
-
-          {!platInfo.unified && !platInfo.cpuOnly && (
-            <>
+            <div className="grid gap-2 border-t border-[var(--border)] pt-3 text-xs sm:grid-cols-2 lg:grid-cols-6">
               <label className="flex flex-col gap-1">
-                <span className="font-bold text-[var(--muted)]">GPU당 VRAM</span>
+                <span className="font-bold text-[var(--muted)]">플랫폼</span>
                 <select
-                  value={hw.vram}
-                  onChange={(e) => onChangeHw({ ...hw, vram: Number(e.target.value) })}
+                  value={hw.plat}
+                  onChange={(e) => onChangeHw({ ...hw, plat: e.target.value as HwSpec["plat"] })}
                   className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-1.5"
                 >
-                  {VRAM_OPTS.map((v) => (
-                    <option key={v} value={v}>{v} GB</option>
+                  {PLATFORMS.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.short}
+                    </option>
                   ))}
                 </select>
               </label>
+
+              {!platInfo.unified && !platInfo.cpuOnly && (
+                <>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-bold text-[var(--muted)]">GPU당 VRAM</span>
+                    <select
+                      value={hw.vram}
+                      onChange={(e) => onChangeHw({ ...hw, vram: Number(e.target.value) })}
+                      className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-1.5"
+                    >
+                      {VRAM_OPTS.map((v) => (
+                        <option key={v} value={v}>
+                          {v} GB
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-bold text-[var(--muted)]">GPU 개수</span>
+                    <select
+                      value={hw.gpus}
+                      onChange={(e) => onChangeHw({ ...hw, gpus: Number(e.target.value) })}
+                      className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-1.5"
+                    >
+                      {GPU_CNT_OPTS.map((g) => (
+                        <option key={g} value={g}>
+                          {g}× GPU
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </>
+              )}
+
               <label className="flex flex-col gap-1">
-                <span className="font-bold text-[var(--muted)]">GPU 개수</span>
+                <span className="font-bold text-[var(--muted)]">{platInfo.unified ? "통합 메모리" : "시스템 RAM"}</span>
                 <select
-                  value={hw.gpus}
-                  onChange={(e) => onChangeHw({ ...hw, gpus: Number(e.target.value) })}
+                  value={hw.ram}
+                  onChange={(e) => onChangeHw({ ...hw, ram: Number(e.target.value) })}
                   className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-1.5"
                 >
-                  {GPU_CNT_OPTS.map((g) => (
-                    <option key={g} value={g}>{g}× GPU</option>
+                  {RAM_OPTS.map((r) => (
+                    <option key={r} value={r}>
+                      {fmtRam(r)}
+                    </option>
                   ))}
                 </select>
               </label>
-            </>
-          )}
 
-          <label className="flex flex-col gap-1">
-            <span className="font-bold text-[var(--muted)]">{platInfo.unified ? "통합 메모리" : "시스템 RAM"}</span>
-            <select
-              value={hw.ram}
-              onChange={(e) => onChangeHw({ ...hw, ram: Number(e.target.value) })}
-              className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-1.5"
-            >
-              {RAM_OPTS.map((r) => (
-                <option key={r} value={r}>{fmtRam(r)}</option>
-              ))}
-            </select>
-          </label>
+              <label className="flex flex-col gap-1">
+                <span className="font-bold text-[var(--muted)]">목표 컨텍스트</span>
+                <select
+                  value={hw.ctx}
+                  onChange={(e) => onChangeHw({ ...hw, ctx: Number(e.target.value) })}
+                  className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-1.5"
+                >
+                  {CTX_OPTS.map((c) => (
+                    <option key={c.v} value={c.v}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
-          <label className="flex flex-col gap-1">
-            <span className="font-bold text-[var(--muted)]">목표 컨텍스트</span>
-            <select
-              value={hw.ctx}
-              onChange={(e) => onChangeHw({ ...hw, ctx: Number(e.target.value) })}
-              className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-1.5"
-            >
-              {CTX_OPTS.map((c) => (
-                <option key={c.v} value={c.v}>{c.label}</option>
-              ))}
-            </select>
-          </label>
+              <label className="flex flex-col gap-1">
+                <span className="font-bold text-[var(--muted)]">추천 성향</span>
+                <select
+                  value={hw.mode}
+                  onChange={(e) => onChangeHw({ ...hw, mode: e.target.value as HwSpec["mode"] })}
+                  className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-1.5"
+                >
+                  {MODE_OPTS.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </div>
+        )}
 
-          <label className="flex flex-col gap-1">
-            <span className="font-bold text-[var(--muted)]">추천 성향</span>
-            <select
-              value={hw.mode}
-              onChange={(e) => onChangeHw({ ...hw, mode: e.target.value as HwSpec["mode"] })}
-              className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-1.5"
-            >
-              {MODE_OPTS.map((m) => (
-                <option key={m.id} value={m.id}>{m.label}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-
-        <div className="flex flex-wrap gap-1.5 border-t border-[var(--border)] pt-3">
+        {/* Domain Filter Pills */}
+        <div className="flex flex-wrap gap-1.5 border-t border-[var(--border)] pt-2.5">
           {DOMAIN_OPTS.map((d) => (
             <button
               key={d.id}
               type="button"
               onClick={() => toggleDom(d.id)}
+              aria-pressed={domSet.has(d.id)}
               className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${
                 domSet.has(d.id)
                   ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
@@ -241,55 +464,7 @@ export const RecommenderView: React.FC<Props> = ({
         </div>
       </section>
 
-      {/* 3 Recommended Stacks */}
-      <section className="grid gap-3 lg:grid-cols-3">
-        {stacks.map((st) => (
-          <div key={st.title} className="flex flex-col justify-between rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-            <div>
-              <h3 className="text-sm font-extrabold">{st.title}</h3>
-              <p className="mb-3 text-xs text-[var(--muted)]">{st.desc}</p>
-              <div className="space-y-1.5 text-xs">
-                {st.items.length === 0 ? (
-                  <div className="rounded-lg bg-[var(--surface2)] px-2.5 py-3 text-center text-[11px] text-[var(--muted)]">
-                    선택한 도메인 · PC 조건에 해당하는 추천 모델이 없습니다.
-                  </div>
-                ) : (
-                  st.items.map(({ roleName, r, ev }) => (
-                    <div key={r.id} className="flex items-center justify-between gap-2 rounded-lg bg-[var(--surface2)] px-2.5 py-1.5">
-                      <div className="min-w-0">
-                        <div className="text-[10px] font-bold text-[var(--muted)]">{roleName}</div>
-                        <button
-                          type="button"
-                          onClick={() => onOpenWorkbench(r)}
-                          className="truncate text-left font-bold hover:text-[var(--accent)]"
-                        >
-                          {r.model}
-                        </button>
-                      </div>
-                      <span className="shrink-0 font-mono text-[11px] text-[var(--muted)]">{ev.quant.split(" ")[0]}</span>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-            <div className="mt-3 flex items-center justify-between border-t border-[var(--border)] pt-2.5 text-xs">
-              <span className="text-[var(--muted)]">
-                구동 ~<strong>{fmtGB(st.totRunGb)}G</strong> · 원본 {fmtGB(st.totOrigGb)}G
-              </span>
-              <button
-                type="button"
-                disabled={st.items.length === 0}
-                onClick={() => onSelectBatch(st.items.map((i) => i.r.id))}
-                className="rounded-lg bg-[var(--accent)] px-2.5 py-1 font-bold text-[var(--on-accent)] disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                + 조합 일괄 담기
-              </button>
-            </div>
-          </div>
-        ))}
-      </section>
-
-      {/* Filtered Match List */}
+      {/* Filtered Match List FIRST (Result-First Hierarchy) */}
       <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -305,7 +480,8 @@ export const RecommenderView: React.FC<Props> = ({
                 key={k}
                 type="button"
                 onClick={() => setFitFilter(k)}
-                className={`rounded-lg border px-2.5 py-1 font-semibold ${
+                aria-pressed={fitFilter === k}
+                className={`rounded-lg border px-2.5 py-1 font-semibold tabular-nums ${
                   fitFilter === k
                     ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                     : "border-[var(--border)] bg-[var(--surface2)]"
@@ -314,15 +490,24 @@ export const RecommenderView: React.FC<Props> = ({
                 {lbl}
               </button>
             ))}
+
+            <label className="ml-1 inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1 font-semibold">
+              <input
+                type="checkbox"
+                checked={ctxOnly}
+                onChange={(e) => setCtxOnly(e.target.checked)}
+              />
+              <span>목표 문맥({fmtCtxK(Math.round(hw.ctx / 1024))}) 충족 LLM만</span>
+            </label>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] text-[var(--muted)]">
+            <span className="text-[11px] text-[var(--muted)] tabular-nums">
               {evalRows.length}건 중 {shownRows.length}건 표시
             </span>
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="결과 내 모델 검색..."
+              placeholder="결과 내 검색 (Wan2.2 / MoE)..."
               className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-1.5 text-xs outline-none"
             />
           </div>
@@ -334,9 +519,9 @@ export const RecommenderView: React.FC<Props> = ({
               <tr className="border-b border-[var(--border)] bg-[var(--surface2)] text-[var(--muted)]">
                 <th className="p-2">담기</th>
                 <th className="p-2">모델</th>
-                <th className="p-2">적합도</th>
+                <th className="p-2">적합도 · 유효 문맥</th>
                 <th className="p-2">추천 양자화 · 엔진</th>
-                <th className="p-2">컨텍스트 / 메모리</th>
+                <th className="p-2">적재량 / 참고</th>
                 <th className="p-2">분석</th>
               </tr>
             </thead>
@@ -344,12 +529,13 @@ export const RecommenderView: React.FC<Props> = ({
               {shownRows.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="p-8 text-center text-xs text-[var(--muted)]">
-                    <p>현재 조건(적합도·도메인·검색어)에 해당하는 모델이 없습니다.</p>
+                    <p>현재 조건(적합도·도메인·목표 문맥·검색어)에 해당하는 모델이 없습니다.</p>
                     <button
                       type="button"
                       onClick={() => {
                         setFitFilter("runnable");
                         setDomSet(new Set(["all"]));
+                        setCtxOnly(false);
                         setSearch("");
                       }}
                       className="mt-2 rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-1 font-semibold text-[var(--text)] hover:border-[var(--accent)]"
@@ -359,48 +545,78 @@ export const RecommenderView: React.FC<Props> = ({
                   </td>
                 </tr>
               ) : (
-                shownRows.map(({ r, ev }) => (
-                  <tr key={r.id} className="hover:bg-[var(--surface2)]">
-                    <td className="p-2">
-                      <input type="checkbox" checked={selected.has(r.id)} onChange={() => onToggleSelect(r.id)} />
-                    </td>
-                    <td className="p-2">
-                      <div className="flex flex-wrap items-center gap-1">
-                        <span className="font-bold">{r.model}</span>
-                        <ModBadge mod={r.mod} />
-                      </div>
-                      <div className="text-[11px] text-[var(--muted)]">{r.cat} · {r.sub} · 원본 {fmtGB(r.orig_gb)} GB</div>
-                    </td>
-                    <td className="p-2 font-bold whitespace-nowrap">{ev.badge}</td>
-                    <td className="p-2">
-                      <div className="font-semibold">{ev.quant}</div>
-                      <div className="text-[11px] text-[var(--muted)]">{ev.eng.primary}</div>
-                    </td>
-                    <td className="p-2 text-[11px] text-[var(--muted)]">
-                      <div>{ev.speedNote}</div>
-                      <div>VRAM {ev.vramNeed.toFixed(1)}G{ev.ramNeed > 0 ? ` + RAM ${ev.ramNeed.toFixed(1)}G` : ""}</div>
-                    </td>
-                    <td className="p-2 whitespace-nowrap">
-                      <div className="flex gap-1">
-                        <button
-                          type="button"
-                          onClick={() => onOpenWorkbench(r)}
-                          className="rounded-md bg-[var(--accent)] px-2 py-1 font-semibold text-[var(--on-accent)]"
-                        >
-                          🔬
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onAddCompare(r)}
-                          className="rounded-md border border-[var(--border)] px-2 py-1 font-semibold"
-                          title="VS 비교에 추가"
-                        >
-                          ⚖️
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                shownRows.map(({ r, ev }) => {
+                  const isFocused = focusRowId === r.id;
+                  return (
+                    <tr
+                      key={r.id}
+                      id={`rec-row-${r.id}`}
+                      className={`transition ${isFocused ? "bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]" : "hover:bg-[var(--surface2)]"}`}
+                    >
+                      <td className="p-2">
+                        <input
+                          type="checkbox"
+                          aria-label={`${r.model} 보관함 선택`}
+                          checked={selected.has(r.id)}
+                          onChange={() => onToggleSelect(r.id)}
+                        />
+                      </td>
+                      <td className="p-2">
+                        <div className="flex flex-wrap items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onOpenWorkbench(r)}
+                            className="text-left font-bold hover:text-[var(--accent)]"
+                          >
+                            {r.model}
+                          </button>
+                          <ModBadge mod={r.mod} />
+                        </div>
+                        <div className="text-[11px] text-[var(--muted)]">
+                          {r.cat} · {r.sub} · 원본 {fmtGB(r.orig_gb)} GB
+                        </div>
+                      </td>
+                      <td className="p-2 whitespace-nowrap">
+                        <div className="font-bold">{ev.badge}</div>
+                        {ev.ctxInfo && (
+                          <div className="text-[11px] text-[var(--muted)] tabular-nums">
+                            유효 {fmtCtxK(ev.ctxInfo.effCtxK)} / 모델 {fmtCtxK(ev.ctxInfo.modelMaxK)}
+                          </div>
+                        )}
+                      </td>
+                      <td className="p-2">
+                        <div className="font-semibold">{ev.quant}</div>
+                        <div className="text-[11px] text-[var(--muted)]">{ev.eng.primary}</div>
+                      </td>
+                      <td className="p-2 text-[11px] text-[var(--muted)] tabular-nums">
+                        <div>{ev.speedNote}</div>
+                        <div>
+                          VRAM {ev.vramNeed.toFixed(1)}G{ev.ramNeed > 0 ? ` + RAM ${ev.ramNeed.toFixed(1)}G` : ""}
+                        </div>
+                      </td>
+                      <td className="p-2 whitespace-nowrap">
+                        <div className="flex gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onOpenWorkbench(r)}
+                            className="rounded-md bg-[var(--accent)] px-2 py-1 font-semibold text-[var(--on-accent)]"
+                            aria-label={`${r.model} 워크벤치`}
+                          >
+                            🔬
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onAddCompare(r)}
+                            className="rounded-md border border-[var(--border)] px-2 py-1 font-semibold"
+                            aria-label={`${r.model} VS 비교 추가`}
+                          >
+                            ⚖️
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -408,7 +624,7 @@ export const RecommenderView: React.FC<Props> = ({
 
         {evalRows.length > shownRows.length && (
           <div className="mt-3 flex flex-wrap items-center justify-center gap-2 border-t border-[var(--border)] pt-3 text-xs">
-            <span className="text-[var(--muted)]">
+            <span className="text-[var(--muted)] tabular-nums">
               {evalRows.length}건 중 {shownRows.length}건 표시
             </span>
             <button
@@ -425,6 +641,85 @@ export const RecommenderView: React.FC<Props> = ({
             >
               전체 {evalRows.length}건 모두 보기
             </button>
+          </div>
+        )}
+      </section>
+
+      {/* Collapsible 3 Recommended Stacks with Net-Increment Preview */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-extrabold">📦 목적별 추천 조합 3종 (개별 구동 합계 · 동시 실행 기준 아님)</h3>
+          <button
+            type="button"
+            onClick={() => setShowStacks((v) => !v)}
+            className="text-xs font-semibold text-[var(--muted)] hover:text-[var(--text)]"
+          >
+            {showStacks ? "접기 ▴" : "펼치기 ▾"}
+          </button>
+        </div>
+
+        {showStacks && (
+          <div className="grid gap-3 lg:grid-cols-3">
+            {stacks.map((st) => {
+              const preview = calcNetSelectionPreview(
+                selected,
+                st.items.map((i) => i.r),
+                selGb,
+                targetTb,
+              );
+              return (
+                <div key={st.title} className="flex flex-col justify-between rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+                  <div>
+                    <h4 className="text-sm font-extrabold">{st.title}</h4>
+                    <p className="mb-3 text-xs text-[var(--muted)]">{st.desc}</p>
+                    <div className="space-y-1.5 text-xs">
+                      {st.items.length === 0 ? (
+                        <div className="rounded-lg bg-[var(--surface2)] px-2.5 py-3 text-center text-[11px] text-[var(--muted)]">
+                          선택한 도메인 · PC 조건에 해당하는 추천 모델이 없습니다.
+                        </div>
+                      ) : (
+                        st.items.map(({ roleName, r, ev }) => (
+                          <div key={r.id} className="flex items-center justify-between gap-2 rounded-lg bg-[var(--surface2)] px-2.5 py-1.5">
+                            <div className="min-w-0">
+                              <div className="text-[10px] font-bold text-[var(--muted)]">{roleName}</div>
+                              <button
+                                type="button"
+                                onClick={() => onOpenWorkbench(r)}
+                                className="truncate text-left font-bold hover:text-[var(--accent)]"
+                              >
+                                {r.model}
+                              </button>
+                            </div>
+                            <span className="shrink-0 font-mono text-[11px] text-[var(--muted)]">{ev.quant.split(" ")[0]}</span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                  <div className="mt-3 space-y-1.5 border-t border-[var(--border)] pt-2.5 text-xs">
+                    <div className="flex items-center justify-between text-[var(--muted)] tabular-nums">
+                      <span>개별 구동 ~{fmtGB(st.totRunGb)}G · 원본 {fmtGB(st.totOrigGb)}G</span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={preview.newCount === 0}
+                      onClick={() => onSelectBatch(preview.newIds)}
+                      className="w-full rounded-lg bg-[var(--accent)] px-2.5 py-1.5 font-bold text-[var(--on-accent)] disabled:cursor-not-allowed disabled:opacity-40 tabular-nums"
+                    >
+                      {st.items.length === 0
+                        ? "담을 모델 없음"
+                        : preview.newCount === 0
+                          ? "✅ 조합 모두 담김"
+                          : `+ ${preview.newCount}종 담기 (+${fmtGB(preview.addedGb)} GB · ${
+                              preview.afterBudget.isOver
+                                ? `⛔ ${Math.abs(preview.afterBudget.remainingTb).toFixed(2)}TB 초과`
+                                : `${preview.afterBudget.remainingTb.toFixed(2)}TB 남음`
+                            })`}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </section>

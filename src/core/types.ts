@@ -7,7 +7,46 @@ export type PlatformId = "blackwell" | "ada" | "ampere" | "apple" | "amd_gpu" | 
 export type ModeId = "balanced" | "speed" | "quality";
 export type ScenarioId = "extreme" | "sweet" | "my_rig" | "optimal";
 export type WorkbenchSubTab = "scenarios" | "quants" | "perf" | "options" | "blueprint";
-export type TopView = "summary" | "rec" | "workbench" | "compare" | "roadmap" | SheetKey;
+export type CatalogScope = "all" | SheetKey;
+export type TopView = "summary" | "rec" | "workbench" | "compare" | "roadmap" | "catalog" | SheetKey;
+export type HwSource = "default" | "saved" | "shared";
+
+export interface SavedStoragePlan {
+  id: string;
+  name: string;
+  ids: string[];
+  targetTb: number;
+  savedAt: string;
+}
+
+export interface RunnableCounts {
+  full: number;
+  hybrid: number;
+  over: number;
+  ok: number;
+  total: number;
+}
+
+export interface HwDiffResult {
+  baseCounts: RunnableCounts;
+  candCounts: RunnableCounts;
+  newlyRunnable: CatalogRow[];
+  upgradedToFull: CatalogRow[];
+  lostRunnable: CatalogRow[];
+  downgradedToHybrid: CatalogRow[];
+}
+
+export interface CompletionTimeEstimate {
+  fitsContext: boolean;
+  outputTokens: number;
+  promptLen: number;
+  ctx: number;
+  overflowTokens: number;
+  ttftSec: number;
+  decodeSec: number;
+  totalSec: number;
+  totalRange: [number, number];
+}
 
 export interface FixedQuant {
   arch: string;

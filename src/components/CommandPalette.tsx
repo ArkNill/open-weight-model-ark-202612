@@ -1,52 +1,99 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { fmtGB } from "@core/presets";
+import { fmtGB, matchRowSearch } from "@core/presets";
 import type { CatalogRow } from "@core/types";
 import { ModBadge } from "./Badges";
 
 interface Props {
   open: boolean;
   rows: CatalogRow[];
+  selected: Set<string>;
   onClose: () => void;
   onOpenWorkbench: (row: CatalogRow) => void;
   onAddCompare: (row: CatalogRow) => void;
+  onToggleSelect: (id: string) => void;
+  onOpenInCatalog: (row: CatalogRow, query?: string) => void;
+  onSearchAllInCatalog: (query: string) => void;
 }
 
-export const CommandPalette: React.FC<Props> = ({ open, rows, onClose, onOpenWorkbench, onAddCompare }) => {
+export const CommandPalette: React.FC<Props> = ({
+  open,
+  rows,
+  selected,
+  onClose,
+  onOpenWorkbench,
+  onAddCompare,
+  onToggleSelect,
+  onOpenInCatalog,
+  onSearchAllInCatalog,
+}) => {
   const [query, setQuery] = useState("");
+  const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (open) {
       setQuery("");
+      setActiveIdx(0);
       setTimeout(() => inputRef.current?.focus(), 10);
     }
   }, [open]);
 
+  const { hits, totalMatched } = useMemo(() => {
+    const q = query.trim();
+    if (!q) {
+      const top = rows.filter((r) => r.inf?.runnable).slice(0, 14);
+      return { hits: top, totalMatched: rows.length };
+    }
+    const scored = rows
+      .map((r) => ({ r, score: matchRowSearch(r, q) }))
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score || (b.r.inf?.params_b || 0) - (a.r.inf?.params_b || 0));
+    return { hits: scored.slice(0, 20).map((x) => x.r), totalMatched: scored.length };
+  }, [query, rows]);
+
+  useEffect(() => {
+    setActiveIdx(0);
+  }, [query]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.isComposing) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setActiveIdx((i) => Math.min(Math.max(0, hits.length - 1), i + 1));
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setActiveIdx((i) => Math.max(0, i - 1));
+      } else if (e.key === "Enter" && hits[activeIdx]) {
+        e.preventDefault();
+        const target = hits[activeIdx];
+        if (e.shiftKey && target.inf?.runnable) {
+          onAddCompare(target);
+        } else if (target.inf?.runnable) {
+          onOpenWorkbench(target);
+        } else {
+          onOpenInCatalog(target, query.trim() || undefined);
+        }
+        onClose();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
-  const hits = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return rows.filter((r) => r.inf?.runnable).slice(0, 14);
-    return rows
-      .filter((r) =>
-        `${r.model} ${r.cat} ${r.mod} ${r.sub} ${r.link_txt} ${r.arch?.family || ""}`.toLowerCase().includes(q),
-      )
-      .slice(0, 18);
-  }, [query, rows]);
+  }, [open, hits, activeIdx, query, onClose, onOpenWorkbench, onAddCompare, onOpenInCatalog]);
 
   if (!open) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-4 pt-20 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-4 pt-16 backdrop-blur-xs"
       onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="통합 빠른 검색"
     >
       <div
         className="w-full max-w-2xl overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl"
@@ -58,56 +105,108 @@ export const CommandPalette: React.FC<Props> = ({ open, rows, onClose, onOpenWor
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="모델명, 아키텍처, 도메인(OCR/GUI/3D/MoE), HF 리포 즉시 검색... (ESC 닫기)"
+            placeholder="모델·LoRA·데이터셋 통합 검색 (예: Wan2.2 / Wan 2.2 / OCR / MoE / 리포)..."
             className="w-full bg-transparent text-sm text-[var(--text)] outline-none placeholder:text-[var(--muted)]"
           />
           <kbd className="rounded border border-[var(--border)] px-1.5 py-0.5 text-[10px] text-[var(--muted)]">ESC</kbd>
         </div>
 
-        <div className="max-h-96 overflow-y-auto divide-y divide-[var(--border)]">
+        <div className="max-h-96 divide-y divide-[var(--border)] overflow-y-auto">
           {hits.length === 0 ? (
             <div className="p-6 text-center text-sm text-[var(--muted)]">일치하는 항목이 없습니다.</div>
           ) : (
-            hits.map((r) => (
-              <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 hover:bg-[var(--surface2)]">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-semibold text-sm">{r.model}</span>
-                    <ModBadge mod={r.mod} />
-                    <span className="text-xs text-[var(--muted)]">{r.cat}</span>
+            hits.map((r, idx) => {
+              const isAct = idx === activeIdx;
+              const isSel = selected.has(r.id);
+              return (
+                <div
+                  key={r.id}
+                  onMouseEnter={() => setActiveIdx(idx)}
+                  className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 ${
+                    isAct ? "bg-[var(--surface2)]" : "hover:bg-[var(--surface2)]"
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-sm font-semibold">{r.model}</span>
+                      <ModBadge mod={r.mod} />
+                      <span className="text-xs text-[var(--muted)]">{r.cat}</span>
+                      {!r.inf?.runnable && (
+                        <span className="rounded bg-[var(--surface)] px-1.5 py-0.2 text-[10px] text-[var(--muted)]">
+                          {r.sheetLabel || r.sheetKey}
+                        </span>
+                      )}
+                    </div>
+                    <div className="truncate text-xs text-[var(--muted)]">
+                      {r.sub} · 원본 {fmtGB(r.orig_gb, r.sheetKey === "s4")} GB · {r.link_txt}
+                    </div>
                   </div>
-                  <div className="truncate text-xs text-[var(--muted)]">
-                    {r.sub} · 원본 {fmtGB(r.orig_gb)} GB · {r.link_txt}
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onToggleSelect(r.id)}
+                      className={`rounded-lg border px-2 py-1 text-xs font-semibold ${
+                        isSel
+                          ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                          : "border-[var(--border)] hover:bg-[var(--surface)]"
+                      }`}
+                    >
+                      {isSel ? "✅ 담김" : "+ 담기"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenInCatalog(r, query.trim() || undefined);
+                        onClose();
+                      }}
+                      className="rounded-lg border border-[var(--border)] px-2 py-1 text-xs font-semibold hover:bg-[var(--surface)]"
+                    >
+                      항목 열기
+                    </button>
+                    {r.inf?.runnable && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onOpenWorkbench(r);
+                            onClose();
+                          }}
+                          className="rounded-lg bg-[var(--accent)] px-2.5 py-1 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
+                        >
+                          🔬 분석
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onAddCompare(r);
+                            onClose();
+                          }}
+                          className="rounded-lg border border-[var(--border)] px-2 py-1 text-xs font-semibold hover:bg-[var(--surface)]"
+                        >
+                          + VS
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  {r.inf?.runnable && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onOpenWorkbench(r);
-                          onClose();
-                        }}
-                        className="rounded-lg bg-[var(--accent)] px-2.5 py-1 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
-                      >
-                        🔬 워크벤치
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onAddCompare(r);
-                          onClose();
-                        }}
-                        className="rounded-lg border border-[var(--border)] px-2 py-1 text-xs font-semibold hover:bg-[var(--surface)]"
-                      >
-                        + VS 비교
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            ))
+              );
+            })
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] bg-[var(--surface2)]/60 px-4 py-2 text-[11px] text-[var(--muted)]">
+          <span>↑↓ 이동 · Enter 열기 · Shift+Enter VS 추가 · Esc 닫기</span>
+          {query.trim() && totalMatched > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                onSearchAllInCatalog(query.trim());
+                onClose();
+              }}
+              className="font-bold text-[var(--accent)] hover:underline"
+            >
+              전체 {totalMatched}건 통합 카탈로그에서 보기 →
+            </button>
           )}
         </div>
       </div>

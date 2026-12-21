@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from "react";
-import { buildCompareItems } from "@core/compare";
-import { fmtCtxK, fmtGB, fmtNum, fmtSecMs, getHwBudget } from "@core/presets";
+import { buildCompareItems, canCompareSpeed } from "@core/compare";
+import { fmtCtx, fmtCtxK, fmtGB, fmtNum, fmtSecMs, getHwBudget, isMediaRole } from "@core/presets";
 import type { CatalogRow, HwSpec, TaxonomyV3 } from "@core/types";
 import { ModBadge, PrecBadge } from "@components/Badges";
+import { MemoryStackBar } from "@components/MemoryStackBar";
 
 interface Props {
   allRows: CatalogRow[];
@@ -24,6 +25,7 @@ export const CompareView: React.FC<Props> = ({
   onCopyShareLink,
 }) => {
   const [pickSlug, setPickSlug] = useState("");
+  const [comparePrompt, setComparePrompt] = useState<2048 | 8192>(2048);
   const runnable = useMemo(() => allRows.filter((r) => r.inf?.runnable), [allRows]);
   const bySlug = useMemo(() => Object.fromEntries(allRows.map((r) => [r.slug, r])), [allRows]);
 
@@ -32,8 +34,12 @@ export const CompareView: React.FC<Props> = ({
     [compareSlugs, bySlug],
   );
 
-  const items = useMemo(() => buildCompareItems(activeRows, hw, taxonomy), [activeRows, hw, taxonomy]);
+  const items = useMemo(
+    () => buildCompareItems(activeRows, hw, taxonomy, comparePrompt),
+    [activeRows, hw, taxonomy, comparePrompt],
+  );
   const budget = getHwBudget(hw);
+  const baseItem = items[0] || null;
 
   const loadExamples = () => {
     const defaults = [
@@ -64,9 +70,25 @@ export const CompareView: React.FC<Props> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-extrabold">⚖️ 모델 나란히 비교 ({activeRows.length}/4종)</h2>
-            <p className="text-xs text-[var(--muted)]">현재 PC 기준: {budget.effectiveGpuLabel}</p>
+            <p className="text-xs text-[var(--muted)]">
+              비교 전제: <strong>같은 PC ({budget.effectiveGpuLabel}) · 모델별 자동 추천</strong> · 기준 입력 {fmtCtx(comparePrompt)}
+            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-0.5 text-[11px]">
+              {([2048, 8192] as const).map((pLen) => (
+                <button
+                  key={pLen}
+                  type="button"
+                  onClick={() => setComparePrompt(pLen)}
+                  className={`rounded px-2 py-0.5 font-bold ${
+                    comparePrompt === pLen ? "bg-[var(--accent)] text-[var(--on-accent)]" : "text-[var(--muted)]"
+                  }`}
+                >
+                  입력 {fmtCtx(pLen)}
+                </button>
+              ))}
+            </div>
             <select
               value={pickSlug}
               onChange={(e) => setPickSlug(e.target.value)}
@@ -135,15 +157,22 @@ export const CompareView: React.FC<Props> = ({
             <thead>
               <tr className="border-b border-[var(--border)] bg-[var(--surface2)]">
                 <th className="w-36 p-3 font-bold text-[var(--muted)]">비교 항목</th>
-                {items.map(({ row }) => (
-                  <th key={row.id} className="min-w-[200px] p-3 align-top">
+                {items.map(({ row }, colIdx) => (
+                  <th key={row.id} className="min-w-[215px] p-3 align-top">
                     <div className="flex items-start justify-between gap-1">
-                      <span className="text-sm font-extrabold">{row.model}</span>
+                      <div>
+                        {colIdx === 0 && (
+                          <span className="mb-1 inline-block rounded bg-[var(--accent-soft)] px-1.5 py-0.2 text-[10px] font-bold text-[var(--accent)]">
+                            기준 모델
+                          </span>
+                        )}
+                        <div className="text-sm font-extrabold">{row.model}</div>
+                      </div>
                       <button
                         type="button"
                         onClick={() => removeModel(row.slug)}
                         className="rounded px-1.5 py-0.5 text-[11px] text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--err)]"
-                        title="비교 목록에서 제거"
+                        aria-label={`${row.model} 비교에서 제거`}
                       >
                         ✕
                       </button>
@@ -163,25 +192,81 @@ export const CompareView: React.FC<Props> = ({
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-[var(--border)]">
+            <tbody className="divide-y divide-[var(--border)] tabular-nums">
+              {/* Top 3 Answer-First Rows: Fit -> Completion Time/Speed -> Memory Stack */}
               <tr>
-                <td className="p-3 font-semibold text-[var(--muted)]">원본 용량</td>
-                {items.map(({ row }) => (
-                  <td key={row.id} className="p-3 font-mono font-bold">{fmtGB(row.orig_gb)} GB</td>
-                ))}
-              </tr>
-              <tr>
-                <td className="p-3 font-semibold text-[var(--muted)]">파라미터 / 활성</td>
-                {items.map(({ row }) => (
-                  <td key={row.id} className="p-3">
-                    {row.inf.is_moe ? `${row.inf.params_b}B (활성 ${row.inf.active_b}B MoE)` : `${row.inf.params_b || "-"}B`}
+                <td className="p-3 font-semibold text-[var(--muted)]">현재 PC 적합도</td>
+                {items.map(({ row, ev }) => (
+                  <td key={row.id} className="p-3 font-bold">
+                    {ev.badge}
                   </td>
                 ))}
               </tr>
               <tr>
-                <td className="p-3 font-semibold text-[var(--muted)]">현재 PC 적합도</td>
-                {items.map(({ row, ev }) => (
-                  <td key={row.id} className="p-3 font-bold">{ev.badge}</td>
+                <td className="p-3 font-semibold text-[var(--muted)]">체감 완료 (128토큰) / 속도</td>
+                {items.map((item, idx) => {
+                  const { row, perf, completion128 } = item;
+                  const comparable = idx > 0 && baseItem && canCompareSpeed(baseItem, item);
+                  let deltaTxt: string | null = null;
+                  let deltaCls = "text-[var(--muted)]";
+                  if (comparable && baseItem?.completion128 && completion128 && perf?.kind === "llm") {
+                    const diffSec = completion128.totalSec - baseItem.completion128.totalSec;
+                    if (Math.abs(diffSec) >= 0.1) {
+                      deltaTxt = diffSec < 0 ? `⚡ 기준 대비 ${fmtSecMs(Math.abs(diffSec))} 빠름` : `⏱ 기준 대비 ${fmtSecMs(diffSec)} 느림`;
+                      deltaCls = diffSec < 0 ? "text-[var(--ok)]" : "text-[var(--warn)]";
+                    }
+                  } else if (idx > 0 && baseItem && perf && baseItem.perf && perf.kind !== baseItem.perf.kind) {
+                    deltaTxt = "역할/단위 다름 (단독 비교)";
+                  }
+
+                  return (
+                    <td key={row.id} className="p-3 font-mono">
+                      {perf?.kind === "llm" ? (
+                        <div className="space-y-0.5">
+                          {completion128?.fitsContext ? (
+                            <div className="font-bold text-[var(--ok)]">⏱️ 128토큰 약 {fmtSecMs(completion128.totalSec)}</div>
+                          ) : (
+                            <div className="font-sans font-bold text-[var(--warn)]">⚠️ 문맥 초과 (입력 축소 필요)</div>
+                          )}
+                          <div className="text-[11px] text-[var(--muted)]">
+                            Decode {fmtNum(perf.decodeTps)} tok/s · TTFT {fmtSecMs(perf.ttftSec)}
+                          </div>
+                          {deltaTxt && <div className={`font-sans text-[11px] font-bold ${deltaCls}`}>{deltaTxt}</div>}
+                        </div>
+                      ) : perf?.kind === "media" ? (
+                        <div>
+                          <div>⏱️ {fmtSecMs(perf.totalSec)} ({perf.steps}스텝)</div>
+                          {deltaTxt && <div className="font-sans text-[11px] text-[var(--muted)]">{deltaTxt}</div>}
+                        </div>
+                      ) : perf?.kind === "rag" ? (
+                        <div>
+                          <div>⚡ {fmtNum(perf.docsPerSec, 0)} 청크/초</div>
+                          {deltaTxt && <div className="font-sans text-[11px] text-[var(--muted)]">{deltaTxt}</div>}
+                        </div>
+                      ) : perf?.kind === "audio" ? (
+                        <div>
+                          <div>🎙️ RTF {perf.rtf.toFixed(2)}×</div>
+                          {deltaTxt && <div className="font-sans text-[11px] text-[var(--muted)]">{deltaTxt}</div>}
+                        </div>
+                      ) : perf?.kind === "unsupported" ? (
+                        <span className="font-sans text-[11px] text-[var(--muted)]">ℹ️ 미지원 ({perf.roleLabel})</span>
+                      ) : (
+                        "-"
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+              <tr>
+                <td className="p-3 font-semibold text-[var(--muted)]">적재 구성 (VRAM·RAM·NVMe)</td>
+                {items.map(({ row, perf, cfg }) => (
+                  <td key={row.id} className="p-3 align-top">
+                    {perf && cfg ? (
+                      <MemoryStackBar perf={perf} simHw={cfg.simHw} compact isMedia={isMediaRole(row.inf.role)} />
+                    ) : (
+                      "-"
+                    )}
+                  </td>
                 ))}
               </tr>
               <tr>
@@ -194,25 +279,18 @@ export const CompareView: React.FC<Props> = ({
                 ))}
               </tr>
               <tr>
-                <td className="p-3 font-semibold text-[var(--muted)]">예상 Decode / Prefill</td>
-                {items.map(({ row, perf }) => (
-                  <td key={row.id} className="p-3 font-mono">
-                    {perf?.kind === "llm" ? (
-                      <>
-                        <div className="font-bold text-[var(--ok)]">⚡ {fmtNum(perf.decodeTps)} tok/s</div>
-                        <div className="text-[var(--muted)]">🚀 {fmtNum(perf.prefillTps, 0)} tok/s · TTFT {fmtSecMs(perf.ttftSec)}</div>
-                      </>
-                    ) : perf?.kind === "media" ? (
-                      <span>⏱️ {fmtSecMs(perf.totalSec)} ({perf.steps}스텝)</span>
-                    ) : perf?.kind === "rag" ? (
-                      <span>⚡ {fmtNum(perf.docsPerSec, 0)} 청크/초</span>
-                    ) : perf?.kind === "audio" ? (
-                      <span>🎙️ RTF {perf.rtf.toFixed(2)}×</span>
-                    ) : perf?.kind === "unsupported" ? (
-                      <span className="font-sans text-[11px] text-[var(--muted)]">ℹ️ 미지원 ({perf.roleLabel})</span>
-                    ) : (
-                      "-"
-                    )}
+                <td className="p-3 font-semibold text-[var(--muted)]">원본 용량</td>
+                {items.map(({ row }) => (
+                  <td key={row.id} className="p-3 font-mono font-bold">
+                    {fmtGB(row.orig_gb)} GB
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <td className="p-3 font-semibold text-[var(--muted)]">파라미터 / 활성</td>
+                {items.map(({ row }) => (
+                  <td key={row.id} className="p-3">
+                    {row.inf.is_moe ? `${row.inf.params_b}B (활성 ${row.inf.active_b}B MoE)` : `${row.inf.params_b || "-"}B`}
                   </td>
                 ))}
               </tr>
@@ -241,7 +319,9 @@ export const CompareView: React.FC<Props> = ({
               <tr>
                 <td className="p-3 font-semibold text-[var(--muted)]">라이선스 / 약관</td>
                 {items.map(({ row }) => (
-                  <td key={row.id} className="p-3">{row.lic}</td>
+                  <td key={row.id} className="p-3">
+                    {row.lic}
+                  </td>
                 ))}
               </tr>
             </tbody>

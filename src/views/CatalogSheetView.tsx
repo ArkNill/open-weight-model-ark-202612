@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { Fragment, useEffect, useMemo, useState } from "react";
 import {
   createColumnHelper,
   flexRender,
@@ -7,9 +7,11 @@ import {
   useReactTable,
   type SortingState,
 } from "@tanstack/react-table";
-import { evaluateModel } from "@core/engine";
-import { fmtGB } from "@core/presets";
-import type { CatalogRow, CatalogSheet, EvalResult, HwSpec, TaxonomyV3 } from "@core/types";
+import { buildWorkbenchCommands } from "@core/commands";
+import { resolveWorkbenchConfig } from "@core/engine";
+import { estimatePerformance } from "@core/perf";
+import { calcNetSelectionPreview, fmtGB, matchRowSearch } from "@core/presets";
+import type { CatalogRow, CatalogScope, CatalogSheet, EvalResult, HwSpec, SheetKey, TaxonomyV3 } from "@core/types";
 import { ModBadge, PrecBadge } from "@components/Badges";
 
 interface RowWithEval {
@@ -18,86 +20,239 @@ interface RowWithEval {
 }
 
 interface Props {
-  sheet: CatalogSheet;
+  scope: CatalogScope;
+  sheets: CatalogSheet[];
+  allRows: CatalogRow[];
   hw: HwSpec;
   taxonomy: TaxonomyV3;
+  evalMap: Map<string, EvalResult>;
   selected: Set<string>;
+  selGb: number;
+  targetTb: number;
+  initialQuery?: string;
   initialModFilter?: string;
+  initialArchFilter?: string;
+  focusRowId?: string | null;
+  onClearFocusRow?: () => void;
+  onChangeScope: (scope: CatalogScope) => void;
   onToggleSelect: (id: string) => void;
   onSelectBatch: (ids: string[]) => void;
   onOpenWorkbench: (row: CatalogRow) => void;
   onAddCompare: (row: CatalogRow) => void;
+  onNotify: (msg: string) => void;
 }
 
 const columnHelper = createColumnHelper<RowWithEval>();
 
+const SHEET_SHORT: Record<SheetKey, string> = {
+  s1: "1. 일반·MoE",
+  s2: "2. 무검열·보안",
+  s3: "3. LoRA",
+  s4: "4. 데이터셋",
+};
+
 export const CatalogSheetView: React.FC<Props> = ({
-  sheet,
+  scope,
+  sheets,
+  allRows,
   hw,
   taxonomy,
+  evalMap,
   selected,
-  initialModFilter,
+  selGb,
+  targetTb,
+  initialQuery = "",
+  initialModFilter = "전체",
+  initialArchFilter = "전체",
+  focusRowId,
+  onClearFocusRow,
+  onChangeScope,
   onToggleSelect,
   onSelectBatch,
   onOpenWorkbench,
   onAddCompare,
+  onNotify,
 }) => {
-  const mods = useMemo(() => ["전체", ...Array.from(new Set(sheet.rows.map((r) => r.mod)))], [sheet]);
-  const cats = useMemo(() => ["전체", ...Array.from(new Set(sheet.rows.map((r) => r.cat)))], [sheet]);
-  const [search, setSearch] = useState("");
-  const [modFilter, setModFilter] = useState(() =>
-    initialModFilter && mods.includes(initialModFilter) ? initialModFilter : "전체",
-  );
+  const activeSheet = useMemo(() => (scope === "all" ? null : sheets.find((s) => s.key === scope) || null), [scope, sheets]);
+  const scopeRows = useMemo(() => (activeSheet ? activeSheet.rows.map((r) => ({ ...r, sheetKey: activeSheet.key, sheetLabel: activeSheet.label })) : allRows), [activeSheet, allRows]);
+
+  const mods = useMemo(() => ["전체", ...Array.from(new Set(scopeRows.map((r) => r.mod)))], [scopeRows]);
+  const cats = useMemo(() => ["전체", ...Array.from(new Set(scopeRows.map((r) => r.cat)))], [scopeRows]);
+  const archFamilies = useMemo(() => {
+    const fams = Array.from(new Set(scopeRows.map((r) => r.arch?.family).filter((x): x is string => Boolean(x))));
+    return ["전체", ...fams.sort()];
+  }, [scopeRows]);
+
+  const [search, setSearch] = useState(initialQuery);
+  const [modFilter, setModFilter] = useState(() => (initialModFilter && mods.includes(initialModFilter) ? initialModFilter : "전체"));
   const [catFilter, setCatFilter] = useState("전체");
+  const [archFilter, setArchFilter] = useState(() => (initialArchFilter && archFamilies.includes(initialArchFilter) ? initialArchFilter : "전체"));
+  const [fitFilter, setFitFilter] = useState<"all" | "runnable" | "full" | "hybrid">("all");
   const [onlySelected, setOnlySelected] = useState(false);
+  const [expandedId, setExpandedId] = useState<string | null>(focusRowId || null);
   const [sorting, setSorting] = useState<SortingState>([{ id: "no", desc: false }]);
-  const isDs = sheet.key === "s4";
-  const sheetSelectedCount = useMemo(
-    () => sheet.rows.filter((r) => selected.has(r.id)).length,
-    [sheet.rows, selected],
+
+  useEffect(() => {
+    if (!focusRowId) return;
+    setExpandedId(focusRowId);
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(`cat-row-${focusRowId}`);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 60);
+    const clearTimer = window.setTimeout(() => onClearFocusRow?.(), 3000);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [focusRowId, onClearFocusRow]);
+
+  const isDs = scope === "s4";
+  const isLora = scope === "s3";
+
+  // Pre-index LoRA <-> Base Model relations from Sheet 3 `inf.bases`
+  const rowsByModelName = useMemo(() => Object.fromEntries(allRows.map((r) => [r.model, r])), [allRows]);
+  const lorasByBaseName = useMemo(() => {
+    const map: Record<string, CatalogRow[]> = {};
+    for (const r of allRows) {
+      if (r.sheetKey !== "s3" || !r.inf?.bases?.length) continue;
+      for (const b of r.inf.bases) {
+        (map[b] ||= []).push(r);
+      }
+    }
+    return map;
+  }, [allRows]);
+
+  const scopeSelectedCount = useMemo(
+    () => scopeRows.filter((r) => selected.has(r.id)).length,
+    [scopeRows, selected],
   );
 
   const data = useMemo<RowWithEval[]>(() => {
-    const q = search.trim().toLowerCase();
-    return sheet.rows
+    const q = search.trim();
+    const filtered = scopeRows
       .filter((r) => {
         if (onlySelected && !selected.has(r.id)) return false;
         if (modFilter !== "전체" && r.mod !== modFilter) return false;
         if (catFilter !== "전체" && r.cat !== catFilter) return false;
-        if (q && !`${r.model} ${r.cat} ${r.sub} ${r.link_txt} ${r.lic} ${r.note}`.toLowerCase().includes(q)) return false;
+        if (archFilter !== "전체" && r.arch?.family !== archFilter) return false;
+        if (q && matchRowSearch(r, q) === 0) return false;
+        const ev = evalMap.get(r.id);
+        if (fitFilter === "runnable" && ev?.status !== "full" && ev?.status !== "hybrid") return false;
+        if (fitFilter === "full" && ev?.status !== "full") return false;
+        if (fitFilter === "hybrid" && ev?.status !== "hybrid") return false;
         return true;
       })
-      .map((row) => ({ row, ev: evaluateModel(row, hw, taxonomy) }));
-  }, [sheet.rows, onlySelected, selected, modFilter, catFilter, search, hw, taxonomy]);
+      .map((row) => ({ row, ev: evalMap.get(row.id)! }))
+      .filter((x) => Boolean(x.ev));
+
+    if (q) {
+      filtered.sort((a, b) => matchRowSearch(b.row, q) - matchRowSearch(a.row, q));
+    }
+    return filtered;
+  }, [scopeRows, onlySelected, selected, modFilter, catFilter, archFilter, fitFilter, search, evalMap]);
+
+  const totalFilteredGb = useMemo(() => data.reduce((s, x) => s + x.row.orig_gb, 0), [data]);
+  const netPreview = useMemo(
+    () =>
+      calcNetSelectionPreview(
+        selected,
+        data.map((d) => d.row),
+        selGb,
+        targetTb,
+      ),
+    [selected, data, selGb, targetTb],
+  );
+
+  // Lazy CLI snippet for the single expanded row only
+  const expandedCli = useMemo(() => {
+    if (!expandedId) return null;
+    const item = data.find((d) => d.row.id === expandedId)?.row;
+    if (!item || !item.inf?.runnable) return null;
+    const cfg = resolveWorkbenchConfig(
+      item,
+      hw,
+      { wbScenario: "my_rig", wbEngine: null, wbQuantId: null, wbKv: null, wbSpec: null, wbAttn: "auto", wbPromptLen: 8192 },
+      taxonomy,
+    );
+    if (!cfg) return null;
+    const perf = estimatePerformance(item, cfg, taxonomy);
+    const cmds = buildWorkbenchCommands(item, cfg, perf, taxonomy);
+    return { cfg, cmd: cmds[0] || null };
+  }, [expandedId, data, hw, taxonomy]);
 
   const columns = useMemo(
     () => [
       columnHelper.display({
         id: "sel",
         header: () => "담기",
-        cell: (info) => (
-          <input
-            type="checkbox"
-            checked={selected.has(info.row.original.row.id)}
-            onChange={() => onToggleSelect(info.row.original.row.id)}
-          />
-        ),
+        cell: (info) => {
+          const r = info.row.original.row;
+          return (
+            <div className="flex items-center gap-1">
+              <input
+                type="checkbox"
+                aria-label={`${r.model} 보관함 선택`}
+                checked={selected.has(r.id)}
+                onChange={() => onToggleSelect(r.id)}
+              />
+              <button
+                type="button"
+                onClick={() => setExpandedId((cur) => (cur === r.id ? null : r.id))}
+                className="rounded px-1 text-[11px] text-[var(--muted)] hover:bg-[var(--surface2)] hover:text-[var(--text)]"
+                aria-expanded={expandedId === r.id}
+                aria-label={`${r.model} 상세 펼치기`}
+                title="비고·CLI·연결 LoRA 펼치기"
+              >
+                {expandedId === r.id ? "▾" : "▸"}
+              </button>
+            </div>
+          );
+        },
       }),
-      columnHelper.accessor((x) => x.row.no, {
+      columnHelper.accessor((x) => `${x.row.sheetKey || "s1"}-${String(x.row.no).padStart(4, "0")}`, {
         id: "no",
         header: "#",
-        cell: (info) => <span className="font-mono text-[var(--muted)]">{info.getValue()}</span>,
+        cell: (info) => {
+          const r = info.row.original.row;
+          return (
+            <span className="font-mono text-[var(--muted)] tabular-nums">
+              {scope === "all" ? `${(r.sheetKey || "s1").toUpperCase()}-${r.no}` : r.no}
+            </span>
+          );
+        },
       }),
       columnHelper.accessor((x) => x.row.model, {
         id: "model",
         header: "모델 / 항목명",
         cell: (info) => {
           const r = info.row.original.row;
+          const relLoras = lorasByBaseName[r.model] || [];
           return (
             <div>
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-bold">{r.model}</span>
+                {r.inf?.runnable ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenWorkbench(r)}
+                    className="text-left font-bold hover:text-[var(--accent)]"
+                  >
+                    {r.model}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setExpandedId((cur) => (cur === r.id ? null : r.id))}
+                    className="text-left font-bold hover:text-[var(--accent)]"
+                  >
+                    {r.model}
+                  </button>
+                )}
                 <ModBadge mod={r.mod} />
+                {relLoras.length > 0 && (
+                  <span className="rounded bg-[var(--accent-soft)] px-1.5 py-0.2 text-[10px] font-bold text-[var(--accent)]">
+                    LoRA +{relLoras.length}
+                  </span>
+                )}
               </div>
               <div className="text-[11px] text-[var(--muted)]">
                 {r.cat} · {r.sub} ·{" "}
@@ -119,10 +274,11 @@ export const CatalogSheetView: React.FC<Props> = ({
         header: "원본 GB",
         cell: (info) => {
           const val = info.getValue();
-          const tinyHint = isDs && val > 0 && val < 0.001 ? `≈ ${(val * 1000).toFixed(2)} MB (${Math.round(val * 1e6)} KB)` : undefined;
+          const rowIsDs = info.row.original.row.sheetKey === "s4" || isDs;
+          const tinyHint = val > 0 && val < 0.001 ? `≈ ${(val * 1000).toFixed(2)} MB (${Math.round(val * 1e6)} KB)` : undefined;
           return (
-            <span className="font-mono font-bold" title={tinyHint}>
-              {fmtGB(val, isDs)}
+            <span className="font-mono font-bold tabular-nums" title={tinyHint}>
+              {fmtGB(val, rowIsDs)}
             </span>
           );
         },
@@ -134,10 +290,34 @@ export const CatalogSheetView: React.FC<Props> = ({
       }),
       columnHelper.accessor((x) => x.ev.rankScore, {
         id: "fit",
-        header: "내 PC 적합도",
+        header: isLora ? "호환 베이스 모델" : "내 PC 적합도",
         cell: (info) => {
           const { row, ev } = info.row.original;
-          if (!row.inf?.runnable) return <span className="text-[11px] text-[var(--muted)]">-</span>;
+          if (row.sheetKey === "s3" && row.inf?.bases?.length) {
+            return (
+              <div className="flex flex-wrap gap-1">
+                {row.inf.bases.slice(0, 2).map((bName) => {
+                  const baseRow = rowsByModelName[bName];
+                  return baseRow ? (
+                    <button
+                      key={bName}
+                      type="button"
+                      onClick={() => onOpenWorkbench(baseRow)}
+                      className="rounded border border-[var(--border)] bg-[var(--surface2)] px-1.5 py-0.5 text-[10px] font-semibold hover:border-[var(--accent)]"
+                    >
+                      🔗 {bName}
+                    </button>
+                  ) : (
+                    <span key={bName} className="text-[11px] text-[var(--muted)]">{bName}</span>
+                  );
+                })}
+                {row.inf.bases.length > 2 && (
+                  <span className="text-[10px] text-[var(--muted)]">+{row.inf.bases.length - 2}</span>
+                )}
+              </div>
+            );
+          }
+          if (!row.inf?.runnable) return <span className="text-[11px] text-[var(--muted)]">보조/자료</span>;
           return (
             <div>
               <div className="font-bold whitespace-nowrap">{ev.badge}</div>
@@ -153,9 +333,25 @@ export const CatalogSheetView: React.FC<Props> = ({
       }),
       columnHelper.display({
         id: "actions",
-        header: "분석",
+        header: "작업",
         cell: (info) => {
           const r = info.row.original.row;
+          if (r.sheetKey === "s3" && r.inf?.bases?.length) {
+            const baseRows = r.inf.bases.map((n) => rowsByModelName[n]).filter((x): x is CatalogRow => Boolean(x));
+            if (baseRows.length === 0) return null;
+            const pairPrev = calcNetSelectionPreview(selected, [r, baseRows[0]], selGb, targetTb);
+            return (
+              <button
+                type="button"
+                disabled={pairPrev.newCount === 0}
+                onClick={() => onSelectBatch(pairPrev.newIds)}
+                className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 text-[10px] font-bold hover:border-[var(--accent)] disabled:opacity-40 whitespace-nowrap"
+                title={`베이스(${baseRows[0].model}) + LoRA 함께 담기 (+${fmtGB(pairPrev.addedGb)} GB)`}
+              >
+                {pairPrev.newCount === 0 ? "✅ 담김" : `+베이스 (${fmtGB(pairPrev.addedGb)}G)`}
+              </button>
+            );
+          }
           if (!r.inf?.runnable) return null;
           return (
             <div className="flex gap-1">
@@ -163,6 +359,7 @@ export const CatalogSheetView: React.FC<Props> = ({
                 type="button"
                 onClick={() => onOpenWorkbench(r)}
                 className="rounded-md bg-[var(--accent)] px-2 py-1 text-[11px] font-bold text-[var(--on-accent)]"
+                aria-label={`${r.model} 워크벤치`}
               >
                 🔬
               </button>
@@ -170,6 +367,7 @@ export const CatalogSheetView: React.FC<Props> = ({
                 type="button"
                 onClick={() => onAddCompare(r)}
                 className="rounded-md border border-[var(--border)] px-2 py-1 text-[11px] font-bold"
+                aria-label={`${r.model} VS 비교 추가`}
               >
                 ⚖️
               </button>
@@ -178,12 +376,13 @@ export const CatalogSheetView: React.FC<Props> = ({
         },
       }),
     ],
-    [selected, onToggleSelect, isDs, onOpenWorkbench, onAddCompare],
+    [selected, expandedId, scope, isDs, isLora, lorasByBaseName, rowsByModelName, selGb, targetTb, onToggleSelect, onOpenWorkbench, onAddCompare, onSelectBatch],
   );
 
   const table = useReactTable({
     data,
     columns,
+    getRowId: (x) => x.row.id,
     state: { sorting },
     onSortingChange: setSorting,
     getCoreRowModel: getCoreRowModel(),
@@ -192,28 +391,74 @@ export const CatalogSheetView: React.FC<Props> = ({
 
   return (
     <div className="space-y-3">
+      {/* Unified Catalog Scope Switcher (All 434 + 4 Sheets) */}
       <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-extrabold">
-              {sheet.icon} {sheet.label} ({data.length}/{sheet.rows.length}종)
-            </h2>
-            <p className="text-xs text-[var(--muted)]">{sheet.desc}</p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onChangeScope("all")}
+              aria-pressed={scope === "all"}
+              className={`rounded-lg border px-2.5 py-1 text-xs font-bold tabular-nums ${
+                scope === "all"
+                  ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                  : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
+              }`}
+            >
+              🌐 전체 ({allRows.length})
+            </button>
+            {sheets.map((s) => (
+              <button
+                key={s.key}
+                type="button"
+                onClick={() => onChangeScope(s.key)}
+                aria-pressed={scope === s.key}
+                className={`rounded-lg border px-2.5 py-1 text-xs font-bold tabular-nums ${
+                  scope === s.key
+                    ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                    : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
+                }`}
+              >
+                {s.icon} {SHEET_SHORT[s.key]} ({s.rows.length})
+              </button>
+            ))}
           </div>
+
+          {/* Killer UX #3: Net-Increment Batch Add Preview */}
           <button
             type="button"
-            onClick={() => onSelectBatch(data.map((d) => d.row.id))}
-            className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--surface2)]"
+            disabled={netPreview.newCount === 0}
+            onClick={() => onSelectBatch(netPreview.newIds)}
+            className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-bold text-[var(--on-accent)] hover:opacity-90 disabled:opacity-40 tabular-nums"
           >
-            표시된 {data.length}종 전체 담기
+            {data.length === 0
+              ? "표시 항목 없음"
+              : netPreview.newCount === 0
+                ? `✅ 표시 ${data.length}종 모두 담김`
+                : `+ ${netPreview.newCount}종 새로 담기 (+${fmtGB(netPreview.addedGb)} GB → ${
+                    netPreview.afterBudget.isOver
+                      ? `⛔ ${Math.abs(netPreview.afterBudget.remainingTb).toFixed(2)} TB 초과`
+                      : `${netPreview.afterBudget.remainingTb.toFixed(2)} TB 남음`
+                  })`}
           </button>
+        </div>
+
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)] tabular-nums">
+          <span>
+            <strong className="text-[var(--text)]">
+              {activeSheet ? `${activeSheet.icon} ${activeSheet.label}` : "🌐 전체 통합 카탈로그"}
+            </strong>{" "}
+            — 결과 <strong>{data.length}</strong>/{scopeRows.length}종 · 원본 합계 <strong>{fmtGB(totalFilteredGb)} GB</strong>{" "}
+            {netPreview.alreadyCount > 0 && <span>(이미 담김 {netPreview.alreadyCount}종)</span>}
+          </span>
+          {activeSheet && <span className="text-[11px]">{activeSheet.desc}</span>}
         </div>
 
         <div className="mt-3 flex flex-wrap gap-2 text-xs">
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="모델명, 카테고리, HF 리포, 라이선스, 비고 검색..."
+            placeholder="통합 검색 (Wan2.2 / Wan 2.2 / 모델명 / 리포 / 계열 / 라이선스 / 비고)..."
             className="min-w-[220px] flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-1.5 outline-none"
           />
           <select
@@ -222,7 +467,9 @@ export const CatalogSheetView: React.FC<Props> = ({
             className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5"
           >
             {mods.map((m) => (
-              <option key={m} value={m}>모달리티: {m}</option>
+              <option key={m} value={m}>
+                모달리티: {m}
+              </option>
             ))}
           </select>
           <select
@@ -231,38 +478,71 @@ export const CatalogSheetView: React.FC<Props> = ({
             className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5"
           >
             {cats.map((c) => (
-              <option key={c} value={c}>분류: {c}</option>
+              <option key={c} value={c}>
+                분류: {c}
+              </option>
             ))}
           </select>
+          {archFamilies.length > 1 && (
+            <select
+              value={archFilter}
+              onChange={(e) => setArchFilter(e.target.value)}
+              className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5"
+            >
+              {archFamilies.map((f) => (
+                <option key={f} value={f}>
+                  아키텍처: {f === "전체" ? "전체" : taxonomy.archFamilies[f]?.name || f}
+                </option>
+              ))}
+            </select>
+          )}
+          {!isDs && !isLora && (
+            <select
+              value={fitFilter}
+              onChange={(e) => setFitFilter(e.target.value as "all" | "runnable" | "full" | "hybrid")}
+              className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5"
+            >
+              <option value="all">PC 적합도: 전체</option>
+              <option value="runnable">구동 가능만</option>
+              <option value="full">🟢 풀 VRAM만</option>
+              <option value="hybrid">🟡 하이브리드만</option>
+            </select>
+          )}
           <button
             type="button"
             onClick={() => setOnlySelected((v) => !v)}
+            aria-pressed={onlySelected}
             className={`rounded-lg border px-2.5 py-1.5 font-semibold transition ${
               onlySelected
                 ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                 : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
             }`}
           >
-            {onlySelected ? `✅ 이 시트 체크만 (${sheetSelectedCount}종)` : `체크 항목만 (${sheetSelectedCount}종)`}
+            {onlySelected ? `✅ 체크만 (${scopeSelectedCount}종)` : `체크 항목만 (${scopeSelectedCount}종)`}
           </button>
         </div>
       </div>
 
+      {/* Interactive Table with Inline Expandable Row (CLI + Full Note + Related LoRAs) */}
       <div className="overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--surface)]">
         <table className="w-full border-collapse text-left text-xs">
           <thead>
             {table.getHeaderGroups().map((hg) => (
               <tr key={hg.id} className="border-b border-[var(--border)] bg-[var(--surface2)] text-[var(--muted)]">
-                {hg.headers.map((h) => (
-                  <th
-                    key={h.id}
-                    onClick={h.column.getToggleSortingHandler()}
-                    className={`p-2.5 select-none ${h.column.getCanSort() ? "cursor-pointer hover:text-[var(--text)]" : ""}`}
-                  >
-                    {flexRender(h.column.columnDef.header, h.getContext())}
-                    {h.column.getIsSorted() === "asc" ? " ▲" : h.column.getIsSorted() === "desc" ? " ▼" : ""}
-                  </th>
-                ))}
+                {hg.headers.map((h) => {
+                  const sortDir = h.column.getIsSorted();
+                  return (
+                    <th
+                      key={h.id}
+                      onClick={h.column.getToggleSortingHandler()}
+                      aria-sort={sortDir === "asc" ? "ascending" : sortDir === "desc" ? "descending" : "none"}
+                      className={`p-2.5 select-none ${h.column.getCanSort() ? "cursor-pointer hover:text-[var(--text)]" : ""}`}
+                    >
+                      {flexRender(h.column.columnDef.header, h.getContext())}
+                      {sortDir === "asc" ? " ▲" : sortDir === "desc" ? " ▼" : ""}
+                    </th>
+                  );
+                })}
               </tr>
             ))}
           </thead>
@@ -270,31 +550,184 @@ export const CatalogSheetView: React.FC<Props> = ({
             {table.getRowModel().rows.length === 0 ? (
               <tr>
                 <td colSpan={columns.length} className="p-8 text-center text-xs text-[var(--muted)]">
-                  <p>현재 시트 필터 조건에 맞는 항목이 없습니다.</p>
+                  <p>현재 필터 조건에 맞는 항목이 없습니다.</p>
                   <button
                     type="button"
                     onClick={() => {
                       setSearch("");
                       setModFilter("전체");
                       setCatFilter("전체");
+                      setArchFilter("전체");
+                      setFitFilter("all");
                       setOnlySelected(false);
                     }}
                     className="mt-2 rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-1 font-semibold text-[var(--text)] hover:border-[var(--accent)]"
                   >
-                    시트 필터 초기화
+                    카탈로그 필터 초기화
                   </button>
                 </td>
               </tr>
             ) : (
-              table.getRowModel().rows.map((r) => (
-                <tr key={r.id} className="hover:bg-[var(--surface2)]">
-                  {r.getVisibleCells().map((cell) => (
-                    <td key={cell.id} className="p-2.5 align-top">
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </td>
-                  ))}
-                </tr>
-              ))
+              table.getRowModel().rows.map((tr) => {
+                const { row, ev } = tr.original;
+                const isExp = expandedId === row.id;
+                const isFocus = focusRowId === row.id;
+                const relLoras = lorasByBaseName[row.model] || [];
+                const baseRows = (row.inf?.bases || [])
+                  .map((n) => rowsByModelName[n])
+                  .filter((x): x is CatalogRow => Boolean(x));
+
+                return (
+                  <Fragment key={tr.id}>
+                    <tr
+                      id={`cat-row-${row.id}`}
+                      className={`transition ${
+                        isFocus
+                          ? "bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]"
+                          : isExp
+                            ? "bg-[var(--surface2)]/80"
+                            : "hover:bg-[var(--surface2)]"
+                      }`}
+                    >
+                      {tr.getVisibleCells().map((cell) => (
+                        <td key={cell.id} className="p-2.5 align-top">
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </td>
+                      ))}
+                    </tr>
+
+                    {/* Killer UX #5: Inline Row Expansion (Full Note, Quick CLI, Related LoRAs/Bases) */}
+                    {isExp && (
+                      <tr className="bg-[var(--surface2)]/40">
+                        <td colSpan={columns.length} className="p-3">
+                          <div className="space-y-2.5 text-xs">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <strong>{row.model}</strong>
+                                <span className="text-[var(--muted)]">
+                                  ({row.sheetLabel || row.sheetKey} · 원본 {fmtGB(row.orig_gb, row.sheetKey === "s4")} GB · {row.lic})
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <a
+                                  href={row.link_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 font-semibold text-[var(--accent)] hover:underline"
+                                >
+                                  HF 원문 ↗
+                                </a>
+                                {row.inf?.runnable && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenWorkbench(row)}
+                                    className="rounded-md bg-[var(--accent)] px-2 py-0.5 font-bold text-[var(--on-accent)]"
+                                  >
+                                    🔬 워크벤치 심층 분석
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            {row.note && (
+                              <p className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2.5 leading-relaxed text-[var(--text)]">
+                                {row.note}
+                              </p>
+                            )}
+
+                            {row.inf?.runnable && (
+                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2.5">
+                                <div>
+                                  <span className="font-bold">내 PC 요약:</span> {ev.badge} · {ev.quant} · {ev.eng.primary} · VRAM{" "}
+                                  {ev.vramNeed.toFixed(1)}G{ev.ramNeed > 0 ? ` + RAM ${ev.ramNeed.toFixed(1)}G` : ""}
+                                </div>
+                                {expandedCli?.cmd && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      navigator.clipboard?.writeText(expandedCli.cmd!.code).then(
+                                        () => onNotify(`'${row.model}' 실행 CLI를 복사했습니다!`),
+                                        () => onNotify("CLI 복사에 실패했습니다."),
+                                      );
+                                    }}
+                                    className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1 font-semibold hover:border-[var(--accent)]"
+                                  >
+                                    📋 빠른 CLI 복사 ({expandedCli.cfg.engine.name})
+                                  </button>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Related LoRAs for a Base Model */}
+                            {relLoras.length > 0 && (
+                              <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2.5">
+                                <div className="mb-1.5 font-bold">🧩 연결된 LoRA / 어댑터 ({relLoras.length}종)</div>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {relLoras.map((lr) => {
+                                    const prev = calcNetSelectionPreview(selected, [row, lr], selGb, targetTb);
+                                    return (
+                                      <div
+                                        key={lr.id}
+                                        className="flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2 py-1"
+                                      >
+                                        <span className="font-semibold">{lr.model}</span>
+                                        <span className="font-mono text-[11px] text-[var(--muted)]">({fmtGB(lr.orig_gb)}G)</span>
+                                        <button
+                                          type="button"
+                                          disabled={prev.newCount === 0}
+                                          onClick={() => onSelectBatch(prev.newIds)}
+                                          className="rounded bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--on-accent)] disabled:opacity-40"
+                                        >
+                                          {prev.newCount === 0 ? "담김" : `+함께 담기 (+${fmtGB(prev.addedGb)}G)`}
+                                        </button>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Compatible Base Models for a LoRA */}
+                            {baseRows.length > 0 && (
+                              <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2.5">
+                                <div className="mb-1.5 font-bold">🔗 호환 베이스 모델 ({baseRows.length}종)</div>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {baseRows.map((br) => {
+                                    const prev = calcNetSelectionPreview(selected, [row, br], selGb, targetTb);
+                                    return (
+                                      <div
+                                        key={br.id}
+                                        className="flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2 py-1"
+                                      >
+                                        <button
+                                          type="button"
+                                          onClick={() => onOpenWorkbench(br)}
+                                          className="font-semibold hover:text-[var(--accent)]"
+                                        >
+                                          🔬 {br.model}
+                                        </button>
+                                        <span className="font-mono text-[11px] text-[var(--muted)]">({fmtGB(br.orig_gb)}G)</span>
+                                        <button
+                                          type="button"
+                                          disabled={prev.newCount === 0}
+                                          onClick={() => onSelectBatch(prev.newIds)}
+                                          className="rounded bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--on-accent)] disabled:opacity-40"
+                                        >
+                                          {prev.newCount === 0 ? "담김" : `+함께 담기 (+${fmtGB(prev.addedGb)}G)`}
+                                        </button>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })
             )}
           </tbody>
         </table>

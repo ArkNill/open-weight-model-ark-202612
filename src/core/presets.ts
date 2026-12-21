@@ -87,6 +87,8 @@ export const PROMPT_LEN_OPTS = [
   { v: 65536, label: "64K" },
   { v: 131072, label: "128K" },
   { v: 262144, label: "256K" },
+  { v: 524288, label: "512K" },
+  { v: 1048576, label: "1M" },
 ] as const;
 
 export const MODE_OPTS: { id: ModeId; label: string }[] = [
@@ -268,10 +270,72 @@ export function tbToTiB(tb: number): number {
 
 export function fmtGB(v: number | null | undefined, isDs = false): string {
   if (v === null || v === undefined || Number.isNaN(v)) return "-";
-  if (isDs && v > 0 && v < 0.001) return v.toFixed(5).replace(/0+$/, "").replace(/\.$/, "");
+  if (v > 0 && v < 0.001) return v.toFixed(5).replace(/0+$/, "").replace(/\.$/, "");
   if (isDs && v < 1) return v.toFixed(3);
   if (v >= 1000) return v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return v.toFixed(2);
+}
+
+export function normalizeSearchKey(text: string | undefined | null): string {
+  return String(text ?? "")
+    .toLowerCase()
+    .replace(/[\s._\-/()+]+/g, "");
+}
+
+export function matchRowSearch(row: CatalogRow, rawQuery: string): number {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return 1;
+  const qNorm = normalizeSearchKey(q);
+  const modelLow = row.model.toLowerCase();
+  const repoLow = row.link_txt.toLowerCase();
+  if (modelLow === q || repoLow === q) return 100;
+  if (modelLow.includes(q) || repoLow.includes(q)) return 80;
+  if (qNorm.length >= 2) {
+    const modelNorm = normalizeSearchKey(row.model);
+    const repoNorm = normalizeSearchKey(row.link_txt);
+    if (modelNorm === qNorm || repoNorm === qNorm) return 90;
+    if (modelNorm.includes(qNorm) || repoNorm.includes(qNorm)) return 65;
+  }
+  const metaLow = `${row.cat} ${row.sub} ${row.mod} ${row.prec} ${row.lic} ${row.arch?.family || ""} ${row.note}`.toLowerCase();
+  if (metaLow.includes(q)) return 40;
+  if (qNorm.length >= 2 && normalizeSearchKey(metaLow).includes(qNorm)) return 30;
+  return 0;
+}
+
+export interface NetSelectionPreview {
+  newIds: string[];
+  newCount: number;
+  alreadyCount: number;
+  addedGb: number;
+  afterGb: number;
+  afterBudget: StorageBudget;
+}
+
+export function calcNetSelectionPreview(
+  currentSelected: Set<string>,
+  candidateRows: CatalogRow[],
+  currentSelGb: number,
+  targetTb: number,
+): NetSelectionPreview {
+  const seen = new Set<string>();
+  const newRows: CatalogRow[] = [];
+  let alreadyCount = 0;
+  for (const r of candidateRows) {
+    if (seen.has(r.id)) continue;
+    seen.add(r.id);
+    if (currentSelected.has(r.id)) alreadyCount++;
+    else newRows.push(r);
+  }
+  const addedGb = newRows.reduce((s, r) => s + (Number.isFinite(r.orig_gb) ? r.orig_gb : 0), 0);
+  const afterGb = (Number.isFinite(currentSelGb) ? currentSelGb : 0) + addedGb;
+  return {
+    newIds: newRows.map((r) => r.id),
+    newCount: newRows.length,
+    alreadyCount,
+    addedGb,
+    afterGb,
+    afterBudget: calcStorageBudget(afterGb, targetTb),
+  };
 }
 
 export function sanitizeCsvCell(val: unknown): string {

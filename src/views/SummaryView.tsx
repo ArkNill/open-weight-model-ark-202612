@@ -1,232 +1,388 @@
-import React, { useMemo } from "react";
-import { evaluateModel } from "@core/engine";
-import { fmtGB, fmtTB, fmtTiB, getHwBudget } from "@core/presets";
-import type { CatalogRow, CatalogV3, HwSpec, SheetKey, TaxonomyV3, TopView } from "@core/types";
+import React, { useMemo, useState } from "react";
+import { calcNetSelectionPreview, fmtCtxK, fmtGB, fmtTB, fmtTiB, getHwBudget } from "@core/presets";
+import type { CatalogRow, CatalogV3, EvalResult, HwSource, HwSpec, RunnableCounts, SheetKey, TopView } from "@core/types";
 import { ModBadge } from "@components/Badges";
 
 interface Props {
   catalog: CatalogV3;
   allRows: CatalogRow[];
   hw: HwSpec;
-  taxonomy: TaxonomyV3;
+  hwSource: HwSource;
+  evalMap: Map<string, EvalResult>;
   selected: Set<string>;
-  runnableCounts: { full: number; hybrid: number; over: number; ok: number; total: number };
-  onNavigate: (view: TopView) => void;
-  onNavigateSheetWithMod: (sheet: SheetKey, mod?: string) => void;
+  selGb: number;
+  targetTb: number;
+  runnableCounts: RunnableCounts;
+  onNavigate: (
+    view: TopView,
+    opts?: { query?: string; mod?: string; arch?: string; fit?: "runnable" | "full" | "hybrid" | "all"; focusId?: string },
+  ) => void;
   onToggleSelect: (id: string) => void;
+  onSelectBatch: (ids: string[]) => void;
   onOpenWorkbench: (row: CatalogRow) => void;
   onAddCompare: (row: CatalogRow) => void;
 }
+
+const HW_SOURCE_LABEL: Record<HwSource, string> = {
+  default: "예시 PC (기본값 · 자동 감지 없음)",
+  saved: "저장한 내 PC (수동 선택)",
+  shared: "공유 링크 PC 조건",
+};
 
 export const SummaryView: React.FC<Props> = ({
   catalog,
   allRows,
   hw,
-  taxonomy,
+  hwSource,
+  evalMap,
   selected,
+  selGb,
+  targetTb,
   runnableCounts,
   onNavigate,
-  onNavigateSheetWithMod,
   onToggleSelect,
+  onSelectBatch,
   onOpenWorkbench,
   onAddCompare,
 }) => {
   const { stats, sheets, xlsxName } = catalog;
   const base = import.meta.env.BASE_URL || "/";
   const budget = getHwBudget(hw);
+  const [distUnit, setDistUnit] = useState<"gb" | "count">("gb");
+  const [topMode, setTopMode] = useState<"recommended" | "largest">("recommended");
+  const [showAllTop10, setShowAllTop10] = useState(false);
 
   const okPct = runnableCounts.total > 0 ? (runnableCounts.ok / runnableCounts.total) * 100 : 0;
   const fullPct = runnableCounts.total > 0 ? (runnableCounts.full / runnableCounts.total) * 100 : 0;
   const hybridPct = runnableCounts.total > 0 ? (runnableCounts.hybrid / runnableCounts.total) * 100 : 0;
+  const nonRunnableCount = stats.totalItems - runnableCounts.total;
 
-  const modalityEntries = useMemo(
-    () => Object.entries(stats.modalityCounts).sort((a, b) => b[1] - a[1]),
-    [stats.modalityCounts],
+  const sheetMetrics = useMemo(
+    () =>
+      sheets.map((s) => {
+        const gb = s.rows.reduce((acc, r) => acc + r.orig_gb, 0);
+        return {
+          sheet: s,
+          count: s.rows.length,
+          gb,
+          gbPct: stats.totalOrigGb > 0 ? (gb / stats.totalOrigGb) * 100 : 0,
+          countPct: stats.totalItems > 0 ? (s.rows.length / stats.totalItems) * 100 : 0,
+        };
+      }),
+    [sheets, stats.totalItems, stats.totalOrigGb],
   );
 
-  const top10 = useMemo(() => {
+  const modalityMetrics = useMemo(() => {
+    const map: Record<string, { mod: string; count: number; gb: number }> = {};
+    for (const r of allRows) {
+      if (!map[r.mod]) map[r.mod] = { mod: r.mod, count: 0, gb: 0 };
+      map[r.mod].count++;
+      map[r.mod].gb += r.orig_gb;
+    }
+    return Object.values(map)
+      .map((x) => ({
+        ...x,
+        gbPct: stats.totalOrigGb > 0 ? (x.gb / stats.totalOrigGb) * 100 : 0,
+        countPct: stats.totalItems > 0 ? (x.count / stats.totalItems) * 100 : 0,
+      }))
+      .sort((a, b) => (distUnit === "gb" ? b.gb - a.gb : b.count - a.count));
+  }, [allRows, stats.totalItems, stats.totalOrigGb, distUnit]);
+
+  const top10Recommended = useMemo(() => {
     const evaluated = allRows
       .filter((r) => r.inf?.runnable)
-      .map((r) => ({ r, ev: evaluateModel(r, hw, taxonomy) }));
+      .map((r) => ({ r, ev: evalMap.get(r.id)! }))
+      .filter((x) => Boolean(x.ev));
     const runnableOnly = evaluated.filter((x) => x.ev.status === "full" || x.ev.status === "hybrid");
     const pool = runnableOnly.length > 0 ? runnableOnly : evaluated;
     return pool
       .sort((a, b) => b.ev.rankScore - a.ev.rankScore || (b.r.inf.params_b || 0) - (a.r.inf.params_b || 0))
       .slice(0, 10);
-  }, [allRows, hw, taxonomy]);
+  }, [allRows, evalMap]);
+
+  const top10Largest = useMemo(
+    () =>
+      [...allRows]
+        .sort((a, b) => b.orig_gb - a.orig_gb)
+        .slice(0, 10)
+        .map((r) => ({ r, ev: evalMap.get(r.id)! })),
+    [allRows, evalMap],
+  );
+
+  const activeTop10 = topMode === "recommended" ? top10Recommended : top10Largest;
+  const visibleTop = showAllTop10 ? activeTop10 : activeTop10.slice(0, 5);
+  const top10Preview = useMemo(
+    () =>
+      calcNetSelectionPreview(
+        selected,
+        activeTop10.map((x) => x.r),
+        selGb,
+        targetTb,
+      ),
+    [selected, activeTop10, selGb, targetTb],
+  );
 
   return (
     <div className="space-y-4">
-      {/* Top KPI Row: Current PC Runnable Ratio FIRST (Left-Top) */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-[var(--accent)]/40 bg-[var(--surface)] p-4">
-          <div className="flex items-center justify-between gap-1 text-xs font-semibold text-[var(--muted)]">
-            <span>현재 PC 구동 가능</span>
+      {/* Answer-First Dashboard Row: Left ~60% PC Runnability + Right ~40% Archive & Quick Entry */}
+      <div className="grid gap-3 lg:grid-cols-12">
+        <section className="rounded-xl border border-[var(--accent)]/40 bg-[var(--surface)] p-4 lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="rounded-full bg-[var(--surface2)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--muted)]">
+              🖥️ {HW_SOURCE_LABEL[hwSource]}
+            </span>
             <button
               type="button"
               onClick={() => onNavigate("rec")}
-              className="font-bold text-[var(--accent)] hover:underline"
+              className="text-xs font-bold text-[var(--accent)] hover:underline"
             >
-              PC 변경 →
+              PC 바꿔 보기 · diff 비교 →
             </button>
           </div>
-          <div className="mt-1 flex items-baseline gap-1.5">
-            <span className="text-2xl font-extrabold text-[var(--accent)]">{runnableCounts.ok}종</span>
-            <span className="text-xs font-semibold text-[var(--muted)]">
-              / {runnableCounts.total}종 ({okPct.toFixed(0)}%)
-            </span>
+
+          <div className="mt-2 flex flex-wrap items-baseline gap-2 tabular-nums">
+            <span className="text-3xl font-extrabold text-[var(--accent)]">{runnableCounts.ok}</span>
+            <span className="text-lg font-bold text-[var(--muted)]">/ {runnableCounts.total}종 표준 구동 후보</span>
+            <span className="badge b-ok">{okPct.toFixed(1)}%</span>
           </div>
-          <div className="mt-1 truncate text-[11px] text-[var(--muted)]" title={budget.effectiveGpuLabel}>
-            {budget.effectiveGpuLabel}
+
+          <div className="mt-1 text-xs text-[var(--muted)]">
+            {budget.effectiveGpuLabel} · 목표 문맥 <strong>{fmtCtxK(Math.round(hw.ctx / 1024))}</strong>{" "}
+            <span className="opacity-75">(+ 보조·LoRA·데이터셋 {nonRunnableCount}종 별도)</span>
           </div>
-          <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-[var(--surface2)]" aria-label="구동 가능 비율">
+
+          {/* 3-segment proportional bar */}
+          <div className="mt-3 flex h-3 w-full overflow-hidden rounded-full bg-[var(--surface2)]" role="img" aria-label="표준 구동 가능 분포">
             <div style={{ width: `${fullPct.toFixed(1)}%`, background: "var(--ok)" }} title={`풀 VRAM ${runnableCounts.full}종`} />
             <div style={{ width: `${hybridPct.toFixed(1)}%`, background: "var(--warn)" }} title={`하이브리드 ${runnableCounts.hybrid}종`} />
           </div>
-          <div className="mt-1.5 flex flex-wrap gap-x-2 text-[11px] text-[var(--muted)]">
-            <span>🟢 풀 {runnableCounts.full}</span>
-            <span>🟡 하이브리드 {runnableCounts.hybrid}</span>
-            <span>🔴 초과 {runnableCounts.over}</span>
+
+          {/* Clickable Status Pills -> jump straight into Recommender with that filter */}
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs tabular-nums">
+            <button
+              type="button"
+              onClick={() => onNavigate("rec", { fit: "full" })}
+              className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1 font-bold hover:border-[var(--accent)]"
+            >
+              🟢 풀 VRAM {runnableCounts.full}종
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate("rec", { fit: "hybrid" })}
+              className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1 font-bold hover:border-[var(--accent)]"
+            >
+              🟡 하이브리드 {runnableCounts.hybrid}종
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate("rec", { fit: "all" })}
+              className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1 font-semibold text-[var(--muted)] hover:border-[var(--accent)]"
+            >
+              🔴 초과 {runnableCounts.over}종
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate("rec", { fit: "runnable" })}
+              className="ml-auto rounded-lg bg-[var(--accent)] px-3 py-1 font-bold text-[var(--on-accent)] hover:opacity-90"
+            >
+              🛠️ 맞춤 추천 열기 →
+            </button>
           </div>
-        </div>
+        </section>
 
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-          <div className="text-xs font-semibold text-[var(--muted)]">전체 아카이브</div>
-          <div className="mt-1 text-2xl font-extrabold">{stats.totalItems}종</div>
-          <div className="mt-1 text-xs text-[var(--muted)]">
-            {fmtGB(stats.totalOrigGb)} GB ({fmtTB(stats.totalOrigGb)} TB · OS ≈ {fmtTiB(stats.totalOrigGb)} TiB)
+        <section className="flex flex-col justify-between rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 lg:col-span-5">
+          <div>
+            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[var(--muted)]">
+              <span>전체 오픈웨이트 아카이브</span>
+              <span className="text-[var(--ok)]">🔒 100% 클릭식 · 자동 스캔 0</span>
+            </div>
+            <div className="mt-1.5 flex items-baseline gap-2 tabular-nums">
+              <span className="text-2xl font-extrabold">{stats.totalItems}종</span>
+              <span className="font-mono text-sm font-bold text-[var(--muted)]">
+                {fmtTB(stats.totalOrigGb)} TB (OS ≈ {fmtTiB(stats.totalOrigGb)} TiB)
+              </span>
+            </div>
+            <p className="mt-1 text-[11px] text-[var(--muted)]">
+              41패밀리 · 13엔진 · 투기적 디코딩 9종 · 어텐션 커널 10종 · 10진법(1 TB = 1,000 GB) 실측
+            </p>
           </div>
-          <div className="mt-0.5 text-[11px] text-[var(--muted)] opacity-85">10진법 실측 (1 TB = 1,000 GB · HDD 스펙 기준)</div>
-        </div>
 
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-          <div className="text-xs font-semibold text-[var(--muted)]">아키텍처 · 추론 생태계</div>
-          <div className="mt-1 text-2xl font-extrabold">41패밀리 · 13엔진</div>
-          <div className="mt-1 text-xs text-[var(--muted)]">투기적 디코딩 9종 · 어텐션 커널 10종 · 로드맵 5트랙</div>
-        </div>
-
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-          <div className="text-xs font-semibold text-[var(--muted)]">프라이버시 &amp; 정본 다운로드</div>
-          <div className="mt-1 text-base font-bold text-[var(--ok)]">🔒 100% 클릭식 · 자동 스캔 0</div>
-          <a
-            href={`${base}${xlsxName}`}
-            download
-            className="mt-2 inline-block rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs font-semibold hover:bg-[var(--surface2)]"
-          >
-            📥 {xlsxName}
-          </a>
-        </div>
+          <div className="mt-3 flex flex-wrap gap-1.5 border-t border-[var(--border)] pt-3 text-xs">
+            <button
+              type="button"
+              onClick={() => onNavigate("catalog")}
+              className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 font-bold hover:border-[var(--accent)]"
+            >
+              📚 통합 434종 탐색
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate("workbench")}
+              className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 font-bold hover:border-[var(--accent)]"
+            >
+              🔬 워크벤치
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate("roadmap")}
+              className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 font-bold hover:border-[var(--accent)]"
+            >
+              🗺️ 로드맵
+            </button>
+            <a
+              href={`${base}${xlsxName}`}
+              download
+              className="rounded-lg border border-[var(--border)] px-2.5 py-1.5 font-semibold hover:bg-[var(--surface2)]"
+            >
+              📥 정본 Excel
+            </a>
+          </div>
+        </section>
       </div>
 
-      {/* Primary Action Shortcuts */}
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => onNavigate("rec")}
-          className="rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-bold text-[var(--on-accent)] hover:opacity-90"
-        >
-          🛠️ 내 PC 맞춤 추천 시작 →
-        </button>
-        <button type="button" onClick={() => onNavigate("workbench")} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm font-bold hover:bg-[var(--surface2)]">
-          🔬 모델 워크벤치 열기 →
-        </button>
-        <button type="button" onClick={() => onNavigate("compare")} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm font-bold hover:bg-[var(--surface2)]">
-          ⚖️ 모델 VS 비교 →
-        </button>
-        <button type="button" onClick={() => onNavigate("roadmap")} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm font-bold hover:bg-[var(--surface2)]">
-          🗺️ 아키텍처 로드맵 →
-        </button>
-      </div>
-
-      {/* Interactive Distribution Bars: Sheet Volume + Modality Share */}
-      <div className="grid gap-3 lg:grid-cols-2">
-        <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-          <div className="mb-2.5 flex items-center justify-between">
-            <h3 className="text-sm font-extrabold">📊 시트별 용량 · 종수 분포 (클릭해 시트 열기)</h3>
-            <span className="text-[11px] text-[var(--muted)]">합계 {fmtTB(stats.totalOrigGb)} TB</span>
+      {/* Synchronized Distribution Bars: Single GB <-> Count Toggle */}
+      <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-extrabold">📊 시트별 · 모달리티별 분포 (클릭 시 통합 카탈로그로 이동)</h2>
+            <p className="text-[11px] text-[var(--muted)]">
+              원본 용량 비중과 항목 수 비중을 한 번에 전환해 대용량 멀티모달·텍스트 편중을 정확히 비교할 수 있습니다.
+            </p>
           </div>
-          <div className="space-y-2">
-            {sheets.map((s) => {
-              const gb = s.rows.reduce((acc, r) => acc + r.orig_gb, 0);
-              const pct = stats.totalOrigGb > 0 ? (gb / stats.totalOrigGb) * 100 : 0;
+          <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setDistUnit("gb")}
+              aria-pressed={distUnit === "gb"}
+              className={`rounded-md px-2.5 py-1 font-bold ${
+                distUnit === "gb" ? "bg-[var(--accent)] text-[var(--on-accent)]" : "text-[var(--muted)]"
+              }`}
+            >
+              원본 용량 (TB/GB)
+            </button>
+            <button
+              type="button"
+              onClick={() => setDistUnit("count")}
+              aria-pressed={distUnit === "count"}
+              className={`rounded-md px-2.5 py-1 font-bold ${
+                distUnit === "count" ? "bg-[var(--accent)] text-[var(--on-accent)]" : "text-[var(--muted)]"
+              }`}
+            >
+              항목 수 (종)
+            </button>
+          </div>
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="space-y-1.5">
+            <div className="text-xs font-bold text-[var(--muted)]">시트별 분포 (4개 시트)</div>
+            {sheetMetrics.map(({ sheet, count, gb, gbPct, countPct }) => {
+              const pct = distUnit === "gb" ? gbPct : countPct;
+              const pctTxt = pct > 0 && pct < 0.1 ? "<0.1%" : `${pct.toFixed(1)}%`;
               return (
                 <button
-                  key={s.key}
+                  key={sheet.key}
                   type="button"
-                  onClick={() => onNavigate(s.key as SheetKey)}
+                  onClick={() => onNavigate(sheet.key as SheetKey)}
                   className="block w-full rounded-lg border border-transparent p-1.5 text-left transition hover:border-[var(--border)] hover:bg-[var(--surface2)]"
                 >
-                  <div className="flex items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
                     <span className="font-bold">
-                      {s.icon} {s.label} <span className="font-normal text-[var(--muted)]">({s.rows.length}종)</span>
+                      {sheet.icon} {sheet.label}
                     </span>
                     <span className="font-mono text-[11px] text-[var(--muted)]">
-                      {fmtTB(gb)} TB ({pct.toFixed(1)}%)
+                      {distUnit === "gb" ? `${gb < 1000 ? `${fmtGB(gb)} GB` : `${fmtTB(gb)} TB`}` : `${count}종`} ·{" "}
+                      <strong className="text-[var(--text)]">{pctTxt}</strong>
                     </span>
                   </div>
                   <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-[var(--surface2)]">
                     <div
                       className="h-full rounded-full"
-                      style={{ width: `${Math.max(pct, 1.2).toFixed(1)}%`, background: "var(--accent)" }}
+                      style={{ width: `${pct.toFixed(2)}%`, background: "var(--accent)" }}
                     />
                   </div>
                 </button>
               );
             })}
           </div>
-        </section>
 
-        <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-          <div className="mb-2.5 flex items-center justify-between">
-            <h3 className="text-sm font-extrabold">🧩 모달리티 분포 (클릭해 시트 1 필터)</h3>
-            <span className="text-[11px] text-[var(--muted)]">총 {stats.totalItems}종</span>
-          </div>
-          <div className="space-y-2">
-            {modalityEntries.map(([mod, count]) => {
-              const pct = stats.totalItems > 0 ? (count / stats.totalItems) * 100 : 0;
+          <div className="space-y-1.5">
+            <div className="text-xs font-bold text-[var(--muted)]">모달리티별 분포 (6개 모달리티)</div>
+            {modalityMetrics.map(({ mod, count, gb, gbPct, countPct }) => {
+              const pct = distUnit === "gb" ? gbPct : countPct;
+              const pctTxt = pct > 0 && pct < 0.1 ? "<0.1%" : `${pct.toFixed(1)}%`;
               return (
                 <button
                   key={mod}
                   type="button"
-                  onClick={() => onNavigateSheetWithMod("s1", mod)}
+                  onClick={() => onNavigate("catalog", { mod })}
                   className="block w-full rounded-lg border border-transparent p-1.5 text-left transition hover:border-[var(--border)] hover:bg-[var(--surface2)]"
                 >
-                  <div className="flex items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
                     <span className="font-bold">{mod}</span>
                     <span className="font-mono text-[11px] text-[var(--muted)]">
-                      {count}종 ({pct.toFixed(1)}%)
+                      {distUnit === "gb" ? `${gb < 1000 ? `${fmtGB(gb)} GB` : `${fmtTB(gb)} TB`}` : `${count}종`} ·{" "}
+                      <strong className="text-[var(--text)]">{pctTxt}</strong>
                     </span>
                   </div>
                   <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-[var(--surface2)]">
                     <div
                       className="h-full rounded-full"
-                      style={{ width: `${Math.max(pct, 1.5).toFixed(1)}%`, background: "var(--ok)" }}
+                      style={{ width: `${pct.toFixed(2)}%`, background: "var(--ok)" }}
                     />
                   </div>
                 </button>
               );
             })}
           </div>
-        </section>
-      </div>
+        </div>
+      </section>
 
-      {/* Top 10 Quick Entry for Current PC */}
+      {/* Top 10 Quick Entry (Recommended / Largest) with Net-Increment HDD Preview */}
       <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-extrabold">🏆 현재 PC 추천 Top 10 빠른 진입</h3>
-            <p className="text-xs text-[var(--muted)]">
-              {budget.effectiveGpuLabel} 기준 상위 추천 모델입니다. 클릭해 워크벤치·VS 비교로 바로 이동하세요.
-            </p>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-sm font-extrabold">
+              {topMode === "recommended" ? "🏆 현재 PC 추천 Top 10" : "💾 대용량 원본 상위 10종"}
+            </h2>
+            <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setTopMode("recommended")}
+                className={`rounded px-2 py-0.5 font-bold ${
+                  topMode === "recommended" ? "bg-[var(--accent)] text-[var(--on-accent)]" : "text-[var(--muted)]"
+                }`}
+              >
+                PC 추천 Top 10
+              </button>
+              <button
+                type="button"
+                onClick={() => setTopMode("largest")}
+                className={`rounded px-2 py-0.5 font-bold ${
+                  topMode === "largest" ? "bg-[var(--accent)] text-[var(--on-accent)]" : "text-[var(--muted)]"
+                }`}
+              >
+                대용량 Top 10
+              </button>
+            </div>
           </div>
+
           <button
             type="button"
-            onClick={() => onNavigate("rec")}
-            className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-1 text-xs font-semibold hover:border-[var(--accent)]"
+            disabled={top10Preview.newCount === 0}
+            onClick={() => onSelectBatch(top10Preview.newIds)}
+            className="rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-bold text-[var(--on-accent)] hover:opacity-90 disabled:opacity-40 tabular-nums"
           >
-            전체 {runnableCounts.ok}종 보기 →
+            {top10Preview.newCount === 0
+              ? "✅ 10종 모두 담김"
+              : `+ ${top10Preview.newCount}종 담기 (+${fmtTB(top10Preview.addedGb)} TB → ${
+                  top10Preview.afterBudget.isOver
+                    ? `⛔ ${Math.abs(top10Preview.afterBudget.remainingTb).toFixed(2)} TB 초과`
+                    : `${top10Preview.afterBudget.remainingTb.toFixed(2)} TB 남음`
+                })`}
           </button>
         </div>
+
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
@@ -234,66 +390,95 @@ export const SummaryView: React.FC<Props> = ({
                 <th className="p-2">담기</th>
                 <th className="p-2">#</th>
                 <th className="p-2">모델</th>
-                <th className="p-2">적합도</th>
+                <th className="p-2">내 PC 판정</th>
                 <th className="p-2">추천 양자화 · 엔진</th>
                 <th className="p-2 text-right">원본 GB</th>
                 <th className="p-2">분석</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
-              {top10.map(({ r, ev }, idx) => (
+              {visibleTop.map(({ r, ev }, idx) => (
                 <tr key={r.id} className="hover:bg-[var(--surface2)]">
                   <td className="p-2">
-                    <input type="checkbox" checked={selected.has(r.id)} onChange={() => onToggleSelect(r.id)} />
+                    <input
+                      type="checkbox"
+                      aria-label={`${r.model} 보관함 선택`}
+                      checked={selected.has(r.id)}
+                      onChange={() => onToggleSelect(r.id)}
+                    />
                   </td>
                   <td className="p-2 font-mono text-[var(--muted)]">{idx + 1}</td>
                   <td className="p-2">
                     <div className="flex flex-wrap items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => onOpenWorkbench(r)}
-                        className="text-left font-bold hover:text-[var(--accent)]"
-                      >
-                        {r.model}
-                      </button>
+                      {r.inf?.runnable ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenWorkbench(r)}
+                          className="text-left font-bold hover:text-[var(--accent)]"
+                        >
+                          {r.model}
+                        </button>
+                      ) : (
+                        <span className="font-bold">{r.model}</span>
+                      )}
                       <ModBadge mod={r.mod} />
                     </div>
                     <div className="text-[11px] text-[var(--muted)]">{r.cat} · {r.sub}</div>
                   </td>
-                  <td className="p-2 font-bold whitespace-nowrap">{ev.badge}</td>
+                  <td className="p-2 font-bold whitespace-nowrap">{r.inf?.runnable ? ev.badge : "보조/데이터"}</td>
                   <td className="p-2">
-                    <div className="font-semibold">{ev.quant}</div>
-                    <div className="text-[11px] text-[var(--muted)]">{ev.eng.primary}</div>
+                    {r.inf?.runnable ? (
+                      <>
+                        <div className="font-semibold">{ev.quant}</div>
+                        <div className="text-[11px] text-[var(--muted)]">{ev.eng.primary}</div>
+                      </>
+                    ) : (
+                      <span className="text-[var(--muted)]">-</span>
+                    )}
                   </td>
-                  <td className="p-2 text-right font-mono font-bold">{fmtGB(r.orig_gb)}</td>
+                  <td className="p-2 text-right font-mono font-bold tabular-nums">{fmtGB(r.orig_gb, r.sheetKey === "s4")}</td>
                   <td className="p-2 whitespace-nowrap">
-                    <div className="flex gap-1">
-                      <button
-                        type="button"
-                        onClick={() => onOpenWorkbench(r)}
-                        className="rounded-md bg-[var(--accent)] px-2 py-1 font-semibold text-[var(--on-accent)]"
-                        title="워크벤치에서 분석"
-                      >
-                        🔬
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onAddCompare(r)}
-                        className="rounded-md border border-[var(--border)] px-2 py-1 font-semibold"
-                        title="VS 비교에 추가"
-                      >
-                        ⚖️
-                      </button>
-                    </div>
+                    {r.inf?.runnable ? (
+                      <div className="flex gap-1">
+                        <button
+                          type="button"
+                          onClick={() => onOpenWorkbench(r)}
+                          className="rounded-md bg-[var(--accent)] px-2 py-1 font-semibold text-[var(--on-accent)]"
+                          aria-label={`${r.model} 워크벤치`}
+                        >
+                          🔬
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onAddCompare(r)}
+                          className="rounded-md border border-[var(--border)] px-2 py-1 font-semibold"
+                          aria-label={`${r.model} VS 비교 추가`}
+                        >
+                          ⚖️
+                        </button>
+                      </div>
+                    ) : null}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+
+        {activeTop10.length > 5 && (
+          <div className="mt-2.5 flex justify-center">
+            <button
+              type="button"
+              onClick={() => setShowAllTop10((v) => !v)}
+              className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-1 text-xs font-semibold hover:border-[var(--accent)]"
+            >
+              {showAllTop10 ? "상위 5개만 접기 ▴" : "나머지 5개 더 보기 (Top 10 전체) ▾"}
+            </button>
+          </div>
+        )}
       </section>
 
-      {/* Sheet Breakdown Table */}
+      {/* Sheet Breakdown Table + Decimal vs TiB Guide */}
       <div className="overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--surface)]">
         <table className="w-full border-collapse text-left text-sm">
           <thead>
@@ -307,14 +492,20 @@ export const SummaryView: React.FC<Props> = ({
               <th className="p-3 text-right">선택됨</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[var(--border)]">
+          <tbody className="divide-y divide-[var(--border)] tabular-nums">
             {sheets.map((s) => {
               const gb = s.rows.reduce((acc, r) => acc + r.orig_gb, 0);
               const selCnt = s.rows.filter((r) => selected.has(r.id)).length;
               return (
-                <tr key={s.key} className="cursor-pointer hover:bg-[var(--surface2)]" onClick={() => onNavigate(s.key as SheetKey)}>
+                <tr key={s.key} className="hover:bg-[var(--surface2)]">
                   <td className="p-3 font-bold">
-                    {s.icon} {s.label}
+                    <button
+                      type="button"
+                      onClick={() => onNavigate(s.key as SheetKey)}
+                      className="text-left hover:text-[var(--accent)] hover:underline"
+                    >
+                      {s.icon} {s.label}
+                    </button>
                   </td>
                   <td className="p-3 text-xs text-[var(--muted)]">{s.desc}</td>
                   <td className="p-3 text-right font-semibold">{s.rows.length}종</td>

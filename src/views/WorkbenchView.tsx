@@ -15,6 +15,7 @@ import {
   getHwBudget,
   getRepoId,
   isLlmRole,
+  isMediaRole,
 } from "@core/presets";
 import type {
   CatalogRow,
@@ -26,7 +27,9 @@ import type {
 } from "@core/types";
 import { ModBadge, PrecBadge } from "@components/Badges";
 import { BlueprintSvg } from "@components/BlueprintSvg";
+import { CompletionMeter } from "@components/CompletionMeter";
 import { ContextCurveChart } from "@components/ContextCurveChart";
+import { MemoryStackBar } from "@components/MemoryStackBar";
 
 const FEATURED_MODELS = [
   "Mistral 5 Flash (NemoChonk-Flash)",
@@ -84,6 +87,7 @@ export const WorkbenchView: React.FC<Props> = ({
 }) => {
   const [stageIdx, setStageIdx] = useState(0);
   const [cmdIdx, setCmdIdx] = useState(0);
+  const [showFeatured, setShowFeatured] = useState(false);
 
   const runnableRows = useMemo(() => allRows.filter((r) => r.inf?.runnable), [allRows]);
   const byName = useMemo(() => Object.fromEntries(runnableRows.map((r) => [r.model, r])), [runnableRows]);
@@ -220,10 +224,17 @@ export const WorkbenchView: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* Quick Model Switcher Pills */}
+        {/* Compact Quick Model Switcher (Collapsible to keep hero above the fold) */}
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-bold text-[var(--muted)]">주요 모델:</span>
-          {FEATURED_MODELS.map((name) => byName[name])
+          <button
+            type="button"
+            onClick={() => setShowFeatured((v) => !v)}
+            className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-0.5 text-[11px] font-bold hover:border-[var(--accent)]"
+          >
+            {showFeatured ? "주요 모델 접기 ▴" : "주요 대표 모델 ▾"}
+          </button>
+          {(showFeatured ? FEATURED_MODELS : FEATURED_MODELS.slice(0, 4))
+            .map((name) => byName[name])
             .filter(Boolean)
             .map((r) => (
               <button
@@ -317,6 +328,21 @@ export const WorkbenchView: React.FC<Props> = ({
           {perf.kind !== "unsupported" && (
             <span className={`badge ${perf.bottleneck.cls}`}>{perf.bottleneck.label}</span>
           )}
+        </div>
+
+        {/* Wave 2 Killer UX #2 & #4: Unified TTFT+N Completion Meter + 5-Segment Memory Stack Bar */}
+        <div className="grid gap-2.5 lg:grid-cols-2">
+          {perf.kind === "llm" && (
+            <CompletionMeter
+              perf={perf}
+              ctx={cfg.ctx}
+              engineName={cfg.engine.name}
+              onSelectSafePrompt={(p) => onChangeOverrides({ ...overrides, wbPromptLen: p })}
+            />
+          )}
+          <div className={perf.kind === "llm" ? "" : "lg:col-span-2"}>
+            <MemoryStackBar perf={perf} simHw={cfg.simHw} isMedia={isMediaRole(row.inf.role)} />
+          </div>
         </div>
       </section>
 
@@ -461,12 +487,21 @@ export const WorkbenchView: React.FC<Props> = ({
             <tbody className="divide-y divide-[var(--border)]">
               {matrix.map((m) => {
                 const isAct = m.cand.id === cfg.quant.id;
+                const isBlocked = m.fitStatus === "blocked";
                 const differsFromActive = isAct && (m.bestEng.id !== cfg.engineId || cfg.scenario.id !== "my_rig");
                 return (
                   <tr
                     key={m.cand.id}
-                    onClick={() => pickQuant(m.cand.id)}
-                    className={`cursor-pointer transition ${isAct ? "bg-[var(--accent-soft)]" : "hover:bg-[var(--surface2)]"}`}
+                    onClick={() => {
+                      if (!isBlocked) pickQuant(m.cand.id);
+                    }}
+                    className={`transition ${
+                      isBlocked
+                        ? "cursor-not-allowed opacity-55"
+                        : isAct
+                          ? "cursor-pointer bg-[var(--accent-soft)]"
+                          : "cursor-pointer hover:bg-[var(--surface2)]"
+                    }`}
                   >
                     <td className="p-2.5 font-bold">
                       {isAct ? "▶ " : ""}
@@ -528,7 +563,7 @@ export const WorkbenchView: React.FC<Props> = ({
               {isLlm && (
                 <div className="flex flex-wrap items-center gap-1 text-xs">
                   <span className="font-bold text-[var(--muted)]">프롬프트 길이:</span>
-                  {PROMPT_LEN_OPTS.map((opt) => (
+                  {PROMPT_LEN_OPTS.filter((opt) => opt.v <= Math.max(8192, (row.inf.max_ctx_k || 128) * 1024)).map((opt) => (
                     <button
                       key={opt.v}
                       type="button"

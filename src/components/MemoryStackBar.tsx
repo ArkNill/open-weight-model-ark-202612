@@ -1,0 +1,134 @@
+import React from "react";
+import { fmtRam, getHwBudget } from "@core/presets";
+import type { HwSpec, PerfResult } from "@core/types";
+
+interface Props {
+  perf: PerfResult;
+  simHw: HwSpec;
+  compact?: boolean;
+  isMedia?: boolean;
+}
+
+export const MemoryStackBar: React.FC<Props> = ({ perf, simHw, compact = false, isMedia = false }) => {
+  const budget = getHwBudget(simHw);
+  const wGb = Math.max(0, perf.vramWeightGb || 0);
+  const kvGb = Math.max(0, perf.vramKvGb || 0);
+  const spGb = Math.max(0, perf.vramSpecGb || 0);
+  const ramGb = Math.max(0, perf.ramOffloadGb || 0);
+  const ssdGb = Math.max(0, perf.ssdSpillGb || 0);
+  const total = wGb + kvGb + spGb + ramGb + ssdGb;
+
+  if (!Number.isFinite(total) || total <= 0) {
+    return (
+      <div className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-2 text-xs text-[var(--muted)]">
+        추정 적재 구성: 산출 불가
+      </div>
+    );
+  }
+
+  const segments = [
+    {
+      key: "vram_w",
+      label: budget.isUnified ? "GPU 풀 가중치" : "VRAM 가중치",
+      gb: wGb,
+      color: "var(--accent)",
+      cls: "",
+    },
+    {
+      key: "vram_kv",
+      label: isMedia ? "활성·VAE/작업" : "KV 캐시",
+      gb: kvGb,
+      color: "#22d3ee",
+      cls: "",
+    },
+    {
+      key: "vram_sp",
+      label: "투기/보조",
+      gb: spGb,
+      color: "#a78bfa",
+      cls: "",
+    },
+    {
+      key: "ram",
+      label: "RAM 오프로드",
+      gb: ramGb,
+      color: "var(--warn)",
+      cls: "",
+    },
+    {
+      key: "ssd",
+      label: "NVMe 스필",
+      gb: ssdGb,
+      color: "var(--err)",
+      cls: "nvme-hatch",
+    },
+  ].filter((s) => s.gb > 0.01);
+
+  const vramSum = wGb + kvGb + spGb;
+  const vramBudgetNote = budget.isCpuOnly
+    ? `CPU 전용 · 가용 RAM ~${budget.usableRam.toFixed(0)}G`
+    : budget.isUnified
+      ? `통합 메모리 ${fmtRam(budget.ramTotal)} (GPU 할당 ~${budget.usableVram.toFixed(0)}G)`
+      : `가용 VRAM ~${budget.usableVram.toFixed(1)}G · 가용 RAM ~${budget.usableRam.toFixed(0)}G`;
+
+  return (
+    <div className={`rounded-xl border border-[var(--border)] bg-[var(--surface2)] ${compact ? "p-2.5" : "p-3"} text-xs`}>
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <span className="font-bold">
+          🧱 추정 적재 구성 <span className="font-mono tabular-nums text-[var(--muted)]">(합계 {total.toFixed(1)} GB)</span>
+        </span>
+        {!compact && <span className="text-[11px] text-[var(--muted)]">{vramBudgetNote}</span>}
+      </div>
+
+      {/* 5-segment 100% composition bar (exact proportion, no fake minimum widths) */}
+      <div
+        className="mt-1.5 flex h-3 w-full overflow-hidden rounded-full bg-[var(--surface)]"
+        role="img"
+        aria-label={`적재 구성 총 ${total.toFixed(1)}GB: ${segments.map((s) => `${s.label} ${s.gb.toFixed(1)}GB`).join(", ")}`}
+      >
+        {segments.map((s) => {
+          const pct = (s.gb / total) * 100;
+          return (
+            <div
+              key={s.key}
+              className={`h-full ${s.cls}`}
+              style={{ width: `${pct.toFixed(2)}%`, backgroundColor: s.cls ? undefined : s.color }}
+              title={`${s.label}: ${s.gb.toFixed(2)} GB (${pct.toFixed(1)}%)`}
+            />
+          );
+        })}
+      </div>
+
+      {/* Color-independent numeric legend */}
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] tabular-nums">
+        {segments.map((s) => (
+          <span key={s.key} className="inline-flex items-center gap-1">
+            <span
+              className={`inline-block h-2.5 w-2.5 rounded-xs ${s.cls}`}
+              style={{ backgroundColor: s.cls ? undefined : s.color }}
+            />
+            <span className="text-[var(--muted)]">{s.label}</span>
+            <strong>{s.gb.toFixed(1)}G</strong>
+          </span>
+        ))}
+      </div>
+
+      {!compact && (
+        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-1.5 text-[11px] text-[var(--muted)] tabular-nums">
+          <span>
+            {budget.isCpuOnly
+              ? `RAM 적재 ${ramGb.toFixed(1)}G / 가용 ~${budget.usableRam.toFixed(0)}G`
+              : budget.isUnified
+                ? `통합 풀 적재 ${vramSum.toFixed(1)}G / GPU 할당 ~${budget.usableVram.toFixed(0)}G`
+                : `VRAM ${vramSum.toFixed(1)}G / ~${budget.usableVram.toFixed(1)}G · RAM ${ramGb.toFixed(1)}G / ~${budget.usableRam.toFixed(0)}G`}
+          </span>
+          {ssdGb > 0.1 && (
+            <span className="font-bold text-[var(--err)]">
+              ⚠ NVMe 스필 {ssdGb.toFixed(1)}G (디스크 스트리밍 병목)
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
