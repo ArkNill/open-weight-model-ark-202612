@@ -53,6 +53,7 @@ import {
   replaceCompareSlot,
 } from "../compare";
 import {
+  activePresetId,
   buildHfDownloadScript,
   buildSelectedCsv,
   buildSelectionExportJson,
@@ -70,6 +71,7 @@ import {
   fmtTiB,
   getGatedKind,
   getHfLinkLabel,
+  getHwBudget,
   HW_PRESET_BY_ID,
   HW_PRESETS,
   isHfSearchUrl,
@@ -77,6 +79,7 @@ import {
   matchRowSearch,
   parseSelectionImportJson,
   PLATFORMS,
+  RAM_OPTS,
 } from "../presets";
 import { scanForbiddenApis, scanForbiddenAssetRequests, scanPublicLeaks } from "../privacyGuard";
 import type { CatalogRow, CatalogV3, TaxonomyV3 } from "../types";
@@ -776,6 +779,140 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
     expect(diffPlan.addedIds).toEqual([ds41.id]);
     const fixes = findSingleRemovalFixes([gemma31, ds41], 1100, 1);
     expect(fixes.map((r) => r.id)).toContain(ds41.id);
+  });
+
+  it("supports NVIDIA Blackwell UMA (DGX Spark, 2x Cluster, RTX Spark, Jetson Thor) and expanded Mac/Strix UMA devices", () => {
+    // 1) Every preset has a Roofline profile and valid RAM option (no blank dropdowns)
+    const ramSet = new Set<number>(RAM_OPTS);
+    for (const p of HW_PRESETS) {
+      expect(taxonomy.hwRoofline[p.id], `Missing hwRoofline for preset ${p.id}`).toBeDefined();
+      expect(ramSet.has(p.hw.ram), `Missing RAM_OPTS entry ${p.hw.ram} for preset ${p.id}`).toBe(true);
+    }
+
+    // 2) Same-capacity NVIDIA UMA presets (DGX Spark 128G vs RTX Spark 128G vs Jetson Thor 128G) stay distinct
+    const dgx = HW_PRESET_BY_ID["dgx_spark"].hw;
+    const dgx2 = HW_PRESET_BY_ID["dgx_spark_x2"].hw;
+    const rtx128 = HW_PRESET_BY_ID["rtx_spark128"].hw;
+    const rtx64 = HW_PRESET_BY_ID["rtx_spark64"].hw;
+    const thor = HW_PRESET_BY_ID["jetson_thor"].hw;
+    expect(activePresetId(dgx)).toBe("dgx_spark");
+    expect(activePresetId(rtx128)).toBe("rtx_spark128");
+    expect(activePresetId(thor)).toBe("jetson_thor");
+    expect(activePresetId(dgx2)).toBe("dgx_spark_x2");
+
+    // URL deep-link round-trip preserves DGX Spark vs RTX Spark identity
+    expect(parseHashRoute(buildHashRoute({ view: "rec", hw: rtx128 }), rowsById).hwPresetId).toBe("rtx_spark128");
+    expect(parseHashRoute(buildHashRoute({ view: "rec", hw: dgx }), rowsById).hwPresetId).toBe("dgx_spark");
+    expect(parseHashRoute(buildHashRoute({ view: "rec", hw: dgx2 }), rowsById).hwPresetId).toBe("dgx_spark_x2");
+
+    // 3) No double-counting of unified memory pool
+    const dgxBudget = getHwBudget(dgx);
+    expect(dgxBudget.isUnified).toBe(true);
+    expect(dgxBudget.usableTotal).toBe(dgxBudget.usableVram);
+    expect(dgxBudget.usableVram).toBeGreaterThan(100);
+    expect(dgxBudget.usableVram).toBeLessThan(120);
+
+    // 4) RTX Spark 128G (300 GB/s) decodes faster than DGX Spark 128G (273 GB/s), and 2x DGX Spark scales faster still
+    const gemma31 = runnableRows.find((r) => r.slug === "gemma-4-31b-instruct")!;
+    const cfgDgx = resolveWorkbenchConfig(
+      gemma31,
+      dgx,
+      { wbScenario: "my_rig", wbEngine: "vllm", wbQuantId: "nvfp4", wbKv: "FP8", wbSpec: "none", wbAttn: "auto", wbPromptLen: 8192 },
+      taxonomy,
+    )!;
+    const cfgRtx = resolveWorkbenchConfig(
+      gemma31,
+      rtx128,
+      { wbScenario: "my_rig", wbEngine: "vllm", wbQuantId: "nvfp4", wbKv: "FP8", wbSpec: "none", wbAttn: "auto", wbPromptLen: 8192 },
+      taxonomy,
+    )!;
+    const cfgDgx2 = resolveWorkbenchConfig(
+      gemma31,
+      dgx2,
+      { wbScenario: "my_rig", wbEngine: "vllm", wbQuantId: "nvfp4", wbKv: "FP8", wbSpec: "none", wbAttn: "auto", wbPromptLen: 8192 },
+      taxonomy,
+    )!;
+    // sm_120 desktop-only engines (basalt/infernix) are excluded on nvidia_uma
+    expect(cfgDgx.quantCompatEngines).not.toContain("basalt");
+    expect(cfgDgx.quantCompatEngines).not.toContain("infernix");
+    expect(cfgDgx.engineId).toBe("vllm");
+
+    const perfDgx = estimatePerformance(gemma31, cfgDgx, taxonomy);
+    const perfRtx = estimatePerformance(gemma31, cfgRtx, taxonomy);
+    const perfDgx2 = estimatePerformance(gemma31, cfgDgx2, taxonomy);
+    expect(perfDgx.kind).toBe("llm");
+    expect(perfRtx.kind).toBe("llm");
+    expect(perfDgx2.kind).toBe("llm");
+    if (perfDgx.kind === "llm" && perfRtx.kind === "llm" && perfDgx2.kind === "llm") {
+      expect(perfRtx.decodeTps).toBeGreaterThan(perfDgx.decodeTps);
+      expect(perfDgx2.decodeTps).toBeGreaterThan(perfRtx.decodeTps);
+      expect(perfDgx.bottleneck.label).toContain("통합메모리(UMA)");
+    }
+
+    // 5) CLI guards for UMA: 0.85 utilization cap, WSL2 note on RTX Spark, TP=2 on 2x DGX Spark
+    const cmdDgx = buildWorkbenchCommands(gemma31, cfgDgx, perfDgx, taxonomy)[0].code;
+    const cmdRtx = buildWorkbenchCommands(gemma31, cfgRtx, perfRtx, taxonomy)[0].code;
+    const cmdDgx2 = buildWorkbenchCommands(gemma31, cfgDgx2, perfDgx2, taxonomy)[0].code;
+    expect(cmdDgx).toContain("--gpu-memory-utilization 0.85");
+    expect(cmdRtx).toContain("WSL2");
+    expect(cmdDgx2).toContain("--tensor-parallel-size 2");
+
+    // 6) Expanded Mac & Strix Halo UMA presets + DGX Spark up to 8x & Mac TB5 up to 4x clustering
+    for (const id of [
+      "mac24",
+      "mac48",
+      "mac96",
+      "mac256",
+      "strix64",
+      "rtx_spark64",
+      "dgx_spark_x4",
+      "dgx_spark_x8",
+      "mac_tb_256",
+      "mac_tb_512",
+      "mac_tb_1t",
+      "mac_tb_2t",
+    ]) {
+      const p = HW_PRESET_BY_ID[id];
+      expect(p, `Missing preset ${id}`).toBeDefined();
+      expect(getHwBudget(p.hw).isUnified).toBe(true);
+      expect(activePresetId(p.hw)).toBe(id);
+      expect(parseHashRoute(buildHashRoute({ view: "rec", hw: p.hw }), rowsById).hwPresetId).toBe(id);
+      expect(evaluateModel(gemma31, p.hw, taxonomy).status).not.toBe("na");
+    }
+    expect(rtx64.ram).toBe(64);
+
+    // 7) 8x DGX Spark (1TB) scales beyond 4x (512G) and emits TP=8; 4x Mac TB5 emits mlx.launch --backend jaccl
+    const dgx4 = HW_PRESET_BY_ID["dgx_spark_x4"].hw;
+    const dgx8 = HW_PRESET_BY_ID["dgx_spark_x8"].hw;
+    const cfgDgx4 = resolveWorkbenchConfig(
+      gemma31,
+      dgx4,
+      { wbScenario: "my_rig", wbEngine: "vllm", wbQuantId: "nvfp4", wbKv: "FP8", wbSpec: "none", wbAttn: "auto", wbPromptLen: 8192 },
+      taxonomy,
+    )!;
+    const cfgDgx8 = resolveWorkbenchConfig(
+      gemma31,
+      dgx8,
+      { wbScenario: "my_rig", wbEngine: "vllm", wbQuantId: "nvfp4", wbKv: "FP8", wbSpec: "none", wbAttn: "auto", wbPromptLen: 8192 },
+      taxonomy,
+    )!;
+    const perfDgx4 = estimatePerformance(gemma31, cfgDgx4, taxonomy);
+    const perfDgx8 = estimatePerformance(gemma31, cfgDgx8, taxonomy);
+    if (perfDgx4.kind === "llm" && perfDgx8.kind === "llm") {
+      expect(perfDgx8.decodeTps).toBeGreaterThan(perfDgx4.decodeTps);
+    }
+    expect(buildWorkbenchCommands(gemma31, cfgDgx8, perfDgx8, taxonomy)[0].code).toContain("--tensor-parallel-size 8");
+
+    const macTb4 = HW_PRESET_BY_ID["mac_tb_2t"].hw;
+    const cfgMacTb4 = resolveWorkbenchConfig(
+      gemma31,
+      macTb4,
+      { wbScenario: "my_rig", wbEngine: "mlx", wbQuantId: "mlx8", wbKv: null, wbSpec: "none", wbAttn: "auto", wbPromptLen: 8192 },
+      taxonomy,
+    )!;
+    const cmdMacTb4 = buildWorkbenchCommands(gemma31, cfgMacTb4, estimatePerformance(gemma31, cfgMacTb4, taxonomy), taxonomy)[0].code;
+    expect(cmdMacTb4).toContain("mlx.launch");
+    expect(cmdMacTb4).toContain("--backend jaccl");
   });
 
   it("passes strict zero-privacy-leak, zero-hardware-probing & zero-3rd-party-asset gates", () => {

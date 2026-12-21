@@ -3,7 +3,7 @@
 export type SheetKey = "s1" | "s2" | "s3" | "s4";
 export type Modality = "3D/비전" | "과학/바이오" | "멀티모달" | "음성" | "이미지/영상" | "텍스트";
 export type PrecisionGroup = "bf16" | "compound" | "dataset" | "native" | "unreleased";
-export type PlatformId = "blackwell" | "ada" | "ampere" | "apple" | "amd_gpu" | "amd_apu" | "cpu";
+export type PlatformId = "blackwell" | "ada" | "ampere" | "nvidia_uma" | "apple" | "amd_gpu" | "amd_apu" | "cpu";
 export type ModeId = "balanced" | "speed" | "quality";
 export type ScenarioId = "extreme" | "sweet" | "my_rig" | "optimal";
 export type WorkbenchSubTab = "scenarios" | "quants" | "perf" | "options" | "blueprint";
@@ -282,11 +282,12 @@ export interface HwSpec {
   ram: number;
   ctx: number;
   mode: ModeId;
+  profile?: string;
 }
 
 export interface HwPreset {
   id: string;
-  grp: "desktop" | "server" | "unified";
+  grp: "desktop" | "server" | "unified" | "apple";
   label: string;
   sub: string;
   hw: HwSpec;

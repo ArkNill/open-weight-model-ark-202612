@@ -71,7 +71,7 @@ interface Props {
   onNotify?: (msg: string) => void;
 }
 
-const QUICK_PRESET_IDS = ["rtx24", "rtx5090", "mac128"] as const;
+const QUICK_PRESET_IDS = ["rtx24", "rtx5090", "dgx_spark", "mac128"] as const;
 
 function isSameHw(a: HwSpec, b: HwSpec): boolean {
   return (
@@ -80,7 +80,8 @@ function isSameHw(a: HwSpec, b: HwSpec): boolean {
     a.gpus === b.gpus &&
     a.ram === b.ram &&
     a.ctx === b.ctx &&
-    a.mode === b.mode
+    a.mode === b.mode &&
+    (a.profile || "") === (b.profile || "")
   );
 }
 
@@ -181,7 +182,7 @@ export const RecommenderView: React.FC<Props> = ({
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState<RecSortMode>("rank");
   const [showLimit, setShowLimit] = useState(120);
-  const [showAllPresets, setShowAllPresets] = useState(false);
+  const [showAllPresets, setShowAllPresets] = useState(true);
   const [showStacks, setShowStacks] = useState(true);
   const [stackFromResults, setStackFromResults] = useState(false);
   const [showMobileDomains, setShowMobileDomains] = useState(false);
@@ -484,11 +485,19 @@ export const RecommenderView: React.FC<Props> = ({
               aria-label="가상 업그레이드 PC 비교 선택"
             >
               <option value="">비교할 PC 선택 (적용 전 미리보기)...</option>
-              {HW_PRESETS.filter((p) => p.id !== curPid).map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label} ({p.sub})
-                </option>
-              ))}
+              {PRESET_GROUPS.map((grp) => {
+                const items = HW_PRESETS.filter((p) => p.grp === grp.id && p.id !== curPid);
+                if (!items.length) return null;
+                return (
+                  <optgroup key={grp.id} label={grp.label}>
+                    {items.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.label} ({p.sub})
+                      </option>
+                    ))}
+                  </optgroup>
+                );
+              })}
             </select>
           </div>
         </div>
@@ -799,12 +808,12 @@ export const RecommenderView: React.FC<Props> = ({
           </div>
         )}
 
-        {/* Collapsible Full 25 Presets & Custom Hardware Controls */}
+        {/* Collapsible Full Presets & Custom Hardware Controls (Expanded by Default) */}
         {showAllPresets && (
           <div className="space-y-3 border-t border-[var(--border)] pt-3">
             <div className="space-y-2">
               {PRESET_GROUPS.map((grp) => (
-                <div key={grp.id} className="grid items-start gap-1.5 sm:grid-cols-[9.5rem_1fr]">
+                <div key={grp.id} className="grid items-start gap-1.5 sm:grid-cols-[10.5rem_1fr]">
                   <span className="pt-1 text-xs font-bold text-[var(--muted)]">{grp.label}</span>
                   <div className="flex flex-wrap items-center gap-1.5">
                     {HW_PRESETS.filter((p) => p.grp === grp.id).map((p) => (
@@ -812,6 +821,7 @@ export const RecommenderView: React.FC<Props> = ({
                         key={p.id}
                         type="button"
                         onClick={() => onChangeHw({ ...p.hw })}
+                        title={`${p.label} · ${p.sub}`}
                         className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
                           curPid === p.id
                             ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
@@ -831,7 +841,18 @@ export const RecommenderView: React.FC<Props> = ({
                 <span className="font-bold text-[var(--muted)]">플랫폼</span>
                 <select
                   value={hw.plat}
-                  onChange={(e) => onChangeHw({ ...hw, plat: e.target.value as HwSpec["plat"] })}
+                  onChange={(e) => {
+                    const nextPlat = e.target.value as HwSpec["plat"];
+                    const nextInfo = PLAT_BY_ID[nextPlat];
+                    if (nextInfo.unified) {
+                      onChangeHw({ ...hw, plat: nextPlat, gpus: 1, vram: hw.ram, profile: undefined });
+                    } else if (nextInfo.cpuOnly) {
+                      onChangeHw({ ...hw, plat: nextPlat, gpus: 1, vram: 0, profile: undefined });
+                    } else {
+                      const validVram = (VRAM_OPTS as readonly number[]).includes(hw.vram) ? hw.vram : 24;
+                      onChangeHw({ ...hw, plat: nextPlat, vram: validVram, profile: undefined });
+                    }
+                  }}
                   className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-1.5"
                 >
                   {PLATFORMS.map((p) => (
@@ -848,7 +869,7 @@ export const RecommenderView: React.FC<Props> = ({
                     <span className="font-bold text-[var(--muted)]">GPU당 VRAM</span>
                     <select
                       value={hw.vram}
-                      onChange={(e) => onChangeHw({ ...hw, vram: Number(e.target.value) })}
+                      onChange={(e) => onChangeHw({ ...hw, vram: Number(e.target.value), profile: undefined })}
                       className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-1.5"
                     >
                       {VRAM_OPTS.map((v) => (
@@ -862,7 +883,7 @@ export const RecommenderView: React.FC<Props> = ({
                     <span className="font-bold text-[var(--muted)]">GPU 개수</span>
                     <select
                       value={hw.gpus}
-                      onChange={(e) => onChangeHw({ ...hw, gpus: Number(e.target.value) })}
+                      onChange={(e) => onChangeHw({ ...hw, gpus: Number(e.target.value), profile: undefined })}
                       className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-1.5"
                     >
                       {GPU_CNT_OPTS.map((g) => (
@@ -875,11 +896,55 @@ export const RecommenderView: React.FC<Props> = ({
                 </>
               )}
 
+              {(hw.plat === "nvidia_uma" || hw.plat === "apple") && (
+                <label className="flex flex-col gap-1">
+                  <span className="font-bold text-[var(--muted)]">
+                    {hw.plat === "apple" ? "클러스터 (TB5 최대 4대)" : "클러스터 (최대 8대)"}
+                  </span>
+                  <select
+                    value={hw.gpus}
+                    onChange={(e) => {
+                      const nextNodes = Number(e.target.value);
+                      const prevNodes = Math.max(1, hw.gpus || 1);
+                      const perNodeRam = hw.ram / prevNodes;
+                      const scaledRam = Math.round(perNodeRam * nextNodes);
+                      const nextRam = (RAM_OPTS as readonly number[]).includes(scaledRam) ? scaledRam : hw.ram;
+                      onChangeHw({ ...hw, gpus: nextNodes, ram: nextRam, vram: nextRam, profile: undefined });
+                    }}
+                    className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-1.5"
+                  >
+                    {hw.plat === "apple" ? (
+                      <>
+                        <option value={1}>1× 단일 Mac</option>
+                        <option value={2}>2× TB5 클러스터</option>
+                        <option value={3}>3× TB5 클러스터</option>
+                        <option value={4}>4× TB5 풀메시 (최대)</option>
+                      </>
+                    ) : (
+                      <>
+                        <option value={1}>1× 단일 노드</option>
+                        <option value={2}>2× 클러스터 (DAC)</option>
+                        <option value={4}>4× 클러스터 (스위치)</option>
+                        <option value={8}>8× 클러스터 (최대)</option>
+                      </>
+                    )}
+                  </select>
+                </label>
+              )}
+
               <label className="flex flex-col gap-1">
                 <span className="font-bold text-[var(--muted)]">{platInfo.unified ? "통합 메모리" : "시스템 RAM"}</span>
                 <select
                   value={hw.ram}
-                  onChange={(e) => onChangeHw({ ...hw, ram: Number(e.target.value) })}
+                  onChange={(e) => {
+                    const nextRam = Number(e.target.value);
+                    onChangeHw({
+                      ...hw,
+                      ram: nextRam,
+                      vram: platInfo.unified ? nextRam : hw.vram,
+                      profile: undefined,
+                    });
+                  }}
                   className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-1.5"
                 >
                   {RAM_OPTS.map((r) => (

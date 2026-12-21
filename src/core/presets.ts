@@ -36,14 +36,31 @@ export const HW_PRESETS: HwPreset[] = [
   { id: "h200x8", grp: "server", label: "8×H200/B200 (1.1TB+)", sub: "141G×8 · 풀뱅 2TB", hw: { plat: "blackwell", vram: 141, gpus: 8, ram: 2048, ctx: 131072, mode: "balanced" } },
   { id: "epyc_5090", grp: "server", label: "5090 32G + 풀뱅 1TB", sub: "초대형 MoE 오프로드", hw: { plat: "blackwell", vram: 32, gpus: 1, ram: 1024, ctx: 65536, mode: "quality" } },
   { id: "epyc_cpu2t", grp: "server", label: "EPYC 풀뱅 2TB (CPU)", sub: "무GPU 초거대 MoE 서버", hw: { plat: "cpu", vram: 0, gpus: 1, ram: 2048, ctx: 32768, mode: "balanced" } },
-  // Tier 3: 통합 메모리 · CPU
-  { id: "mac36", grp: "unified", label: "Mac 36G", sub: "Apple 통합 · MLX", hw: { plat: "apple", vram: 36, gpus: 1, ram: 36, ctx: 32768, mode: "balanced" } },
-  { id: "mac64", grp: "unified", label: "Mac 64G", sub: "Apple 통합 · MLX", hw: { plat: "apple", vram: 64, gpus: 1, ram: 64, ctx: 32768, mode: "balanced" } },
-  { id: "mac128", grp: "unified", label: "Mac 128G", sub: "Apple 통합 · MLX", hw: { plat: "apple", vram: 128, gpus: 1, ram: 128, ctx: 65536, mode: "balanced" } },
-  { id: "mac192", grp: "unified", label: "Mac 192G", sub: "Studio 통합 · MLX", hw: { plat: "apple", vram: 192, gpus: 1, ram: 192, ctx: 65536, mode: "balanced" } },
-  { id: "mac512", grp: "unified", label: "Mac 512G", sub: "Ultra 통합 · 초대형MoE", hw: { plat: "apple", vram: 512, gpus: 1, ram: 512, ctx: 65536, mode: "balanced" } },
-  { id: "strix128", grp: "unified", label: "Strix Halo 128G", sub: "AMD 통합 · Vulkan/ROCm", hw: { plat: "amd_apu", vram: 128, gpus: 1, ram: 128, ctx: 32768, mode: "balanced" } },
+  // Tier 3: NVIDIA · AMD 통합메모리(UMA) · CPU
+  { id: "dgx_spark", grp: "unified", label: "DGX Spark 128G", sub: "GB10 UMA · 273 GB/s · Linux", hw: { plat: "nvidia_uma", vram: 128, gpus: 1, ram: 128, ctx: 65536, mode: "balanced", profile: "dgx_spark" } },
+  { id: "dgx_spark_x2", grp: "unified", label: "2×DGX Spark (256G)", sub: "GB10×2 · ConnectX-7 RDMA", hw: { plat: "nvidia_uma", vram: 128, gpus: 2, ram: 256, ctx: 131072, mode: "balanced", profile: "dgx_spark_x2" } },
+  { id: "dgx_spark_x4", grp: "unified", label: "4×DGX Spark (512G)", sub: "GB10×4 · ConnectX-7 스위치", hw: { plat: "nvidia_uma", vram: 128, gpus: 4, ram: 512, ctx: 131072, mode: "balanced", profile: "dgx_spark_x4" } },
+  { id: "dgx_spark_x8", grp: "unified", label: "8×DGX Spark (1TB)", sub: "GB10×8 · 최대 클러스터", hw: { plat: "nvidia_uma", vram: 128, gpus: 8, ram: 1024, ctx: 131072, mode: "balanced", profile: "dgx_spark_x8" } },
+  { id: "rtx_spark64", grp: "unified", label: "RTX Spark 64G", sub: "N1X UMA · 300 GB/s · Win ARM", hw: { plat: "nvidia_uma", vram: 64, gpus: 1, ram: 64, ctx: 32768, mode: "balanced", profile: "rtx_spark64" } },
+  { id: "rtx_spark128", grp: "unified", label: "RTX Spark 128G", sub: "N1X UMA · 300 GB/s · Win ARM", hw: { plat: "nvidia_uma", vram: 128, gpus: 1, ram: 128, ctx: 65536, mode: "balanced", profile: "rtx_spark128" } },
+  { id: "jetson_thor", grp: "unified", label: "Jetson Thor 128G", sub: "Blackwell T5000 · 273 GB/s", hw: { plat: "nvidia_uma", vram: 128, gpus: 1, ram: 128, ctx: 65536, mode: "balanced", profile: "jetson_thor" } },
+  { id: "strix64", grp: "unified", label: "Strix Halo 64G", sub: "AMD 통합 · 256 GB/s", hw: { plat: "amd_apu", vram: 64, gpus: 1, ram: 64, ctx: 32768, mode: "balanced" } },
+  { id: "strix128", grp: "unified", label: "Strix Halo 128G", sub: "AMD 통합 · 256 GB/s", hw: { plat: "amd_apu", vram: 128, gpus: 1, ram: 128, ctx: 32768, mode: "balanced" } },
   { id: "cpu128", grp: "unified", label: "CPU + RAM 128G", sub: "GPU 없음 · 오프로드", hw: { plat: "cpu", vram: 0, gpus: 1, ram: 128, ctx: 16384, mode: "balanced" } },
+  // Tier 4: Apple Silicon 통합메모리 (Mac UMA · Thunderbolt 5 최대 4노드 클러스터)
+  { id: "mac24", grp: "apple", label: "Mac 24G", sub: "M4/M5 기본 · MLX", hw: { plat: "apple", vram: 24, gpus: 1, ram: 24, ctx: 16384, mode: "balanced" } },
+  { id: "mac36", grp: "apple", label: "Mac 36G", sub: "Pro/Max 통합 · MLX", hw: { plat: "apple", vram: 36, gpus: 1, ram: 36, ctx: 32768, mode: "balanced" } },
+  { id: "mac48", grp: "apple", label: "Mac 48G", sub: "M4/M5 Pro · MLX", hw: { plat: "apple", vram: 48, gpus: 1, ram: 48, ctx: 32768, mode: "balanced" } },
+  { id: "mac64", grp: "apple", label: "Mac 64G", sub: "Max 통합 · MLX", hw: { plat: "apple", vram: 64, gpus: 1, ram: 64, ctx: 32768, mode: "balanced" } },
+  { id: "mac96", grp: "apple", label: "Mac 96G", sub: "Max 통합 · MLX", hw: { plat: "apple", vram: 96, gpus: 1, ram: 96, ctx: 65536, mode: "balanced" } },
+  { id: "mac128", grp: "apple", label: "Mac 128G", sub: "M4/M5 Max · MLX", hw: { plat: "apple", vram: 128, gpus: 1, ram: 128, ctx: 65536, mode: "balanced" } },
+  { id: "mac192", grp: "apple", label: "Mac 192G", sub: "Studio Ultra · MLX", hw: { plat: "apple", vram: 192, gpus: 1, ram: 192, ctx: 65536, mode: "balanced" } },
+  { id: "mac256", grp: "apple", label: "Mac 256G", sub: "M3/M5 Ultra · MLX", hw: { plat: "apple", vram: 256, gpus: 1, ram: 256, ctx: 65536, mode: "balanced" } },
+  { id: "mac512", grp: "apple", label: "Mac 512G", sub: "M3/M5 Ultra · 초대형MoE", hw: { plat: "apple", vram: 512, gpus: 1, ram: 512, ctx: 65536, mode: "balanced" } },
+  { id: "mac_tb_256", grp: "apple", label: "2×Mac 128G (256G)", sub: "TB5 RDMA×2 · MLX JACCL", hw: { plat: "apple", vram: 128, gpus: 2, ram: 256, ctx: 131072, mode: "balanced", profile: "mac_tb_256" } },
+  { id: "mac_tb_512", grp: "apple", label: "4×Mac 128G (512G)", sub: "TB5 풀메시×4 · MLX JACCL", hw: { plat: "apple", vram: 128, gpus: 4, ram: 512, ctx: 131072, mode: "balanced", profile: "mac_tb_512" } },
+  { id: "mac_tb_1t", grp: "apple", label: "2×Mac 512G (1TB)", sub: "Ultra TB5×2 · MLX JACCL", hw: { plat: "apple", vram: 512, gpus: 2, ram: 1024, ctx: 131072, mode: "balanced", profile: "mac_tb_1t" } },
+  { id: "mac_tb_2t", grp: "apple", label: "4×Mac 512G (2TB)", sub: "Ultra TB5×4 · 최대 클러스터", hw: { plat: "apple", vram: 512, gpus: 4, ram: 2048, ctx: 131072, mode: "balanced", profile: "mac_tb_2t" } },
 ];
 
 export const HW_PRESET_BY_ID: Record<string, HwPreset> = Object.fromEntries(HW_PRESETS.map((p) => [p.id, p]));
@@ -51,13 +68,15 @@ export const HW_PRESET_BY_ID: Record<string, HwPreset> = Object.fromEntries(HW_P
 export const PRESET_GROUPS = [
   { id: "desktop" as const, label: "🖥️ 데스크톱·컨슈머" },
   { id: "server" as const, label: "🏢 4·8-way · 풀뱅 서버" },
-  { id: "unified" as const, label: "🍎 통합메모리 · CPU" },
+  { id: "unified" as const, label: "⚡ Spark · Strix · CPU" },
+  { id: "apple" as const, label: "🍎 Apple Silicon (Mac·TB5)" },
 ];
 
 export const PLATFORMS: PlatformInfo[] = [
   { id: "blackwell", label: "NVIDIA 50xx / PRO 6000 / B200 (Blackwell)", short: "NVIDIA Blackwell (FP4/FP8)", unified: false, cpuOnly: false },
   { id: "ada", label: "NVIDIA 40xx / H100·H200 (Ada·Hopper)", short: "NVIDIA Ada/Hopper (FP8)", unified: false, cpuOnly: false },
   { id: "ampere", label: "NVIDIA 30xx / A100 (Ampere)", short: "NVIDIA Ampere/A100 (BF16)", unified: false, cpuOnly: false },
+  { id: "nvidia_uma", label: "NVIDIA Blackwell UMA (DGX·RTX Spark / Jetson Thor)", short: "NVIDIA UMA (Spark·Thor)", unified: true, cpuOnly: false },
   { id: "apple", label: "Apple Silicon (통합 · MLX)", short: "Apple Silicon (MLX)", unified: true, cpuOnly: false },
   { id: "amd_gpu", label: "AMD GPU / MI300X (ROCm·Vulkan)", short: "AMD GPU (ROCm/Vulkan)", unified: false, cpuOnly: false },
   { id: "amd_apu", label: "AMD APU 통합 (Strix Halo)", short: "AMD 통합 APU", unified: true, cpuOnly: false },
@@ -68,9 +87,17 @@ export const PLAT_BY_ID: Record<PlatformId, PlatformInfo> = Object.fromEntries(
   PLATFORMS.map((p) => [p.id, p]),
 ) as Record<PlatformId, PlatformInfo>;
 
+export function isBlackwellClass(plat: PlatformId): boolean {
+  return plat === "blackwell" || plat === "nvidia_uma";
+}
+
+export function isCudaPlat(plat: PlatformId): boolean {
+  return plat === "blackwell" || plat === "ada" || plat === "ampere" || plat === "nvidia_uma";
+}
+
 export const VRAM_OPTS = [8, 12, 16, 24, 32, 48, 80, 96, 141, 192] as const;
 export const GPU_CNT_OPTS = [1, 2, 4, 8] as const;
-export const RAM_OPTS = [16, 32, 36, 64, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048, 3072] as const;
+export const RAM_OPTS = [16, 24, 32, 36, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048, 3072] as const;
 
 export const CTX_OPTS = [
   { v: 8192, label: "8K (가벼움)" },
@@ -167,10 +194,23 @@ export function kvMultiplier(kv: string | undefined | null): number {
 }
 
 export function activePresetId(hw: HwSpec): string | null {
+  const pi = PLAT_BY_ID[hw.plat];
+  if (!pi) return null;
+  if (hw.profile) {
+    const hinted = HW_PRESET_BY_ID[hw.profile];
+    if (
+      hinted &&
+      hinted.hw.plat === hw.plat &&
+      hinted.hw.gpus === hw.gpus &&
+      hinted.hw.ram === hw.ram &&
+      (pi.unified || pi.cpuOnly || hinted.hw.vram === hw.vram)
+    ) {
+      return hinted.id;
+    }
+  }
   for (const p of HW_PRESETS) {
     const h = p.hw;
     if (h.plat === hw.plat && h.gpus === hw.gpus && h.ram === hw.ram) {
-      const pi = PLAT_BY_ID[hw.plat];
       if (pi.unified || pi.cpuOnly || h.vram === hw.vram) return p.id;
     }
   }
@@ -185,13 +225,25 @@ export function getHwBudget(hw: HwSpec): HwBudget {
   const vramTotal = isCpuOnly
     ? 0
     : isUnified
-      ? Math.round(ramTotal * (hw.plat === "apple" ? 0.78 : 0.8))
+      ? Math.round(ramTotal * (hw.plat === "apple" ? 0.78 : hw.plat === "nvidia_uma" ? 0.88 : 0.8))
       : hw.vram * hw.gpus;
-  const osReserve = isUnified ? Math.max(4, ramTotal * 0.14) : Math.max(4, Math.min(24, ramTotal * 0.08));
-  const vramReserve = isCpuOnly ? 0 : isUnified ? Math.max(3, vramTotal * 0.06) : Math.max(1.2, hw.gpus * 1.1);
+  const osReserve = isUnified
+    ? Math.max(4, ramTotal * (hw.plat === "nvidia_uma" ? 0.1 : 0.14))
+    : Math.max(4, Math.min(24, ramTotal * 0.08));
+  const vramReserve = isCpuOnly
+    ? 0
+    : isUnified
+      ? Math.max(3, vramTotal * (hw.plat === "nvidia_uma" ? 0.05 : 0.06))
+      : Math.max(1.2, hw.gpus * 1.1);
   const usableVram = Math.max(0, vramTotal - vramReserve);
   const usableRam = Math.max(0, ramTotal - osReserve);
   const usableTotal = isUnified ? usableVram : usableVram + usableRam;
+
+  const matchedPid = isUnified ? activePresetId(hw) : null;
+  const unifiedPrefix =
+    (hw.plat === "nvidia_uma" || (hw.plat === "apple" && hw.gpus > 1)) && matchedPid && HW_PRESET_BY_ID[matchedPid]
+      ? HW_PRESET_BY_ID[matchedPid].label
+      : `${p.short}${hw.gpus > 1 ? ` (${hw.gpus}노드${hw.plat === "apple" ? " TB5" : ""})` : ""}`;
 
   return {
     plat: p,
@@ -205,7 +257,7 @@ export function getHwBudget(hw: HwSpec): HwBudget {
     effectiveGpuLabel: isCpuOnly
       ? `CPU + RAM ${fmtRam(ramTotal)}`
       : isUnified
-        ? `${p.short} · 통합 ${fmtRam(ramTotal)} (GPU 할당 ~${usableVram.toFixed(0)}G)`
+        ? `${unifiedPrefix} · 통합 ${fmtRam(ramTotal)} (GPU 할당 ~${usableVram.toFixed(0)}G)`
         : `${p.short} · ${hw.gpus > 1 ? `${hw.gpus}×` : ""}${hw.vram}G (${vramTotal}G VRAM) + RAM ${fmtRam(ramTotal)}`,
   };
 }

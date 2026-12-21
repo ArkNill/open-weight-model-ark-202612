@@ -29,6 +29,11 @@ pnpm build
 
 > **참고 (데이터 직접 PR)**: 현재 카탈로그 스냅샷(`public/data/*.json`)의 대규모 편집은 병합 충돌을 막기 위해 Issue 제보 후 일괄 반영하는 방식을 우선합니다. 추후 편집용 원천 스키마 분리 단계에서 데이터 직접 PR을 개방할 예정입니다.
 
+### C. 외부 커뮤니티 피드백 기반 기여자 등재 (메인테이너 수동 승인)
+- GitHub PR을 열기 어려운 환경(외부 커뮤니티 피드백·버그 제보·기능 제안·실측 공유 등)에서도 **제보자 본인이 직접 GitHub 아이디를 제공해 등재에 동의**한 경우, 메인테이너 검토 후 [CONTRIBUTORS.md](./CONTRIBUTORS.md)와 저장소 Contributors 목록에 함께 등재할 수 있습니다.
+- 등재는 메인테이너가 GitHub Actions의 **`Credit Contributor (수동 승인)`** 워크플로우로 실제 GitHub 계정을 확인한 뒤 `CONTRIBUTORS.md` 업데이트 커밋의 Author로 기록하는 방식으로 운영합니다(실제 코드 수정 커밋은 메인테이너 명의로 분리 유지).
+- 등재 내용 수정이나 삭제를 원하시면 GitHub Issue로 알려주세요. 확인 즉시 [CONTRIBUTORS.md](./CONTRIBUTORS.md)에서 제거합니다 *(Git 버전 관리 특성상 과거 커밋 기록 자체는 저장소 이력에 남을 수 있습니다)*.
+
 ---
 
 ## 2. 반드시 지켜야 할 4가지 원칙

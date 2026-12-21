@@ -29,7 +29,7 @@ const QUICK_NAV_CHIPS: ReadonlyArray<{ view: TopView; label: string }> = [
   { view: "roadmap", label: "🗺️ 로드맵" },
 ];
 
-const QUICK_PRESET_IDS = ["rtx24", "rtx5090", "mac128"] as const;
+const QUICK_PRESET_IDS = ["rtx24", "rtx5090", "dgx_spark", "mac128"] as const;
 
 export const CommandPalette: React.FC<Props> = ({
   open,

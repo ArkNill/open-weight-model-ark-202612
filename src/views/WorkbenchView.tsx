@@ -4,6 +4,7 @@ import { buildContextCurve, estimatePerformance } from "@core/perf";
 import { buildWorkbenchCommands } from "@core/commands";
 import {
   HW_PRESETS,
+  PRESET_GROUPS,
   PROMPT_LEN_OPTS,
   activePresetId,
   fmtCtx,
@@ -508,10 +509,14 @@ export const WorkbenchView: React.FC<Props> = ({
                 className="min-w-0 max-w-full rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 text-xs"
               >
                 <option value="">커스텀 ({budget.effectiveGpuLabel})</option>
-                {HW_PRESETS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label} ({p.sub})
-                  </option>
+                {PRESET_GROUPS.map((grp) => (
+                  <optgroup key={grp.id} label={grp.label}>
+                    {HW_PRESETS.filter((p) => p.grp === grp.id).map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.label} ({p.sub})
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
               <button

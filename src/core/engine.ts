@@ -6,6 +6,8 @@ import {
   getArchFamily,
   getHwBudget,
   HW_PRESETS,
+  isBlackwellClass,
+  isCudaPlat,
   isHfSearchUrl,
   isLlmRole,
   isMediaRole,
@@ -67,7 +69,7 @@ export function buildLlmCandidates(inf: InferenceMeta, hw: HwSpec, includeExtrem
 
   if (inf.fixed_quant) {
     const fq = inf.fixed_quant;
-    const archBlocked = fq.arch === "blackwell" && plat !== "blackwell";
+    const archBlocked = fq.arch === "blackwell" && !isBlackwellClass(plat);
     const estBpw = Math.max(1.8, Math.min(16, (fq.gb / Math.max(0.5, bf16)) * 16));
     return [
       {
@@ -103,7 +105,7 @@ export function buildLlmCandidates(inf: InferenceMeta, hw: HwSpec, includeExtrem
   if (maxN === "bf16" || maxN === "fp32") {
     add("bf16", "BF16 / FP16 (무손실)", 1.0, "safetensors", 16.0, 10);
   }
-  if ((plat === "blackwell" || plat === "ada") && (maxN === "bf16" || maxN === "fp8")) {
+  if ((isBlackwellClass(plat) || plat === "ada") && (maxN === "bf16" || maxN === "fp8")) {
     add("fp8", "FP8 (네이티브 가속)", 0.52, "fp8", 8.3, 9, natGb && maxN === "fp8" ? natGb : null);
   } else if (maxN === "fp8" && natGb) {
     add("fp8_nat", "공식 FP8/I8 원본", natGb / bf16, "fp8", 8.3, 8.5, natGb);
@@ -117,7 +119,7 @@ export function buildLlmCandidates(inf: InferenceMeta, hw: HwSpec, includeExtrem
     if (includeExtreme && isMidOrLarge) add("mlx3", "MLX 3-bit / 2-bit (극한)", 0.21, "mlx", 3.1, 4.2, null, true);
   }
 
-  if (plat === "blackwell" && (maxN === "bf16" || maxN === "fp8" || maxN === "mxfp4")) {
+  if (isBlackwellClass(plat) && (maxN === "bf16" || maxN === "fp8" || maxN === "mxfp4")) {
     add(
       "nvfp4",
       maxN === "mxfp4" ? "MXFP4 / NVFP4 (네이티브)" : "NVFP4 (Blackwell 가속)",
@@ -134,7 +136,7 @@ export function buildLlmCandidates(inf: InferenceMeta, hw: HwSpec, includeExtrem
   if (maxN !== "mxfp4" && maxN !== "nvfp4") {
     add("q8", "GGUF Q8_0", 0.55, "gguf", 8.5, 8.8, natGb && maxN === "fp8" ? natGb * 1.04 : null);
     add("q6", "GGUF Q6_K", 0.43, "gguf", 6.6, 7.9, natGb && maxN === "fp8" ? natGb * 0.85 : null);
-    if (plat === "blackwell" || plat === "ada" || plat === "ampere") {
+    if (isCudaPlat(plat)) {
       if ((!inf.is_moe && paramsB >= 12 && paramsB <= 72) || includeExtreme) {
         add("exl5", "EXL3 5.0bpw", 0.34, "exl", 5.0, 7.6);
       }
@@ -162,7 +164,7 @@ export function buildLlmCandidates(inf: InferenceMeta, hw: HwSpec, includeExtrem
 
   if (isMidOrLarge || includeExtreme) {
     add("q3", "GGUF UD-Q3_K_XL", 0.23, "gguf", 3.55, 4.8, natGb ? Math.min(natGb * 0.88, bf16 * 0.23) : null);
-    if (includeExtreme && (plat === "blackwell" || plat === "ada" || plat === "ampere")) {
+    if (includeExtreme && isCudaPlat(plat)) {
       add("exl3_low", "EXL3 2.75bpw (초압축)", 0.19, "exl", 2.75, 4.0, null, true);
     }
   }
@@ -195,16 +197,55 @@ export function pickLlmEngines(
   const customList = arch?.customEngines || [];
   const has = (id: string) => customList.includes(id);
 
+  if (plat === "nvidia_uma") {
+    const isWinSpark = Boolean(hw.profile && hw.profile.startsWith("rtx_spark"));
+    if (fmt === "nvfp4" || fmt === "nvfp4_only") {
+      return {
+        primary: gpus > 1 ? "vLLM (분산 NVFP4)" : isWinSpark ? "vLLM (WSL2·NVFP4)" : "vLLM (CUDA·NVFP4)",
+        primaryId: "vllm",
+        secondary: isWinSpark ? "llama.cpp (CUDA) / SGLang (WSL2)" : "SGLang / TensorRT-LLM / llama.cpp",
+        gui: isWinSpark ? "LM Studio / Open WebUI" : "Open WebUI + vLLM",
+      };
+    }
+    if (fmt === "fp8" || fmt === "safetensors" || fmt === "awq" || fmt === "safetensors_fixed") {
+      return {
+        primary: gpus > 1 ? "vLLM (멀티노드 분산)" : isWinSpark ? "vLLM (WSL2·CUDA)" : "vLLM (CUDA·UMA)",
+        primaryId: "vllm",
+        secondary: inf.is_moe ? "SGLang / llama.cpp (CUDA)" : "llama.cpp (CUDA) / SGLang",
+        gui: isWinSpark ? "LM Studio / Open WebUI" : "Open WebUI + vLLM",
+      };
+    }
+    if (fmt === "exl") {
+      return {
+        primary: "ExLlamaV3 (CUDA·UMA)",
+        primaryId: "exl3",
+        secondary: "llama.cpp (CUDA) / TensorFold",
+        gui: "TabbyAPI / Open WebUI",
+      };
+    }
+    return {
+      primary: gpus > 1 ? "llama.cpp (CUDA·RPC)" : "llama.cpp (CUDA·UMA)",
+      primaryId: "llamacpp",
+      secondary: inf.is_moe ? "ik_llama.cpp / vLLM" : "vLLM / Ollama",
+      gui: "LM Studio / Ollama",
+    };
+  }
+
   if (plat === "apple") {
     if (fmt === "mlx") {
       return {
-        primary: inf.is_vlm ? "mlx-vlm" : "mlx-lm",
+        primary: gpus > 1 ? `${inf.is_vlm ? "mlx-vlm" : "mlx-lm"} (TB5 ${gpus}노드 JACCL)` : inf.is_vlm ? "mlx-vlm" : "mlx-lm",
         primaryId: "mlx",
-        secondary: has("tensorfold") ? "TensorFold (Metal)" : "llama.cpp (Metal)",
-        gui: "LM Studio / Ollama",
+        secondary: gpus > 1 ? "exo / llama.cpp (RPC)" : has("tensorfold") ? "TensorFold (Metal)" : "llama.cpp (Metal)",
+        gui: gpus > 1 ? "exo / Open WebUI" : "LM Studio / Ollama",
       };
     }
-    return { primary: "llama.cpp (Metal)", primaryId: "llamacpp", secondary: "LM Studio / Ollama", gui: "LM Studio / Ollama" };
+    return {
+      primary: gpus > 1 ? `llama.cpp (TB5 ${gpus}노드 RPC)` : "llama.cpp (Metal)",
+      primaryId: "llamacpp",
+      secondary: gpus > 1 ? "mlx-lm (JACCL) / exo" : "LM Studio / Ollama",
+      gui: "LM Studio / Ollama",
+    };
   }
 
   if (plat === "cpu") {
@@ -507,7 +548,7 @@ function evaluateMedia(_row: CatalogRow, inf: InferenceMeta, hw: HwSpec, budget:
     { id: "bf16", label: "BF16 원본", wGb: bf16, bpw: 16, fmt: "bf16", qRank: 10 },
     { id: "fp8", label: "FP8 (E4M3)", wGb: bf16 * 0.52, bpw: 8.3, fmt: "fp8", qRank: 8.6 },
   ];
-  if (hw.plat === "blackwell") cands.push({ id: "nvfp4", label: "NVFP4 (Blackwell)", wGb: bf16 * 0.31, bpw: 4.5, fmt: "nvfp4", qRank: 8.0 });
+  if (isBlackwellClass(hw.plat)) cands.push({ id: "nvfp4", label: "NVFP4 (Blackwell)", wGb: bf16 * 0.31, bpw: 4.5, fmt: "nvfp4", qRank: 8.0 });
   cands.push({ id: "gguf_q8", label: "GGUF Q8_0", wGb: bf16 * 0.54, bpw: 8.5, fmt: "gguf", qRank: 8.2 });
   cands.push({ id: "gguf_q5", label: "GGUF Q5_K_M", wGb: bf16 * 0.37, bpw: 5.7, fmt: "gguf", qRank: 7.0 });
   cands.push({ id: "gguf_q4", label: "GGUF Q4_K_M", wGb: bf16 * 0.31, bpw: 4.7, fmt: "gguf", qRank: 6.2 });
@@ -688,9 +729,9 @@ export function buildModelScenarios(row: CatalogRow, hw: HwSpec, tax: TaxonomyV3
       },
       {
         id: "sweet", css: "sc-sweet", icon: "⚖️", title: "실용 가성비 컷 (FP8/NVFP4)", tag: "품질·속도 밸런스", tagCls: "b-nat",
-        engineId: "comfyui", quantId: hw.plat === "blackwell" ? "nvfp4" : "fp8",
-        quantLabel: hw.plat === "blackwell" ? "NVFP4 / FP8 E4M3" : "FP8 E4M3",
-        bpw: hw.plat === "blackwell" ? 4.5 : 8.3, wGb: hw.plat === "blackwell" ? bf16 * 0.31 : fp8Gb, kv: "FP16", ctx: 0,
+        engineId: "comfyui", quantId: isBlackwellClass(hw.plat) ? "nvfp4" : "fp8",
+        quantLabel: isBlackwellClass(hw.plat) ? "NVFP4 / FP8 E4M3" : "FP8 E4M3",
+        bpw: isBlackwellClass(hw.plat) ? 4.5 : 8.3, wGb: isBlackwellClass(hw.plat) ? bf16 * 0.31 : fp8Gb, kv: "FP16", ctx: 0,
         vramReq: sweetVram, ramReq: Math.max(32, Math.ceil((te * 0.6 + 16) / 16) * 16), nvmeSpillGb: 0, offloadMode: "full",
         specDefault: "none", attnDefault: isVid ? "radial_sparse" : "sage_attn",
         desc: "본체를 FP8/NVFP4로 VRAM 풀 상주하고 텍스트 인코더만 순차 로드하는 실전 주력 세팅입니다.", warn: "",
@@ -993,13 +1034,13 @@ export function getQuantHfSearchInfo(row: CatalogRow, cand: QuantCandidate): Qua
 export function getQuantHwWarning(cand: QuantCandidate, hw: HwSpec): string {
   const plat = hw.plat;
   const fmt = cand.fmt;
-  if ((fmt === "nvfp4" || fmt === "nvfp4_only") && plat !== "blackwell") {
-    return "Blackwell(RTX 50xx/PRO 6000/B200) 외 GPU에서는 네이티브 FP4 Tensor Core 미지원(에뮬레이션 또는 GGUF Q4/FP8 권장).";
+  if ((fmt === "nvfp4" || fmt === "nvfp4_only") && !isBlackwellClass(plat)) {
+    return "Blackwell(RTX 50xx/PRO 6000/B200/DGX·RTX Spark) 외 GPU에서는 네이티브 FP4 Tensor Core 미지원(에뮬레이션 또는 GGUF Q4/FP8 권장).";
   }
   if (fmt === "fp8" && (plat === "ampere" || plat === "apple" || plat === "amd_apu" || plat === "cpu")) {
     return "선택한 플랫폼은 하드웨어 네이티브 FP8 가속이 없으므로 GGUF Q8_0 / MLX 8-bit / Q4 계열을 권장합니다.";
   }
-  if (fmt === "exl" && !["blackwell", "ada", "ampere"].includes(plat)) {
+  if (fmt === "exl" && !isCudaPlat(plat)) {
     return "EXL3는 NVIDIA CUDA 전용 포맷입니다(Apple은 MLX, AMD/CPU는 GGUF·Strata 권장).";
   }
   if (fmt === "mlx" && plat !== "apple") return "MLX 포맷은 Apple Silicon 통합메모리 전용입니다.";
@@ -1263,10 +1304,15 @@ export function resolveWorkbenchConfig(
       };
       simLabel = `최저 컷 가상 스펙 (${simHw.vram}G VRAM + RAM ${fmtRam(simHw.ram)}${activeSc.nvmeSpillGb > 0 ? " + NVMe" : ""})`;
     } else if (activeSc.id === "sweet") {
-      const gpus = activeSc.vramReq > 96 ? Math.ceil(activeSc.vramReq / 96) : 1;
-      const perGpu = gpus > 1 ? 96 : activeSc.vramReq;
-      simHw = { plat: hw.plat === "cpu" ? "blackwell" : hw.plat, vram: perGpu, gpus, ram: activeSc.ramReq, ctx: ctx || 65536, mode: "balanced" };
-      simLabel = `실용 컷 가상 스펙 (${gpus > 1 ? `${gpus}×` : ""}${perGpu}G VRAM + RAM ${fmtRam(simHw.ram)})`;
+      const sweetPlat: PlatformId = hw.plat === "cpu" ? "blackwell" : hw.plat;
+      const isSweetUnified = sweetPlat === "apple" || sweetPlat === "amd_apu" || sweetPlat === "nvidia_uma";
+      const gpus = isSweetUnified ? 1 : activeSc.vramReq > 96 ? Math.ceil(activeSc.vramReq / 96) : 1;
+      const perGpu = isSweetUnified ? Math.max(activeSc.ramReq, Math.ceil(activeSc.vramReq / 0.78 / 16) * 16) : gpus > 1 ? 96 : activeSc.vramReq;
+      const sweetRam = isSweetUnified ? perGpu : activeSc.ramReq;
+      simHw = { plat: sweetPlat, vram: perGpu, gpus, ram: sweetRam, ctx: ctx || 65536, mode: "balanced" };
+      simLabel = isSweetUnified
+        ? `실용 컷 가상 스펙 (통합 메모리 ${fmtRam(sweetRam)})`
+        : `실용 컷 가상 스펙 (${gpus > 1 ? `${gpus}×` : ""}${perGpu}G VRAM + RAM ${fmtRam(simHw.ram)})`;
     } else if (activeSc.id === "optimal") {
       const needV = Math.ceil(activeSc.vramReq * 1.12);
       let gpus = 1;

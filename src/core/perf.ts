@@ -4,6 +4,7 @@ import {
   fmtCtx,
   getHwBudget,
   isAudioRole,
+  isBlackwellClass,
   isLlmRole,
   isMediaRole,
   isRagRole,
@@ -72,10 +73,36 @@ export function resolveHwPhysics(
     const tf = isDc ? 312 : v >= 24 ? 285 : 110;
     return { vramBw: bw, fp16Tf: tf, fp8Tf: tf, fp4Tf: tf, ramBw, pcieBw: 24, nvmeBw, gpus: g, ram: r, chipLabel: `Ampere ${g > 1 ? `${g}×` : ""}${v}G` };
   }
+  if (hw.plat === "nvidia_uma") {
+    return {
+      vramBw: 273,
+      fp16Tf: 125,
+      fp8Tf: 250,
+      fp4Tf: 500,
+      ramBw: 273,
+      pcieBw: 0,
+      nvmeBw: 7.0,
+      gpus: g,
+      ram: r,
+      chipLabel: `NVIDIA Blackwell UMA ${g > 1 ? `${g}×` : ""}${r}G`,
+    };
+  }
   if (hw.plat === "apple") {
-    const bw = r >= 192 ? 800 : r >= 64 ? 546 : 273;
-    const tf = r >= 192 ? 108 : r >= 64 ? 56 : 32;
-    return { vramBw: bw, fp16Tf: tf, fp8Tf: tf, fp4Tf: tf, ramBw: bw, pcieBw: 0, nvmeBw: 7.0, gpus: 1, ram: r, chipLabel: `Apple Silicon ${r}G` };
+    const perNodeRam = r / Math.max(1, g);
+    const bw = perNodeRam >= 256 ? 819 : perNodeRam >= 192 ? 800 : perNodeRam >= 64 ? 546 : perNodeRam >= 36 ? 273 : 153;
+    const tf = perNodeRam >= 256 ? 115 : perNodeRam >= 192 ? 108 : perNodeRam >= 64 ? 56 : perNodeRam >= 36 ? 32 : 20;
+    return {
+      vramBw: bw,
+      fp16Tf: tf,
+      fp8Tf: tf,
+      fp4Tf: tf,
+      ramBw: bw,
+      pcieBw: 0,
+      nvmeBw: 7.0,
+      gpus: g,
+      ram: r,
+      chipLabel: g > 1 ? `Apple Silicon TB5 ${g}노드 (${r}G)` : `Apple Silicon ${r}G`,
+    };
   }
   if (hw.plat === "amd_apu") {
     return { vramBw: 256, fp16Tf: 59, fp8Tf: 59, fp4Tf: 59, ramBw: 256, pcieBw: 0, nvmeBw: 6.5, gpus: 1, ram: r, chipLabel: `AMD 통합 APU ${r}G` };
@@ -110,7 +137,7 @@ export function estimatePerformance(row: CatalogRow, cfg: PerfConfigInput, tax: 
         ? 6
         : 24;
     const ramOffload = Math.max(0, wGb + (inf.te_gb || 0) * 0.55 - (budget.usableVram || 12) * 0.65);
-    const tflops = bpw <= 5 && hw.plat === "blackwell" ? phys.fp4Tf : bpw <= 9 ? phys.fp8Tf : phys.fp16Tf;
+    const tflops = bpw <= 5 && isBlackwellClass(hw.plat) ? phys.fp4Tf : bpw <= 9 ? phys.fp8Tf : phys.fp16Tf;
     const effTf = Math.max(8, tflops * (cfg.scenario.offloadMode === "hybrid" ? 0.36 : 0.62) * (attn.decodeMult || 1.0));
     const stepTflops = (inf.params_b || 12) * (isVid ? 12.5 : 1.65);
     const secPerStep = stepTflops / effTf + (ramOffload > 0 ? (ramOffload / Math.max(20, phys.pcieBw || 24)) * 0.35 : 0);
@@ -286,17 +313,27 @@ export function estimatePerformance(row: CatalogRow, cfg: PerfConfigInput, tax: 
   const ramActiveRatio = nonVramTot > 0 ? remActiveRatio * (ramWeightGb / nonVramTot) : 0;
   const ssdActiveRatio = nonVramTot > 0 ? remActiveRatio * (ssdSpillGb / nonVramTot) : 0;
 
-  const tpCount = budget.isUnified || budget.isCpuOnly ? 1 : hw.gpus || 1;
+  const tpCount = budget.isCpuOnly ? 1 : hw.gpus || 1;
   const tpEff =
     tpCount === 1
       ? 1.0
-      : tpCount === 2
-        ? 1.8
-        : tpCount === 4
-          ? 3.35
-          : tpCount === 8
-            ? 6.1
-            : Math.pow(tpCount, 0.84);
+      : budget.isUnified
+        ? tpCount === 2
+          ? 1.72
+          : tpCount === 3
+            ? 2.45
+            : tpCount === 4
+              ? 3.15
+              : tpCount === 8
+                ? 5.6
+                : Math.pow(tpCount, 0.8)
+        : tpCount === 2
+          ? 1.8
+          : tpCount === 4
+            ? 3.35
+            : tpCount === 8
+              ? 6.1
+              : Math.pow(tpCount, 0.84);
   const vramUtil =
     eng.id === "basalt" || eng.id === "infernix" || eng.id === "tensorfold"
       ? 0.8
@@ -350,9 +387,9 @@ export function estimatePerformance(row: CatalogRow, cfg: PerfConfigInput, tax: 
   const tpotMs = 1000 / Math.max(0.05, decodeTps);
 
   const peakTf =
-    bpw <= 5 && hw.plat === "blackwell"
+    bpw <= 5 && isBlackwellClass(hw.plat)
       ? phys.fp4Tf
-      : bpw <= 9 && (hw.plat === "blackwell" || hw.plat === "ada")
+      : bpw <= 9 && (isBlackwellClass(hw.plat) || hw.plat === "ada")
         ? phys.fp8Tf
         : phys.fp16Tf;
   const prefillUtil = budget.isCpuOnly ? 0.42 : isOffloaded ? 0.32 : 0.54;
@@ -418,8 +455,10 @@ export function estimatePerformance(row: CatalogRow, cfg: PerfConfigInput, tax: 
         : "④ 탭에서 투기적 디코딩을 켜면 디코드 속도를 추가로 끌어올릴 수 있습니다.";
     bottleneck = {
       cls: "b-ok",
-      label: "⚡ VRAM 대역폭 병목 (가장 이상적)",
-      detail: `전체 가중치와 KV 캐시가 GPU VRAM(${effVramBw.toFixed(0)} GB/s 유효)에 풀 상주합니다. ${specHint}`,
+      label: budget.isUnified ? "⚡ 통합메모리(UMA) 대역폭 병목 (풀 상주)" : "⚡ VRAM 대역폭 병목 (가장 이상적)",
+      detail: budget.isUnified
+        ? `전체 가중치와 KV 캐시가 ${phys.chipLabel} 통합메모리(${effVramBw.toFixed(0)} GB/s 유효)에 풀 상주합니다. ${specHint}`
+        : `전체 가중치와 KV 캐시가 GPU VRAM(${effVramBw.toFixed(0)} GB/s 유효)에 풀 상주합니다. ${specHint}`,
     };
   }
 

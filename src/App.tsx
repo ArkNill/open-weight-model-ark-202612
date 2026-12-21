@@ -100,7 +100,9 @@ function loadRecentIds(): string[] {
 function loadSavedHw(): { hw: HwSpec; source: HwSource } {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_HW) || "null");
-    if (saved?.plat) return { hw: { ...DEFAULT_HW, ...saved }, source: "saved" };
+    if (saved?.plat && PLAT_BY_ID[saved.plat as keyof typeof PLAT_BY_ID]) {
+      return { hw: { ...DEFAULT_HW, ...saved }, source: "saved" };
+    }
   } catch {
     /* ignore */
   }
@@ -1003,7 +1005,7 @@ export const App: React.FC = () => {
       ? `⚠️ ${storageBudget.rawPct.toFixed(1)}% · ${storageBudget.remainingTb.toFixed(2)} TB 남음`
       : `${storageBudget.rawPct.toFixed(1)}% · ${storageBudget.remainingTb.toFixed(2)} TB 남음`;
 
-  const pcCompactLabel = pcShortLabel.replace(/^RTX\s+/i, "");
+  const pcCompactLabel = pcShortLabel.replace(/^RTX\s+(?=\d)/i, "");
 
   return (
     <div className="min-h-screen pb-10">

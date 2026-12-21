@@ -103,19 +103,19 @@ export function parseHashRoute(hashStr: string, rowsById: Record<string, Catalog
   }
   const platParam = qs.get("plat") as PlatformId | null;
   if (platParam && PLAT_BY_ID[platParam]) {
-    out.hwPatch = { ...(out.hwPatch || {}), plat: platParam };
+    out.hwPatch = { ...(out.hwPatch || {}), plat: platParam, profile: undefined };
   }
   const vramParam = parseQueryNumber(qs, "vram");
   if (vramParam !== null && vramParam >= 0 && vramParam <= 512) {
-    out.hwPatch = { ...(out.hwPatch || {}), vram: vramParam };
+    out.hwPatch = { ...(out.hwPatch || {}), vram: vramParam, profile: undefined };
   }
   const gpusParam = parseQueryNumber(qs, "gpus");
   if (gpusParam !== null && gpusParam >= 1 && gpusParam <= 16) {
-    out.hwPatch = { ...(out.hwPatch || {}), gpus: gpusParam };
+    out.hwPatch = { ...(out.hwPatch || {}), gpus: gpusParam, profile: undefined };
   }
   const ramParam = parseQueryNumber(qs, "ram");
   if (ramParam !== null && ramParam >= 8 && ramParam <= 4096) {
-    out.hwPatch = { ...(out.hwPatch || {}), ram: ramParam };
+    out.hwPatch = { ...(out.hwPatch || {}), ram: ramParam, profile: undefined };
   }
   const ctxParam = parseQueryNumber(qs, "ctx");
   if (ctxParam !== null && ctxParam >= 4096 && ctxParam <= 1048576) {

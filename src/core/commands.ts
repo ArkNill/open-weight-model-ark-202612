@@ -164,6 +164,12 @@ ik_llama-server \\
     const moeOffload = isOffload && inf.is_moe ? ` \\\n  -ot ".ffn_.*_exps.=CPU"` : "";
     const ngl = budget.isCpuOnly ? "0" : isOffload && !inf.is_moe ? "32" : "99";
     const splitFlag = !budget.isUnified && !budget.isCpuOnly && gpus > 1 ? " \\\n  --split-mode layer" : "";
+    const umaClusterNote =
+      hw.plat === "nvidia_uma" && gpus > 1
+        ? `\n# ※ ${gpus}× DGX Spark 클러스터(최대 8노드): ConnectX-7 RDMA 환경에서 llama.cpp RPC 백엔드(--rpc <peer>:50052) 활용 가능`
+        : hw.plat === "apple" && gpus > 1
+          ? `\n# ※ ${gpus}× Mac Thunderbolt 5 클러스터(최대 4노드): llama.cpp RPC 백엔드(--rpc <peer>:50052) 또는 MLX JACCL 분산 권장`
+          : "";
     let specFlag = "";
     if (specId === "mtp") specFlag = ` \\\n  --spec-type draft-mtp --spec-draft-n-max ${isOffload ? 1 : 2}`;
     else if (specId === "dflash2") specFlag = " \\\n  --spec-type draft-dflash2 -md ./drafter-dflash2.gguf";
@@ -172,7 +178,7 @@ ik_llama-server \\
     else if (specId === "eagle3") specFlag = " \\\n  -md ./small-draft-Q4_K_M.gguf --draft-max 6";
     else if (specId === "ngram") specFlag = " \\\n  --spec-type ngram-simple --draft-max 8";
     return `# llama.cpp OpenAI 호환 서버 (${cfg.quant.label} · ${fmtCtx(ctx)} · Spec: ${tax.specDecoders[specId]?.short || "OFF"})
-# 공식 레포: https://github.com/ggml-org/llama.cpp
+# 공식 레포: https://github.com/ggml-org/llama.cpp${umaClusterNote}
 llama-server \\
   -m ./${slug}-${ggufSpec}.gguf \\
   --ctx-size ${ctx} \\
@@ -190,9 +196,21 @@ llama-server \\
             ? " \\\n  --quantization awq_marlin"
             : "";
     const kvFlag = kv === "FP8" ? " \\\n  --kv-cache-dtype fp8" : "";
-    const tpFlag = !budget.isUnified && !budget.isCpuOnly && gpus > 1 ? ` \\\n  --tensor-parallel-size ${gpus}` : "";
+    const isNvUma = hw.plat === "nvidia_uma";
+    const isWinSpark = Boolean(hw.profile && hw.profile.startsWith("rtx_spark"));
+    const gpuMemUtil = isNvUma ? "0.85" : "0.90";
+    const tpFlag = (!budget.isUnified || isNvUma) && !budget.isCpuOnly && gpus > 1 ? ` \\\n  --tensor-parallel-size ${gpus}` : "";
     const epFlag =
-      !budget.isUnified && !budget.isCpuOnly && gpus >= 4 && inf.is_moe ? " \\\n  --enable-expert-parallel" : "";
+      (!budget.isUnified || isNvUma) && !budget.isCpuOnly && gpus >= 4 && inf.is_moe ? " \\\n  --enable-expert-parallel" : "";
+    const umaNote = isNvUma
+      ? isWinSpark
+        ? "\n# ※ RTX Spark (Windows on ARM): vLLM은 WSL2 CUDA / NGC 컨테이너 환경 권장 (UMA OOM 방지용 0.85 상한)"
+        : gpus >= 4
+          ? `\n# ※ ${gpus}× DGX Spark 클러스터(최대 8노드): ConnectX-7 200Gb/s 스위치 + Ray/NCCL 분산 실행 (노드별 0.85 상한)`
+          : gpus > 1
+            ? "\n# ※ 2× DGX Spark 클러스터: ConnectX-7 200Gb/s DAC(RoCEv2) + Ray/NCCL 분산 실행 권장 (노드별 0.85 상한)"
+            : "\n# ※ Blackwell UMA (GB10 sm_121 / Thor): 통합메모리 OS 보호를 위해 --gpu-memory-utilization 0.85 권장"
+      : "";
     const attnEnv =
       attnId === "flashinfer"
         ? "VLLM_ATTENTION_BACKEND=FLASHINFER \\\n"
@@ -212,10 +230,10 @@ llama-server \\
     else if (specId === "ngram")
       specFlag = ` \\\n  --speculative-config '{"method":"ngram","prompt_lookup_max":4,"num_speculative_tokens":5}'`;
     return `# vLLM 프로덕션 OpenAI API 서버 (${cfg.quant.label} · ${fmtCtx(ctx)})
-# 공식 문서: https://docs.vllm.ai/
+# 공식 문서: https://docs.vllm.ai/${umaNote}
 ${attnEnv}vllm serve ${repo} \\
   --max-model-len ${ctx}${qFlag}${kvFlag}${tpFlag}${epFlag}${specFlag} \\
-  --gpu-memory-utilization 0.90 \\
+  --gpu-memory-utilization ${gpuMemUtil} \\
   --port 8000`;
   }
 
@@ -229,8 +247,9 @@ ${attnEnv}vllm serve ${repo} \\
             ? " \\\n  --quantization awq_marlin"
             : "";
     const kvFlag = kv === "FP8" ? " \\\n  --kv-cache-dtype fp8_e5m2" : "";
+    const umaMemFlag = hw.plat === "nvidia_uma" ? " \\\n  --mem-fraction-static 0.82" : "";
     const tpFlag = gpus > 1 ? ` \\\n  --tp ${gpus}` : "";
-    const epFlag = gpus >= 4 && inf.is_moe ? ` \\\n  --ep-size ${gpus}` : "";
+    const epFlag = (!budget.isUnified || hw.plat === "nvidia_uma") && gpus >= 4 && inf.is_moe ? ` \\\n  --ep-size ${gpus}` : "";
     const attnFlag =
       attnId === "flashmla"
         ? " \\\n  --attention-backend flashmla"
@@ -249,7 +268,7 @@ ${attnEnv}vllm serve ${repo} \\
 # 공식 문서: https://docs.sglang.ai/
 python3 -m sglang.launch_server \\
   --model-path ${repo} \\
-  --context-length ${ctx}${qFlag}${kvFlag}${tpFlag}${epFlag}${attnFlag}${specFlag} \\
+  --context-length ${ctx}${qFlag}${kvFlag}${umaMemFlag}${tpFlag}${epFlag}${attnFlag}${specFlag} \\
   --port 30000 --host 127.0.0.1`;
   }
 
@@ -267,6 +286,17 @@ model:
 
   if (engineId === "mlx") {
     const bits = cfg.quant.bpw >= 7 ? "8bit" : cfg.quant.bpw >= 5.5 ? "6bit" : cfg.quant.bpw >= 3.5 ? "4bit" : "3bit";
+    if (gpus > 1) {
+      return `# Apple Silicon MLX 분산 클러스터 (${gpus}× Mac Thunderbolt 5 RDMA · ${cfg.quant.label})
+# 공식 레포: https://github.com/ml-explore/mlx-lm
+# ※ 최대 4노드 Thunderbolt 5 풀메시 + macOS Recovery에서 rdma_ctl enable 후 JACCL 백엔드 사용
+mlx.launch \\
+  --backend jaccl \\
+  --hostfile ./tb5-hosts-${gpus}nodes.json \\
+  -- ${inf.is_vlm ? "mlx_vlm.server" : "mlx_lm.server"} \\
+  --model mlx-community/${slug}-${bits} \\
+  --host 127.0.0.1 --port 8080`;
+    }
     return `# Apple Silicon MLX 서버 (${cfg.quant.label})
 # 공식 레포: https://github.com/ml-explore/mlx-lm
 ${inf.is_vlm ? "mlx_vlm.server" : "mlx_lm.server"} \\
