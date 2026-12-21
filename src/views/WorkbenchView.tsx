@@ -1,4 +1,9 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  getBenchmarksForModel,
+  loadCommunityBenchmarks,
+  type CommunityBenchmarksV1,
+} from "@core/communityBenchmarks";
 import { buildQuantMatrix, findCompatiblePresetsForModel, resolveWorkbenchConfig } from "@core/engine";
 import { buildContextCurve, estimatePerformance } from "@core/perf";
 import { buildWorkbenchCommands } from "@core/commands";
@@ -31,6 +36,7 @@ import type {
 } from "@core/types";
 import { ModBadge, PrecBadge } from "@components/Badges";
 import { BlueprintSvg } from "@components/BlueprintSvg";
+import { CommunityBenchmarksCard } from "@components/CommunityBenchmarksCard";
 import { CompletionMeter } from "@components/CompletionMeter";
 import { ContextCurveChart } from "@components/ContextCurveChart";
 import { CopyLlmButton } from "@components/CopyLlmButton";
@@ -125,6 +131,27 @@ export const WorkbenchView: React.FC<Props> = ({
   const [showAppliedDetail, setShowAppliedDetail] = useState(false);
   const [matrixMode, setMatrixMode] = useState<"preset" | "current">("preset");
   const [fallbackCopyText, setFallbackCopyText] = useState<string | null>(null);
+  const [communityData, setCommunityData] = useState<CommunityBenchmarksV1 | null>(null);
+  const pendingBenchScrollRef = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    void loadCommunityBenchmarks().then((data) => {
+      if (active && data) setCommunityData(data);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!pendingBenchScrollRef.current) return;
+    if (subTab !== "perf" && subTab !== "scenarios") return;
+    pendingBenchScrollRef.current = false;
+    requestAnimationFrame(() => {
+      document.getElementById("wb-community-benchmarks")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }, [subTab]);
 
   useEffect(() => {
     setLocalPreview(null);
@@ -211,6 +238,16 @@ export const WorkbenchView: React.FC<Props> = ({
     return allRows.filter((r) => r.arch?.family === famId).length;
   }, [allRows, cfg?.arch?.id]);
 
+  const curPid = activePresetId(effectiveHw);
+  const modelBenchmarks = useMemo(
+    () =>
+      getBenchmarksForModel(communityData, row.id, {
+        hwPresetId: curPid,
+        engineId: cfg?.engineId ?? null,
+      }),
+    [communityData, row.id, curPid, cfg?.engineId],
+  );
+
   if (!cfg || !perf) {
     return (
       <div className="rounded-xl border border-[var(--border)] p-8 text-center text-sm text-[var(--muted)]">
@@ -220,9 +257,18 @@ export const WorkbenchView: React.FC<Props> = ({
   }
 
   const budget = getHwBudget(effectiveHw, locale);
-  const curPid = activePresetId(effectiveHw);
   const isLlm = isLlmRole(row.inf.role);
   const isEngineBlocked = Boolean(cfg.engineBlocked);
+  const estimatedDecodeTps =
+    cfg.scenario.id === "my_rig" && !isEngineBlocked && perf.kind === "llm" ? perf.decodeTps : null;
+  const handleJumpBenchmarks = () => {
+    if (subTab === "scenarios" || subTab === "perf") {
+      document.getElementById("wb-community-benchmarks")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      pendingBenchScrollRef.current = true;
+      onChangeSubTab("perf");
+    }
+  };
   const repoId = getRepoId(row);
   const activeCmd = cmds[Math.min(cmdIdx, Math.max(0, cmds.length - 1))];
   const isBlockedCmd = isEngineBlocked || activeCmd?.id === "blocked";
@@ -820,6 +866,20 @@ export const WorkbenchView: React.FC<Props> = ({
             {perf.kind !== "unsupported" && (
               <span className={`badge badge-wrap min-w-0 ${perf.bottleneck.cls}`}>{perf.bottleneck.label}</span>
             )}
+            {modelBenchmarks.length > 0 && (
+              <button
+                type="button"
+                onClick={handleJumpBenchmarks}
+                className="badge b-audio cursor-pointer hover:opacity-90"
+                title={
+                  isEn
+                    ? "Jump to community measured benchmarks for this model"
+                    : "이 모델의 커뮤니티 실측 벤치마크 참조 카드로 이동"
+                }
+              >
+                📊 {isEn ? `${modelBenchmarks.length} Measured` : `실측 ${modelBenchmarks.length}건`} ▾
+              </button>
+            )}
           </div>
 
           {showAppliedDetail && (
@@ -1060,6 +1120,17 @@ export const WorkbenchView: React.FC<Props> = ({
               </>
             )}
           </section>
+
+          {communityData && modelBenchmarks.length > 0 && (
+            <CommunityBenchmarksCard
+              entries={modelBenchmarks}
+              source={communityData.source}
+              currentHwPresetId={curPid}
+              currentEngineId={cfg.engineId}
+              estimatedDecodeTps={estimatedDecodeTps}
+              taxonomy={taxonomy}
+            />
+          )}
         </div>
       )}
 
@@ -1564,6 +1635,17 @@ export const WorkbenchView: React.FC<Props> = ({
               </div>
             )}
           </div>
+
+          {communityData && modelBenchmarks.length > 0 && (
+            <CommunityBenchmarksCard
+              entries={modelBenchmarks}
+              source={communityData.source}
+              currentHwPresetId={curPid}
+              currentEngineId={cfg.engineId}
+              estimatedDecodeTps={estimatedDecodeTps}
+              taxonomy={taxonomy}
+            />
+          )}
 
           {isLlm && curve.length >= 2 && (
             <div className="grid gap-4 2xl:grid-cols-12">

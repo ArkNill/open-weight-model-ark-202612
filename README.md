@@ -1,4 +1,4 @@
-# 2026-12 오픈웨이트 AI 모델 방주 (Open-Weight Model Ark · v3.7)
+# 2026-12 오픈웨이트 AI 모델 방주 (Open-Weight Model Ark · v3.8)
 
 🇰🇷 **한국어 (현재)** | 🇺🇸 [English (README.en.md)](./README.en.md) · **라이선스**: [MITNC-1.0 (Source-Available)](./LICENSE) · **데이터 스냅샷**: `2026-12-18` (`434종` · `327종` 구동 가능 · `50.92 TB`)
 
@@ -13,7 +13,7 @@
 - **📥 원본 엑셀 다운로드**: [OPEN-WEIGHT-MODEL-ARK-20261218.xlsx](./public/OPEN-WEIGHT-MODEL-ARK-20261218.xlsx)
 - **🤝 커뮤니티 참여 및 제보**: [CONTRIBUTING.md](./CONTRIBUTING.md) · [CONTRIBUTORS.md](./CONTRIBUTORS.md) · [GitHub Issues 제보하기](../../issues/new/choose)
 
-### 핵심 기능 6가지 (v3.7)
+### 핵심 기능 7가지 (v3.8)
 
 1. **🌐 전 도메인 카탈로그 (`434종` 수록 · `327종` 구동 가능 · 6개 모달리티)**
    프런티어 MoE/Dense LLM(`Mistral 5 NemoChonk` · `Amazon Ergo 1.1T` · `Command A+`), 확산/Flow LLM(`DiffusionGemma` · `LLaDA 2.2` · `FLUNG-8B`), 전모달 VLM·RAG·전용 OCR(`PaddleOCR-VL-1.8` · `DeepSeek-OCR-2` · `MinerU2.5-Pro`), GUI/CUA 에이전트(`OpenCUA` · `Fara 1.5`), 이미지·영상·음성, 3D·비전 기하·월드 모델(`TRELLIS.2-4B` · `Cosmos3-Super`), 형식수학·바이오(`DeepSeek-Math-V2` · `Boltz-2`)와 어댑터/LoRA(`13종`)·데이터셋(`82종`)·보조 드래프터(`12종`)를 통합 수록했습니다.
@@ -27,10 +27,12 @@
    레이어·어텐션·MoE·확산·OCR·3D/월드 구조를 인터랙티브 SVG 설계도로 시각화하고, 2024→2026 `5개` 트랙 진화 로드맵과 Hugging Face `config.json` 및 공식 기술문서 링크를 제공합니다.
 6. **🤖 「LLM용 복사」 1-클릭 Markdown & 📊 실시간 원본 용량 계산기**
    추천 결과·워크벤치 분석·VS 비교표·보관함 현황을 현재 PC 조건·공식 출처·추정치 고지·라이선스 범위가 포함된 깔끔한 Markdown으로 로컬 클립보드에 1-클릭 복사합니다 *(외부 API 호출·자동 전송 없음)*. 보관함은 10진법 `GB/TB`와 OS 표기용 `TiB` 병기, CSV/JSON 내보내기, URL 딥링크 공유를 지원합니다.
+7. **📈 커뮤니티 실측 벤치마크 참조 (아카라이브 AI 홈랩 ↗ · 원글 링크 아웃 / 정정·옵트아웃 상시 지원)**
+   Roofline 물리 추정치와 구분되는 **아카라이브 AI 홈랩 채널** 이용자 공개 실측 기록(`파일럿 20건`)을 원글 링크 아웃(`https://arca.live/b/aihomelab/...`)으로 연결해 참고할 수 있습니다. 원글의 권리는 각 작성자에게 귀속되며 본 저장소의 `MITNC-1.0` 적용 대상이 아닙니다. 수치 정정 및 게시 제외(옵트아웃) 요청은 [GitHub Issues](../../issues/new/choose)로 상시 접수·반영합니다.
 
 ---
 
-## 🤖 LLM / AI 에이전트용 빠른 시작 (New in v3.7)
+## 🤖 LLM / AI 에이전트용 빠른 시작 (v3.7–v3.8)
 
 브라우저 렌더링 없이 정적 JSON/JSONL·스키마를 직접 읽고 로컬에서 필터링할 수 있습니다.
 *(자동화 도구·에이전트는 접근·수집 전 [MITNC-1.0](./LICENSE) 제2조 및 `robots.txt` 정책을 확인해 주세요. 개별 모델·데이터셋은 원제공자 약관을 따릅니다.)*
@@ -44,8 +46,9 @@
 | [`public/data/catalog.json`](./public/data/catalog.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/catalog.json` | 4개 시트 전체 원본 스냅샷 (비고·아키텍처·추론 메타 포함) |
 | [`public/data/catalog-index.json`](./public/data/catalog-index.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/catalog-index.json` | 경량 검색·필터용 평탄화 인덱스 (434행) |
 | [`public/data/taxonomy.json`](./public/data/taxonomy.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/taxonomy.json` | 엔진 13 · 투기 디코딩 9 · 어텐션 10 · 설계도 41 · 로드맵 5 · Roofline 43 |
+| [`public/data/community-benchmarks.json`](./public/data/community-benchmarks.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/community-benchmarks.json` | 커뮤니티 실측 벤치마크 참조 파일럿 20건 (아카라이브 AI 홈랩 ↗ 원글 링크 아웃 · 정정/옵트아웃 상시 지원) |
 | [`public/data/manifest.json`](./public/data/manifest.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/manifest.json` | 스키마 버전 · 스냅샷 시각 · 통계 · 파일 바이트/SHA-256 해시 |
-| [`public/schemas/*.schema.json`](./schemas/catalog.schema.json) | `https://arknill.github.io/open-weight-model-ark-202612/schemas/catalog.schema.json`<br>`https://arknill.github.io/open-weight-model-ark-202612/schemas/taxonomy.schema.json` | JSON Schema Draft 2020-12 공개 데이터 계약 |
+| [`public/schemas/*.schema.json`](./schemas/catalog.schema.json) | `https://arknill.github.io/open-weight-model-ark-202612/schemas/catalog.schema.json`<br>`https://arknill.github.io/open-weight-model-ark-202612/schemas/taxonomy.schema.json`<br>`https://arknill.github.io/open-weight-model-ark-202612/schemas/community-benchmarks.schema.json` | JSON Schema Draft 2020-12 공개 데이터 계약 |
 | [`public/LICENSE.txt`](./LICENSE) | `https://arknill.github.io/open-weight-model-ark-202612/LICENSE.txt` | 저장소 `MITNC-1.0` 라이선스 원문 사본 |
 
 - **`llms-catalog.jsonl` 행 필드**: `id`, `slug`, `sheet`, `model`, `mod`, `orig_gb`, `prec`, `lic`, `link_url`, `inf` (`inf.runnable`, `inf.role` 등 추론 메타 포함)
@@ -116,4 +119,4 @@ pnpm build           # 프로덕션 정적 번들 빌드 (dist/)
 
 ## 📄 라이선스
 
-이 저장소의 코드·문서·웹 뷰어·편찬 데이터는 **[MITNC-1.0](./LICENSE)** (MIT + No Claude, 소스 공개) 라이선스를 따르며, 수록된 각 오픈웨이트 모델 및 데이터셋의 원본 가중치·데이터는 해당 제공처의 약관을 따릅니다.
+이 저장소의 코드·문서·웹 뷰어·편찬 데이터는 **[MITNC-1.0](./LICENSE)** (MIT + No Claude, 소스 공개) 라이선스를 따르며, 수록된 각 오픈웨이트 모델 및 데이터셋의 원본 가중치·데이터는 해당 제공처의 약관을 따릅니다. 또한 `public/data/community-benchmarks.json`에서 원글 링크로 참조하는 외부 커뮤니티 실측 게시글의 권리는 각 원작성자에게 귀속되며 `MITNC-1.0` 적용 대상이 아닙니다.

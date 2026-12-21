@@ -101,6 +101,12 @@ import {
   RAM_OPTS,
   scaleUmaClusterRam,
 } from "../presets";
+import {
+  CommunityBenchmarksSchema,
+  getBenchmarksForModel,
+  isSafeCommunityUrl,
+  type CommunityBenchmarksV1,
+} from "../communityBenchmarks";
 import { scanForbiddenApis, scanForbiddenAssetRequests, scanPublicLeaks } from "../privacyGuard";
 import type { CatalogRow, CatalogV3, TaxonomyV3 } from "../types";
 
@@ -1145,7 +1151,7 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
   });
 
   it("verifies v3.7 Phase 3 KO/EN Tier 1 i18n parity, URL normalization, and EN core invariants", () => {
-    expect(APP_VERSION).toBe("v3.7");
+    expect(APP_VERSION).toBe("v3.8");
     expect(Object.keys(en).sort()).toEqual(Object.keys(ko).sort());
     for (const [k, v] of Object.entries(en)) {
       expect(v.trim().length, `Empty EN key: ${k}`).toBeGreaterThan(0);
@@ -1187,6 +1193,173 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
       const expEn = stageImpactExplain(fam.stages[0], fam, "en");
       expect(expEn.heading.length).toBeGreaterThan(0);
       expect(/[가-힣]/.test(expEn.heading)).toBe(false);
+    }
+  });
+
+  it("validates v3.8 community benchmarks schema, catalog/taxonomy links, zero leaks, and priority sorting", () => {
+    // 1) Strict safe URL guard for community post links
+    expect(isSafeCommunityUrl("https://arca.live/b/aihomelab/123456789")).toBe(true);
+    expect(isSafeCommunityUrl("http://arca.live/b/aihomelab/123456789")).toBe(false);
+    expect(isSafeCommunityUrl("https://arca.live/b/aihomelab/abc")).toBe(false);
+    expect(isSafeCommunityUrl("https://arca.live/b/aihomelab/123456789?p=1")).toBe(false);
+    expect(isSafeCommunityUrl("https://example.com/b/aihomelab/123456789")).toBe(false);
+    expect(isSafeCommunityUrl("javascript:alert(1)")).toBe(false);
+
+    // 2) Deterministic priority sorting: hwPresetId match -> engineId match -> newest measuredDate
+    const synthetic: CommunityBenchmarksV1 = {
+      schemaVersion: "1.0.0",
+      generatedAt: "2026-12-21T00:00:00Z",
+      source: {
+        community: "ArcaLive AI Homelab",
+        communityKo: "아카라이브 AI 홈랩",
+        baseUrl: "https://arca.live/b/aihomelab",
+        attribution: "Community benchmarks",
+        attributionKo: "커뮤니티 실측",
+        optOutUrl: "https://github.com/ArkNill/open-weight-model-ark-202612/issues",
+      },
+      entries: [
+        {
+          id: "b-other-model",
+          postId: "100",
+          sourceUrl: "https://arca.live/b/aihomelab/100",
+          modelId: "other_model",
+          modelSlug: "other-model",
+          hwPresetId: "rtx5090",
+          hwLabel: "RTX 5090 32GB",
+          engineId: "vllm",
+          quant: "NVFP4",
+          decodeTps: 180,
+          prefillTps: null,
+          contextK: 8,
+          measuredDate: "2026-12-21",
+          summaryKo: "다른 모델",
+          summaryEn: "Other model",
+        },
+        {
+          id: "b-latest-other-hw",
+          postId: "101",
+          sourceUrl: "https://arca.live/b/aihomelab/101",
+          modelId: "m1",
+          modelSlug: "m1-slug",
+          hwPresetId: "rtx4090",
+          hwLabel: "RTX 4090 24GB",
+          engineId: "llamacpp",
+          quant: "Q4_K_M",
+          decodeTps: 85,
+          prefillTps: 900,
+          contextK: 8,
+          measuredDate: "2026-12-20",
+          summaryKo: "최신 타 기기",
+          summaryEn: "Latest other HW",
+        },
+        {
+          id: "b-engine-match",
+          postId: "102",
+          sourceUrl: "https://arca.live/b/aihomelab/102",
+          modelId: "m1",
+          modelSlug: "m1-slug",
+          hwPresetId: null,
+          hwLabel: "Custom GPU",
+          engineId: "vllm",
+          quant: "FP8",
+          decodeTps: 110,
+          prefillTps: null,
+          contextK: 32,
+          measuredDate: "2026-12-10",
+          summaryKo: "엔진 일치",
+          summaryEn: "Engine match",
+        },
+        {
+          id: "b-hw-only-newer",
+          postId: "103",
+          sourceUrl: "https://arca.live/b/aihomelab/103",
+          modelId: "m1",
+          modelSlug: "m1-slug",
+          hwPresetId: "rtx5090",
+          hwLabel: "RTX 5090 32GB",
+          engineId: "llamacpp",
+          quant: "Q4_K_M",
+          decodeTps: 130,
+          prefillTps: null,
+          contextK: 8,
+          measuredDate: "2026-12-18",
+          summaryKo: "동일 PC",
+          summaryEn: "Same PC",
+        },
+        {
+          id: "b-hw-and-engine-older",
+          postId: "104",
+          sourceUrl: "https://arca.live/b/aihomelab/104",
+          modelId: "m1",
+          modelSlug: "m1-slug",
+          hwPresetId: "rtx5090",
+          hwLabel: "RTX 5090 32GB",
+          engineId: "vllm",
+          quant: "NVFP4",
+          decodeTps: 151,
+          prefillTps: 2400,
+          contextK: 16,
+          measuredDate: "2026-12-05",
+          summaryKo: "동일 PC + 동일 엔진",
+          summaryEn: "Same PC + Same Engine",
+        },
+      ],
+    };
+
+    expect(getBenchmarksForModel(null, "m1")).toEqual([]);
+    const sorted = getBenchmarksForModel(synthetic, "m1", { hwPresetId: "rtx5090", engineId: "vllm" });
+    expect(sorted.map((e) => e.id)).toEqual([
+      "b-hw-and-engine-older",
+      "b-hw-only-newer",
+      "b-engine-match",
+      "b-latest-other-hw",
+    ]);
+
+    // hwPresetId: null must NOT treat null === null as a hardware match
+    const sortedNoHw = getBenchmarksForModel(synthetic, "m1", { hwPresetId: null, engineId: "llamacpp" });
+    expect(sortedNoHw.map((e) => e.id)).toEqual([
+      "b-latest-other-hw",
+      "b-hw-only-newer",
+      "b-engine-match",
+      "b-hw-and-engine-older",
+    ]);
+
+    // 3) Validate live public/data/community-benchmarks.json artifact
+    const benchPath = path.join(APP_ROOT, "public/data/community-benchmarks.json");
+    const rawText = fs.readFileSync(benchPath, "utf-8");
+    expect(scanPublicLeaks(rawText)).toEqual([]);
+
+    const parsed = CommunityBenchmarksSchema.parse(JSON.parse(rawText)) as CommunityBenchmarksV1;
+    expect(parsed.entries.length).toBeGreaterThanOrEqual(20);
+    expect(new Set(parsed.entries.map((e) => e.id)).size).toBe(parsed.entries.length);
+
+    for (const entry of parsed.entries) {
+      const row = rowsById[entry.modelId];
+      expect(row, `Unknown modelId ${entry.modelId} in entry ${entry.id}`).toBeDefined();
+      expect(row?.inf?.runnable, `Non-runnable modelId ${entry.modelId} in entry ${entry.id}`).toBe(true);
+      expect(row?.slug, `Slug mismatch for ${entry.modelId} in entry ${entry.id}`).toBe(entry.modelSlug);
+      expect(taxonomy.engines[entry.engineId], `Unknown engineId ${entry.engineId} in entry ${entry.id}`).toBeDefined();
+      expect(isSafeCommunityUrl(entry.sourceUrl), `Unsafe sourceUrl ${entry.sourceUrl}`).toBe(true);
+      if (entry.hwPresetId !== null) {
+        expect(
+          HW_PRESET_BY_ID[entry.hwPresetId],
+          `Unknown hwPresetId ${entry.hwPresetId} in entry ${entry.id}`,
+        ).toBeDefined();
+      }
+    }
+
+    // Verify getBenchmarksForModel on real data returns matching hwPresetId first
+    const byModel = new Map<string, number>();
+    for (const e of parsed.entries) byModel.set(e.modelId, (byModel.get(e.modelId) || 0) + 1);
+    const sampleEntry =
+      parsed.entries.find((e) => e.hwPresetId !== null && (byModel.get(e.modelId) || 0) >= 2) || parsed.entries[0];
+    const ranked = getBenchmarksForModel(parsed, sampleEntry.modelId, {
+      hwPresetId: sampleEntry.hwPresetId,
+      engineId: sampleEntry.engineId,
+    });
+    expect(ranked.length).toBeGreaterThan(0);
+    if (sampleEntry.hwPresetId !== null) {
+      expect(ranked[0].hwPresetId).toBe(sampleEntry.hwPresetId);
     }
   });
 });

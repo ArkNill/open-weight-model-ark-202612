@@ -53,6 +53,8 @@ jobs:
           test -f dist/LICENSE.txt
           test -f dist/data/catalog.json
           test -f dist/data/taxonomy.json
+          test -f dist/data/community-benchmarks.json
           test -f dist/data/llms-catalog.jsonl
           test -f dist/schemas/catalog.schema.json
           test -f dist/schemas/taxonomy.schema.json
+          test -f dist/schemas/community-benchmarks.schema.json

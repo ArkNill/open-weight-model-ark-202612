@@ -1,7 +1,7 @@
 /* Pure TypeScript Tier 1 i18n Domain Vocabulary & Helpers (Zero React/DOM coupling) */
 import type { Locale, Modality, ModeId, PlatformId, PrecisionGroup, ScenarioId, SheetKey } from "./types";
 
-export const APP_VERSION = "v3.7";
+export const APP_VERSION = "v3.8";
 export const DEFAULT_LOCALE: Locale = "ko";
 export const STORAGE_LANG_KEY = "open_weight_ark_lang_v1";
 

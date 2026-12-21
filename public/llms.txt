@@ -12,6 +12,7 @@ Crawler Policy: https://arknill.github.io/open-weight-model-ark-202612/robots.tx
 - Full Catalog: https://arknill.github.io/open-weight-model-ark-202612/data/catalog.json
 - Index JSON: https://arknill.github.io/open-weight-model-ark-202612/data/catalog-index.json
 - Taxonomy (13 engines, 41 families, 43 hw): https://arknill.github.io/open-weight-model-ark-202612/data/taxonomy.json
+- Community Benchmarks (20 rows, external links): https://arknill.github.io/open-weight-model-ark-202612/data/community-benchmarks.json
 - Manifest & Hashes: https://arknill.github.io/open-weight-model-ark-202612/data/manifest.json
 - Catalog Schema: https://arknill.github.io/open-weight-model-ark-202612/schemas/catalog.schema.json
 - Taxonomy Schema: https://arknill.github.io/open-weight-model-ark-202612/schemas/taxonomy.schema.json

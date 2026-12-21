@@ -45,7 +45,11 @@ ALLOWED_ROLES = {
     "vision_geo", "vla_robot", "vlm_gui", "vlm_ocr", "world_model",
 }
 REQUIRED_SHEETS = ("s1", "s2", "s3", "s4")
-SYNC_SCHEMAS = ("catalog.schema.json", "taxonomy.schema.json")
+SYNC_SCHEMAS = (
+    "catalog.schema.json",
+    "taxonomy.schema.json",
+    "community-benchmarks.schema.json",
+)
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 XLSX_NAME_RE = re.compile(r"^OPEN-WEIGHT-MODEL-ARK-[0-9]{8}\.xlsx$")
 CTRL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
@@ -69,6 +73,10 @@ ALLOWED_LLMS_HOSTS = {
     "arknill.github.io",
     "github.com",
 }
+ALLOWED_COMMUNITY_HOSTS = {"arca.live"}
+COMMUNITY_PATH_RE = re.compile(r"^/b/aihomelab/\d+$")
+COMMUNITY_POST_ID_RE = re.compile(r"^\d+$")
+COMMUNITY_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 LEAK_RULES: list[tuple[str, re.Pattern[str]]] = [
     ("local-unix-home", re.compile(r"/home/[a-z0-9_.-]+/", re.I)),
@@ -226,7 +234,7 @@ def render_llms_catalog_jsonl(cat: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def render_llms_txt(cat: dict, tax: dict) -> str:
+def render_llms_txt(cat: dict, tax: dict, cb: dict | None = None) -> str:
     stats = cat.get("stats") or {}
     total_items = int(stats.get("totalItems", 0))
     runnable_items = int(stats.get("runnableItems", 0))
@@ -235,6 +243,7 @@ def render_llms_txt(cat: dict, tax: dict) -> str:
     engines_n = len(tax.get("engines") or {})
     fams_n = len(tax.get("archFamilies") or {})
     hw_n = len(tax.get("hwRoofline") or {})
+    cb_n = len((cb or {}).get("entries") or [])
 
     lines = [
         "# Open-Weight Model Ark (2026-12)",
@@ -261,6 +270,7 @@ def render_llms_txt(cat: dict, tax: dict) -> str:
         f"- Full Catalog: {PAGES_BASE}/data/catalog.json",
         f"- Index JSON: {PAGES_BASE}/data/catalog-index.json",
         f"- Taxonomy ({engines_n} engines, {fams_n} families, {hw_n} hw): {PAGES_BASE}/data/taxonomy.json",
+        f"- Community Benchmarks ({cb_n} rows, external links): {PAGES_BASE}/data/community-benchmarks.json",
         f"- Manifest & Hashes: {PAGES_BASE}/data/manifest.json",
         f"- Catalog Schema: {PAGES_BASE}/schemas/catalog.schema.json",
         f"- Taxonomy Schema: {PAGES_BASE}/schemas/taxonomy.schema.json",
@@ -500,13 +510,172 @@ def _validate_taxonomy_stdlib(tax: dict) -> list[str]:
     return errs
 
 
-def _run_jsonschema_if_available(cat: dict, tax: dict) -> list[str]:
+def _validate_community_benchmarks_stdlib(
+    cb: dict,
+    catalog_by_id: dict[str, dict],
+    engines: set[str],
+    hw_roofline: set[str],
+) -> list[str]:
+    errs: list[str] = []
+    if not isinstance(cb, dict):
+        return ["community-benchmarks.json: root must be an object"]
+
+    expected_root_keys = {"schemaVersion", "generatedAt", "source", "entries"}
+    extra_root = sorted(set(cb.keys()) - expected_root_keys)
+    if extra_root:
+        errs.append(f"community-benchmarks.json: unexpected root keys {extra_root}")
+
+    if cb.get("schemaVersion") != "1.0.0":
+        errs.append(f"community-benchmarks.json: schemaVersion must be '1.0.0', got {cb.get('schemaVersion')!r}")
+    gen_at = cb.get("generatedAt")
+    if not _is_nonempty_str(gen_at) or CTRL_CHAR_RE.search(gen_at):
+        errs.append("community-benchmarks.json: generatedAt must be a non-empty string without control chars")
+
+    src = cb.get("source")
+    expected_src_keys = {"community", "communityKo", "baseUrl", "attribution", "attributionKo", "optOutUrl"}
+    if not isinstance(src, dict):
+        errs.append("community-benchmarks.json: source must be an object")
+    else:
+        extra_src = sorted(set(src.keys()) - expected_src_keys)
+        if extra_src:
+            errs.append(f"community-benchmarks.json: unexpected source keys {extra_src}")
+        for sk in ("community", "communityKo", "attribution", "attributionKo"):
+            sv = src.get(sk)
+            if not _is_nonempty_str(sv) or CTRL_CHAR_RE.search(sv):
+                errs.append(f"community-benchmarks.json: source.{sk} must be a non-empty string without control chars")
+        base_url = src.get("baseUrl")
+        bu_err = _validate_url(base_url if isinstance(base_url, str) else "", ALLOWED_COMMUNITY_HOSTS)
+        if bu_err:
+            errs.append(f"community-benchmarks.json: source.baseUrl {bu_err}")
+        elif isinstance(base_url, str):
+            bp = urllib.parse.urlparse(base_url)
+            if bp.path != "/b/aihomelab" or bp.params or bp.query or bp.fragment:
+                errs.append(f"community-benchmarks.json: source.baseUrl must be https://arca.live/b/aihomelab, got {base_url!r}")
+        opt_url = src.get("optOutUrl")
+        ou_err = _validate_url(opt_url if isinstance(opt_url, str) else "", {"github.com"})
+        if ou_err:
+            errs.append(f"community-benchmarks.json: source.optOutUrl {ou_err}")
+        elif isinstance(opt_url, str) and not opt_url.startswith(f"{REPO_URL}/issues"):
+            errs.append(f"community-benchmarks.json: source.optOutUrl must point to {REPO_URL}/issues*")
+
+    entries = cb.get("entries")
+    if not isinstance(entries, list):
+        errs.append("community-benchmarks.json: entries must be an array")
+        return errs
+
+    expected_entry_keys = {
+        "id",
+        "postId",
+        "sourceUrl",
+        "modelId",
+        "modelSlug",
+        "hwPresetId",
+        "hwLabel",
+        "engineId",
+        "quant",
+        "decodeTps",
+        "prefillTps",
+        "contextK",
+        "measuredDate",
+        "summaryKo",
+        "summaryEn",
+    }
+    seen_ids: set[str] = set()
+    for i, ent in enumerate(entries):
+        if not isinstance(ent, dict):
+            errs.append(f"community-benchmarks.entries[{i}]: must be an object")
+            continue
+        eid = ent.get("id")
+        tag = f"community-benchmarks.entries[{i}]({eid!r})"
+        missing_k = sorted(expected_entry_keys - set(ent.keys()))
+        extra_k = sorted(set(ent.keys()) - expected_entry_keys)
+        if missing_k:
+            errs.append(f"{tag}: missing keys {missing_k}")
+        if extra_k:
+            errs.append(f"{tag}: unexpected keys {extra_k}")
+
+        if not isinstance(eid, str) or not SLUG_RE.match(eid) or CTRL_CHAR_RE.search(eid):
+            errs.append(f"{tag}: invalid id {eid!r}")
+        elif eid in seen_ids:
+            errs.append(f"{tag}: duplicate id {eid!r}")
+        else:
+            seen_ids.add(eid)
+
+        post_id = ent.get("postId")
+        if not isinstance(post_id, str) or not COMMUNITY_POST_ID_RE.match(post_id):
+            errs.append(f"{tag}: postId must match ^\\d+$, got {post_id!r}")
+
+        src_url = ent.get("sourceUrl")
+        su_err = _validate_url(src_url if isinstance(src_url, str) else "", ALLOWED_COMMUNITY_HOSTS)
+        if su_err:
+            errs.append(f"{tag}: sourceUrl {su_err}")
+        elif isinstance(src_url, str):
+            sp = urllib.parse.urlparse(src_url)
+            if sp.netloc != "arca.live" or not COMMUNITY_PATH_RE.match(sp.path) or sp.params or sp.query or sp.fragment:
+                errs.append(f"{tag}: sourceUrl path must match ^/b/aihomelab/\\d+$, got {src_url!r}")
+            elif isinstance(post_id, str) and sp.path != f"/b/aihomelab/{post_id}":
+                errs.append(f"{tag}: sourceUrl {src_url!r} does not match postId {post_id!r}")
+
+        mid = ent.get("modelId")
+        mslug = ent.get("modelSlug")
+        if not _is_nonempty_str(mid) or mid not in catalog_by_id:
+            errs.append(f"{tag}: modelId {mid!r} not found in catalog.json")
+        else:
+            cat_row = catalog_by_id[mid]
+            if (cat_row.get("inf") or {}).get("runnable") is not True:
+                errs.append(f"{tag}: modelId {mid!r} is not runnable in catalog.json")
+            if mslug != cat_row.get("slug"):
+                errs.append(f"{tag}: modelSlug {mslug!r} != catalog slug {cat_row.get('slug')!r}")
+
+        hw_pid = ent.get("hwPresetId")
+        if hw_pid is not None:
+            if not _is_nonempty_str(hw_pid) or hw_pid not in hw_roofline:
+                errs.append(f"{tag}: hwPresetId {hw_pid!r} not found in taxonomy.hwRoofline")
+
+        hw_label = ent.get("hwLabel")
+        if not _is_nonempty_str(hw_label) or len(hw_label) > 48 or CTRL_CHAR_RE.search(hw_label):
+            errs.append(f"{tag}: hwLabel must be non-empty string <= 48 chars without control chars")
+
+        eng_id = ent.get("engineId")
+        if not _is_nonempty_str(eng_id) or eng_id not in engines:
+            errs.append(f"{tag}: engineId {eng_id!r} not found in taxonomy.engines")
+
+        quant = ent.get("quant")
+        if not _is_nonempty_str(quant) or len(quant) > 32 or CTRL_CHAR_RE.search(quant):
+            errs.append(f"{tag}: quant must be non-empty string <= 32 chars without control chars")
+
+        for nk in ("decodeTps", "prefillTps", "contextK"):
+            nv = ent.get(nk)
+            if nv is not None and not _is_finite_num(nv, exclusive_min=0):
+                errs.append(f"{tag}: {nk} must be null or finite number > 0, got {nv!r}")
+
+        mdate = ent.get("measuredDate")
+        if not isinstance(mdate, str) or not COMMUNITY_DATE_RE.match(mdate):
+            errs.append(f"{tag}: measuredDate must match YYYY-MM-DD, got {mdate!r}")
+        else:
+            try:
+                dt.date.fromisoformat(mdate)
+            except ValueError:
+                errs.append(f"{tag}: measuredDate is not a valid calendar date: {mdate!r}")
+
+        for sk in ("summaryKo", "summaryEn"):
+            sv = ent.get(sk)
+            if not _is_nonempty_str(sv) or len(sv) > 80 or CTRL_CHAR_RE.search(sv):
+                errs.append(f"{tag}: {sk} must be non-empty string <= 80 chars without control chars")
+
+    return errs
+
+
+def _run_jsonschema_if_available(cat: dict, tax: dict, cb: dict | None = None) -> list[str]:
     try:
         from jsonschema import Draft202012Validator  # type: ignore
     except ImportError:
         return []
     errs: list[str] = []
-    for name, data in (("catalog.schema.json", cat), ("taxonomy.schema.json", tax)):
+    targets: list[tuple[str, dict]] = [("catalog.schema.json", cat), ("taxonomy.schema.json", tax)]
+    if cb is not None:
+        targets.append(("community-benchmarks.schema.json", cb))
+    for name, data in targets:
         sp = SCHEMAS_DIR / name
         if not sp.exists():
             errs.append(f"schema missing: {sp.name}")
@@ -526,6 +695,7 @@ def build_derived_artifacts() -> int:
         OUT_DATA / "catalog.json",
         OUT_DATA / "taxonomy.json",
         OUT_DATA / "catalog-index.json",
+        OUT_DATA / "community-benchmarks.json",
         *(OUT_DATA / "sheets" / f"{k}.json" for k in REQUIRED_SHEETS),
         *(SCHEMAS_DIR / name for name in SYNC_SCHEMAS),
         REPO_ROOT / "LICENSE",
@@ -537,10 +707,11 @@ def build_derived_artifacts() -> int:
 
     _, cat = load_json_strict(OUT_DATA / "catalog.json")
     _, tax = load_json_strict(OUT_DATA / "taxonomy.json")
-    assert isinstance(cat, dict) and isinstance(tax, dict)
+    _, cb = load_json_strict(OUT_DATA / "community-benchmarks.json")
+    assert isinstance(cat, dict) and isinstance(tax, dict) and isinstance(cb, dict)
 
     # 1) Generate llms.txt & public/llms.txt (byte-identical, < 2 KB, UTF-8 LF)
-    llms_txt = render_llms_txt(cat, tax)
+    llms_txt = render_llms_txt(cat, tax, cb)
     llms_bytes = llms_txt.encode("utf-8")
     if len(llms_bytes) >= MAX_LLMS_TXT_BYTES:
         print(f"ERROR: llms.txt exceeds {MAX_LLMS_TXT_BYTES} bytes ({len(llms_bytes)} bytes)", file=sys.stderr)
@@ -576,6 +747,7 @@ def build_derived_artifacts() -> int:
         "data/catalog.json",
         "data/catalog-index.json",
         "data/taxonomy.json",
+        "data/community-benchmarks.json",
         "data/llms-catalog.jsonl",
         *(f"data/sheets/{k}.json" for k in REQUIRED_SHEETS),
     ]
@@ -623,6 +795,7 @@ def validate_existing() -> int:
         OUT_DATA / "catalog.json",
         OUT_DATA / "taxonomy.json",
         OUT_DATA / "catalog-index.json",
+        OUT_DATA / "community-benchmarks.json",
         OUT_DATA / "manifest.json",
         *(OUT_DATA / "sheets" / f"{k}.json" for k in REQUIRED_SHEETS),
     ]
@@ -667,13 +840,20 @@ def validate_existing() -> int:
     cat = loaded["public/data/catalog.json"]
     tax = loaded["public/data/taxonomy.json"]
     idx = loaded["public/data/catalog-index.json"]
+    cb = loaded["public/data/community-benchmarks.json"]
     manifest = loaded["public/data/manifest.json"]
-    assert isinstance(cat, dict) and isinstance(tax, dict) and isinstance(idx, dict) and isinstance(manifest, dict)
+    assert (
+        isinstance(cat, dict)
+        and isinstance(tax, dict)
+        and isinstance(idx, dict)
+        and isinstance(cb, dict)
+        and isinstance(manifest, dict)
+    )
 
     # Built-in stdlib taxonomy schema validation (always runs, even without jsonschema)
     errors.extend(_validate_taxonomy_stdlib(tax))
     # Optional Draft 2020-12 jsonschema check when installed
-    errors.extend(_run_jsonschema_if_available(cat, tax))
+    errors.extend(_run_jsonschema_if_available(cat, tax, cb))
 
     # Built-in stdlib catalog root & row schema validation
     if cat.get("schemaVersion") != "3.0.0":
@@ -699,6 +879,7 @@ def validate_existing() -> int:
     runnable_items = 0
     expected_row_keys: list[tuple[str, str, str]] = []
     sheet_row_map: dict[str, list[dict]] = {}
+    catalog_by_id: dict[str, dict] = {}
 
     for sh in sheets:
         if not isinstance(sh, dict):
@@ -729,6 +910,7 @@ def validate_existing() -> int:
                 errors.append(f"duplicate id: {rid!r}")
             else:
                 seen_ids.add(rid)
+                catalog_by_id[rid] = r
 
             if not isinstance(slug, str) or not SLUG_RE.match(slug):
                 errors.append(f"{rid}: invalid slug {slug!r}")
@@ -861,6 +1043,22 @@ def validate_existing() -> int:
             elif sh_rows != cat_rows:
                 errors.append(f"sheets/{skey}.json: row payload diverged from catalog.json")
 
+    # Built-in stdlib community-benchmarks validation & global URL host check
+    errors.extend(
+        _validate_community_benchmarks_stdlib(
+            cb,
+            catalog_by_id,
+            set((tax.get("engines") or {}).keys()),
+            set((tax.get("hwRoofline") or {}).keys()),
+        )
+    )
+    cb_raw = (OUT_DATA / "community-benchmarks.json").read_text(encoding="utf-8")
+    for u in re.findall(r"https?://[^\s\"<>]+", cb_raw):
+        u_err = _validate_url(u, ALLOWED_COMMUNITY_HOSTS | {"github.com"})
+        if u_err:
+            errors.append(f"community-benchmarks.json URL {u_err}: {u}")
+    cb_count = len(cb.get("entries") or []) if isinstance(cb.get("entries"), list) else 0
+
     # Check taxonomy URLs globally
     tax_raw = (OUT_DATA / "taxonomy.json").read_text(encoding="utf-8")
     for u in re.findall(r"https?://[^\s\"<>]+", tax_raw):
@@ -889,6 +1087,7 @@ def validate_existing() -> int:
             f"{PAGES_BASE}/data/catalog.json",
             f"{PAGES_BASE}/data/catalog-index.json",
             f"{PAGES_BASE}/data/taxonomy.json",
+            f"{PAGES_BASE}/data/community-benchmarks.json",
             f"{PAGES_BASE}/data/manifest.json",
             f"{PAGES_BASE}/schemas/catalog.schema.json",
             f"{PAGES_BASE}/schemas/taxonomy.schema.json",
@@ -993,6 +1192,7 @@ def validate_existing() -> int:
             "data/catalog.json",
             "data/catalog-index.json",
             "data/taxonomy.json",
+            "data/community-benchmarks.json",
             "data/llms-catalog.jsonl",
             *(f"data/sheets/{k}.json" for k in REQUIRED_SHEETS),
             "llms.txt",
@@ -1027,7 +1227,7 @@ def validate_existing() -> int:
     print(
         f"VALIDATE v3 OK: {total_items} items ({runnable_items} runnable) · "
         f"{recomputed_gb:,.2f} GB · {len(fams)} arch families · "
-        f"llms.txt={len(root_llms_b)}B · jsonl={len(jsonl_b):,}B · "
+        f"community={cb_count} · llms.txt={len(root_llms_b)}B · jsonl={len(jsonl_b):,}B · "
         f"schemas/LICENSE/robots synced · manifest verified · leaks=0"
     )
     return 0
