@@ -2,7 +2,7 @@
 <html
   lang="ko"
   data-theme="dark"
-  data-font-scale="base"
+  data-font-scale="auto"
   data-layout-width="auto"
   data-density="standard"
   data-font-face="system"
@@ -28,7 +28,7 @@
           if (!raw) return;
           var p = JSON.parse(raw);
           if (!p || typeof p !== "object" || (p.v !== undefined && p.v !== 1)) return;
-          var s = p.size === "lg" || p.size === "xl" ? p.size : "base";
+          var s = p.size === "base" || p.size === "lg" || p.size === "xl" ? p.size : "auto";
           var w = p.width === "focused" || p.width === "wide" ? p.width : "auto";
           var d = p.density === "compact" ? "compact" : "standard";
           var f = p.font === "pretendard" ? "pretendard" : "system";

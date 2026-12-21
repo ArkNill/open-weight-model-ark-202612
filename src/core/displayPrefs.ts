@@ -1,12 +1,12 @@
 /* Pure Display & Typography Preferences Core (Zero DOM, Zero Browser API Probing)
  * Controls:
- *   - size:    "base" (100%) | "lg" (112.5%) | "xl" (125%) — typographic scale only (root stays 16px)
+ *   - size:    "auto" (CSS @media 106%~120%) | "base" (100%) | "lg" (115%) | "xl" (128%) — typographic scale only
  *   - width:   "auto" (112rem/1792px) | "focused" (80rem/1280px) | "wide" (min(96vw, 138rem))
  *   - density: "standard" | "compact" — table cell vertical rhythm only (text & targets preserved)
  *   - font:    "system" (0B default) | "pretendard" (same-origin opt-in dynamic subset, 0 3rd-party reqs)
  */
 
-export type DisplaySize = "base" | "lg" | "xl";
+export type DisplaySize = "auto" | "base" | "lg" | "xl";
 export type DisplayWidth = "auto" | "focused" | "wide";
 export type DisplayDensity = "standard" | "compact";
 export type DisplayFont = "system" | "pretendard";
@@ -32,22 +32,23 @@ export const PRETENDARD_CSS_REL_PATH = "fonts/pretendard/1.3.9/pretendardvariabl
 
 export const DEFAULT_DISPLAY_PREFS: Readonly<DisplayPrefs> = Object.freeze({
   v: 1,
-  size: "base",
+  size: "auto",
   width: "auto",
   density: "standard",
   font: "system",
 });
 
-export const DISPLAY_SCALE_MAP: Readonly<Record<DisplaySize, number>> = Object.freeze({
+export const DISPLAY_SCALE_MAP: Readonly<Record<Exclude<DisplaySize, "auto">, number>> = Object.freeze({
   base: 1,
-  lg: 1.125,
-  xl: 1.25,
+  lg: 1.15,
+  xl: 1.28,
 });
 
 export const DISPLAY_SIZE_OPTIONS: ReadonlyArray<{ id: DisplaySize; label: string; pct: string; hint: string }> = [
-  { id: "base", label: "표준", pct: "100%", hint: "기본 정보 밀도" },
-  { id: "lg", label: "크게", pct: "112.5%", hint: "QHD/4K·장시간 추천" },
-  { id: "xl", label: "더 크게", pct: "125%", hint: "고DPI·시력 보호" },
+  { id: "auto", label: "자동", pct: "화면 맞춤", hint: "해상도별 106~120% 자동 보정" },
+  { id: "base", label: "작게", pct: "100%", hint: "기존 소형 고밀도" },
+  { id: "lg", label: "크게", pct: "115%", hint: "고정 큰 글씨" },
+  { id: "xl", label: "더 크게", pct: "128%", hint: "고DPI·시력 보호" },
 ];
 
 export const DISPLAY_WIDTH_OPTIONS: ReadonlyArray<{ id: DisplayWidth; label: string; hint: string }> = [
@@ -66,7 +67,7 @@ export const DISPLAY_FONT_OPTIONS: ReadonlyArray<{ id: DisplayFont; label: strin
   { id: "pretendard", label: "Pretendard", hint: "동일 출처 한글·숫자 균형 (외부 요청 0)" },
 ];
 
-const VALID_SIZES = new Set<DisplaySize>(["base", "lg", "xl"]);
+const VALID_SIZES = new Set<DisplaySize>(["auto", "base", "lg", "xl"]);
 const VALID_WIDTHS = new Set<DisplayWidth>(["auto", "focused", "wide"]);
 const VALID_DENSITIES = new Set<DisplayDensity>(["standard", "compact"]);
 const VALID_FONTS = new Set<DisplayFont>(["system", "pretendard"]);

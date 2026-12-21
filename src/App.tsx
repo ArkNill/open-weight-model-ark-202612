@@ -616,28 +616,7 @@ export const App: React.FC = () => {
     <div className="min-h-screen pb-10">
       <header className="border-b border-[var(--border)] bg-[var(--surface)]">
         <div className="ark-shell flex flex-wrap items-center justify-between gap-2 px-4 py-2">
-          <div className="min-w-0">
-            <h1 className="text-sm font-extrabold sm:text-base">
-              🗄️ 2026-12 오픈웨이트 AI 모델 방주 · 워크벤치 <span className="badge b-nat ml-1">v3.2</span>
-            </h1>
-            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-[var(--muted)] sm:text-xs tabular-nums">
-              <span className="whitespace-nowrap">{data.catalog.stats.totalItems}종</span>
-              <span aria-hidden="true">·</span>
-              <span className="whitespace-nowrap">
-                {fmtGB(data.catalog.stats.totalOrigGb)} GB ({fmtTB(data.catalog.stats.totalOrigGb)} TB · OS ≈ {fmtTiB(data.catalog.stats.totalOrigGb)} TiB)
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>100% 클릭식 · 정적 SPA</span>
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={copyShareLink}
-              className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs font-semibold hover:bg-[var(--surface2)]"
-            >
-              🔗 공유
-            </button>
+          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
             <DisplaySettings
               open={displayOpen}
               onToggle={() => {
@@ -648,6 +627,29 @@ export const App: React.FC = () => {
               }}
               onClose={() => setDisplayOpen(false)}
             />
+            <div className="min-w-0">
+              <h1 className="text-sm font-extrabold sm:text-base">
+                🗄️ 2026-12 오픈웨이트 AI 모델 방주 · 워크벤치 <span className="badge b-nat ml-1">v3.2</span>
+              </h1>
+              <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-[var(--muted)] sm:text-xs tabular-nums">
+                <span className="whitespace-nowrap">{data.catalog.stats.totalItems}종</span>
+                <span aria-hidden="true">·</span>
+                <span className="whitespace-nowrap">
+                  {fmtGB(data.catalog.stats.totalOrigGb)} GB ({fmtTB(data.catalog.stats.totalOrigGb)} TB · OS ≈ {fmtTiB(data.catalog.stats.totalOrigGb)} TiB)
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>100% 클릭식 · 정적 SPA</span>
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={copyShareLink}
+              className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs font-semibold hover:bg-[var(--surface2)]"
+            >
+              🔗 공유
+            </button>
             <button
               type="button"
               onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
@@ -779,7 +781,7 @@ export const App: React.FC = () => {
                     }}
                     className="rounded-md border border-[var(--accent)]/60 bg-[var(--accent-soft)] px-2.5 py-1 font-bold text-[var(--accent)]"
                   >
-                    Aa 화면·글꼴 설정
+                    Aa 화면 최적화
                   </button>
                 </div>
               </div>

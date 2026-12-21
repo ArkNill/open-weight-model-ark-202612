@@ -105,12 +105,40 @@
   --b-data-fg: #cbd5e1;
 }
 
-/* Display preference data-attribute overrides */
-[data-font-scale="lg"] {
-  --ark-scale: 1.125;
+/* Display preference data-attribute overrides
+ * Default "auto" scales typography smoothly by viewport width using pure CSS @media (0 JS probing):
+ *   <640px (mobile): 1.0625 | 640px+ (laptop/scaled): 1.08 | 1536px+ (FHD/wide): 1.125 | 2240px+ (QHD/4K/UW): 1.2
+ */
+:root,
+:root[data-font-scale="auto"] {
+  --ark-scale: 1.0625;
 }
-[data-font-scale="xl"] {
-  --ark-scale: 1.25;
+@media (min-width: 40rem) {
+  :root[data-font-scale="auto"],
+  :root:not([data-font-scale]) {
+    --ark-scale: 1.08;
+  }
+}
+@media (min-width: 96rem) {
+  :root[data-font-scale="auto"],
+  :root:not([data-font-scale]) {
+    --ark-scale: 1.125;
+  }
+}
+@media (min-width: 140rem) {
+  :root[data-font-scale="auto"],
+  :root:not([data-font-scale]) {
+    --ark-scale: 1.2;
+  }
+}
+:root[data-font-scale="base"] {
+  --ark-scale: 1;
+}
+:root[data-font-scale="lg"] {
+  --ark-scale: 1.15;
+}
+:root[data-font-scale="xl"] {
+  --ark-scale: 1.28;
 }
 
 [data-layout-width="focused"] {

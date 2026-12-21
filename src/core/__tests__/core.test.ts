@@ -431,8 +431,8 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
     expect(canCompareSpeed(mixedVs[0], mixedVs[1])).toBe(false);
   });
 
-  it("validates displayPrefs 36-combo round-trip, corruption fallback, same-origin Pretendard assets, and SVG WCAG 4.5:1 contrast", () => {
-    // 1) All 3 x 3 x 2 x 2 = 36 combinations serialize and parse losslessly
+  it("validates displayPrefs 48-combo round-trip, corruption fallback, same-origin Pretendard assets, and SVG WCAG 4.5:1 contrast", () => {
+    // 1) All 4 x 3 x 2 x 2 = 48 combinations serialize and parse losslessly
     let count = 0;
     for (const s of DISPLAY_SIZE_OPTIONS) {
       for (const w of DISPLAY_WIDTH_OPTIONS) {
@@ -449,7 +449,8 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
         }
       }
     }
-    expect(count).toBe(36);
+    expect(count).toBe(48);
+    expect(DEFAULT_DISPLAY_PREFS.size).toBe("auto");
     expect(isDefaultDisplayPrefs(DEFAULT_DISPLAY_PREFS)).toBe(true);
     expect(isDefaultDisplayPrefs({ ...DEFAULT_DISPLAY_PREFS, size: "lg" })).toBe(false);
 
