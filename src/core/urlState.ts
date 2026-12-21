@@ -29,6 +29,13 @@ const VALID_SCENARIOS = new Set<ScenarioId>(["extreme", "sweet", "my_rig", "opti
 const VALID_SUBTABS = new Set<WorkbenchSubTab>(["scenarios", "quants", "perf", "options", "blueprint"]);
 const VALID_SHEETS = new Set<SheetKey>(["s1", "s2", "s3", "s4"]);
 
+function parseQueryNumber(qs: URLSearchParams, key: string): number | null {
+  const raw = qs.get(key);
+  if (raw === null || raw.trim() === "") return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
 export function parseHashRoute(hashStr: string, rowsById: Record<string, CatalogRow>): DeepLinkState {
   const clean = (hashStr || "").replace(/^#/, "");
   if (!clean) return { view: "summary" };
@@ -73,20 +80,20 @@ export function parseHashRoute(hashStr: string, rowsById: Record<string, Catalog
   if (platParam && PLAT_BY_ID[platParam]) {
     out.hwPatch = { ...(out.hwPatch || {}), plat: platParam };
   }
-  const vramParam = Number(qs.get("vram"));
-  if (Number.isFinite(vramParam) && vramParam >= 0 && vramParam <= 512) {
+  const vramParam = parseQueryNumber(qs, "vram");
+  if (vramParam !== null && vramParam >= 0 && vramParam <= 512) {
     out.hwPatch = { ...(out.hwPatch || {}), vram: vramParam };
   }
-  const gpusParam = Number(qs.get("gpus"));
-  if (Number.isFinite(gpusParam) && gpusParam >= 1 && gpusParam <= 16) {
+  const gpusParam = parseQueryNumber(qs, "gpus");
+  if (gpusParam !== null && gpusParam >= 1 && gpusParam <= 16) {
     out.hwPatch = { ...(out.hwPatch || {}), gpus: gpusParam };
   }
-  const ramParam = Number(qs.get("ram"));
-  if (Number.isFinite(ramParam) && ramParam >= 8 && ramParam <= 4096) {
+  const ramParam = parseQueryNumber(qs, "ram");
+  if (ramParam !== null && ramParam >= 8 && ramParam <= 4096) {
     out.hwPatch = { ...(out.hwPatch || {}), ram: ramParam };
   }
-  const ctxParam = Number(qs.get("ctx"));
-  if (Number.isFinite(ctxParam) && ctxParam >= 4096 && ctxParam <= 1048576) {
+  const ctxParam = parseQueryNumber(qs, "ctx");
+  if (ctxParam !== null && ctxParam >= 4096 && ctxParam <= 1048576) {
     out.hwPatch = { ...(out.hwPatch || {}), ctx: ctxParam };
   }
   const modeParam = qs.get("mode") as ModeId | null;
@@ -105,8 +112,8 @@ export function parseHashRoute(hashStr: string, rowsById: Record<string, Catalog
   if (qs.get("kv")) wbOv.wbKv = qs.get("kv");
   if (qs.get("spec")) wbOv.wbSpec = qs.get("spec");
   if (qs.get("attn")) wbOv.wbAttn = qs.get("attn") || "auto";
-  const plen = Number(qs.get("plen"));
-  if (Number.isFinite(plen) && plen >= 512 && plen <= 262144) wbOv.wbPromptLen = plen;
+  const plen = parseQueryNumber(qs, "plen");
+  if (plen !== null && plen >= 512 && plen <= 262144) wbOv.wbPromptLen = plen;
   if (Object.keys(wbOv).length > 0) out.wbOverrides = wbOv;
 
   const mParam = qs.get("m");

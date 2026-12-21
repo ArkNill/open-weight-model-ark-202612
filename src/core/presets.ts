@@ -122,6 +122,16 @@ export const DEFAULT_HW: HwSpec = {
 
 const LLM_ROLES = new Set(["llm_dense", "llm_moe", "llm_dllm", "vlm_ocr", "vlm_gui", "vla_robot", "math_prover"]);
 const MEDIA_ROLES = new Set(["img_dit", "vid_dit", "vid_avatar", "vid_sr", "world_model"]);
+const RAG_ROLES = new Set(["rag_embed", "rag_rerank"]);
+const AUDIO_ROLES = new Set([
+  "audio_asr",
+  "audio_music",
+  "audio_omni",
+  "audio_s2s",
+  "audio_sfx",
+  "audio_tts",
+  "audio_vc",
+]);
 
 export function isLlmRole(role: string | undefined | null): boolean {
   return Boolean(role && LLM_ROLES.has(role));
@@ -129,6 +139,14 @@ export function isLlmRole(role: string | undefined | null): boolean {
 
 export function isMediaRole(role: string | undefined | null): boolean {
   return Boolean(role && MEDIA_ROLES.has(role));
+}
+
+export function isRagRole(role: string | undefined | null): boolean {
+  return Boolean(role && RAG_ROLES.has(role));
+}
+
+export function isAudioRole(role: string | undefined | null): boolean {
+  return Boolean(role && AUDIO_ROLES.has(role));
 }
 
 export function kvMultiplier(kv: string | undefined | null): number {
@@ -312,7 +330,7 @@ export function fmtTbAsTiB(tb: number): string {
 
 export function calcStorageBudget(selGb: number, targetTb: number): StorageBudget {
   const safeSelGb = Number.isFinite(selGb) && selGb > 0 ? selGb : 0;
-  const safeTargetTb = Number.isFinite(targetTb) && targetTb > 0 ? Math.max(1, targetTb) : 30;
+  const safeTargetTb = Number.isFinite(targetTb) && targetTb > 0 ? Math.min(500, Math.max(1, targetTb)) : 30;
   const selTb = gbToTb(safeSelGb);
   const selTiB = gbToTiB(safeSelGb);
   const targetTiB = tbToTiB(safeTargetTb);
@@ -352,6 +370,8 @@ export function fmtCtxK(k: number): string {
 }
 
 export function fmtCtx(c: number): string {
+  if (!Number.isFinite(c) || c <= 0) return "0";
+  if (c < 1024) return String(Math.round(c));
   return fmtCtxK(Math.round(c / 1024));
 }
 
@@ -365,8 +385,9 @@ export function fmtNum(v: number | null | undefined, dec = 1): string {
 export function fmtSecMs(sec: number): string {
   if (!Number.isFinite(sec) || sec <= 0) return "-";
   if (sec < 1) return `${Math.round(sec * 1000)} ms`;
-  if (sec < 60) return `${sec.toFixed(2)} 초`;
-  const m = Math.floor(sec / 60);
-  const s = Math.round(sec % 60);
-  return `${m}분 ${s}초`;
+  if (sec < 59.95) return `${sec.toFixed(2)} 초`;
+  const totalSec = Math.round(sec);
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return s === 0 ? `${m}분` : `${m}분 ${s}초`;
 }

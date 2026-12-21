@@ -188,7 +188,9 @@ export const WorkbenchView: React.FC<Props> = ({
               type="button"
               onClick={() => onToggleSelect(row.id)}
               className={`rounded-lg px-2.5 py-1 text-xs font-bold ${
-                selected.has(row.id) ? "border border-[var(--border)] bg-[var(--surface2)]" : "bg-[var(--accent)] text-white"
+                selected.has(row.id)
+                  ? "border border-[var(--border)] bg-[var(--surface2)]"
+                  : "bg-[var(--accent)] text-[var(--on-accent)]"
               }`}
             >
               {selected.has(row.id) ? "✅ 장바구니 담김" : "+ 장바구니"}
@@ -234,7 +236,7 @@ export const WorkbenchView: React.FC<Props> = ({
                 }}
                 className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
                   r.id === row.id
-                    ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                    ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                     : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
                 }`}
               >
@@ -281,6 +283,20 @@ export const WorkbenchView: React.FC<Props> = ({
 
         {/* Live Perf Ribbon */}
         <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--border)] pt-2.5">
+          {cfg.scenario.id === "my_rig" ? (
+            <span className="badge b-nat">🖥️ 내 PC 실사양 기준</span>
+          ) : (
+            <>
+              <span className="badge b-warn">🧪 가상 시나리오: {cfg.simLabel}</span>
+              <button
+                type="button"
+                onClick={() => pickScenario("my_rig")}
+                className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-0.5 text-[11px] font-semibold hover:border-[var(--accent)]"
+              >
+                내 PC 기준으로 복귀
+              </button>
+            </>
+          )}
           {perf.kind === "llm" ? (
             <>
               <span className="badge b-ok">⚡ Decode {fmtNum(perf.decodeTps)} tok/s</span>
@@ -291,12 +307,16 @@ export const WorkbenchView: React.FC<Props> = ({
             <span className="badge b-ok">⏱️ 예상 생성 {fmtSecMs(perf.totalSec)} ({perf.steps}스텝)</span>
           ) : perf.kind === "rag" ? (
             <span className="badge b-ok">⚡ {fmtNum(perf.docsPerSec, 0)} 청크/초</span>
-          ) : (
+          ) : perf.kind === "audio" ? (
             <span className="badge b-ok">🎙️ RTF {perf.rtf.toFixed(2)}×</span>
+          ) : (
+            <span className="badge b-data">ℹ️ 속도 추정 미지원 ({perf.roleLabel})</span>
           )}
-          <span className="badge b-custom">⚙️ {cfg.engine.name} · {cfg.quant.label}</span>
+          <span className="badge b-custom">⚙️ 현재 적용: {cfg.engine.name} · {cfg.quant.label}</span>
           <span className={`badge ${cfg.quantQuality.cls}`}>{cfg.quantQuality.badge}</span>
-          <span className={`badge ${perf.bottleneck.cls}`}>{perf.bottleneck.label}</span>
+          {perf.kind !== "unsupported" && (
+            <span className={`badge ${perf.bottleneck.cls}`}>{perf.bottleneck.label}</span>
+          )}
         </div>
       </section>
 
@@ -309,7 +329,7 @@ export const WorkbenchView: React.FC<Props> = ({
             onClick={() => onChangeSubTab(t.id)}
             className={`rounded-xl border px-3 py-1.5 text-xs font-bold ${
               subTab === t.id
-                ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                 : "border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface2)]"
             }`}
           >
@@ -329,7 +349,7 @@ export const WorkbenchView: React.FC<Props> = ({
               onClick={() => pickQuant(c.id)}
               className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
                 cfg.quant.id === c.id
-                  ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                  ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                   : "border-[var(--border)] bg-[var(--surface2)]"
               }`}
             >
@@ -392,7 +412,7 @@ export const WorkbenchView: React.FC<Props> = ({
                     }}
                     className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${
                       isSel
-                        ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                        ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                         : compat
                           ? "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
                           : "cursor-not-allowed border-[var(--border)] opacity-40"
@@ -420,7 +440,9 @@ export const WorkbenchView: React.FC<Props> = ({
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-extrabold">② 양자화별 전체 비교 매트릭스 (클릭 시 전 기능 자동 연동)</h3>
-              <p className="text-xs text-[var(--muted)]">행을 클릭하면 호환 엔진 · KV · 투기적 디코딩 · 예상 속도 · CLI 커맨드가 자동 정합됩니다.</p>
+              <p className="text-xs text-[var(--muted)]">
+                각 행은 <strong>내 PC({budget.effectiveGpuLabel})</strong> 기준 해당 포맷의 대표 추천 엔진 추정치입니다. 상단 현재 적용 설정(<strong>{cfg.engine.name}</strong> · {cfg.scenario.title})과 엔진·시나리오가 다르면 속도가 달라질 수 있으며, 행을 클릭하면 해당 양자화로 전환됩니다.
+              </p>
             </div>
           </div>
           <table className="w-full border-collapse text-left text-xs">
@@ -430,8 +452,8 @@ export const WorkbenchView: React.FC<Props> = ({
                 <th className="p-2.5">품질 등급</th>
                 <th className="p-2.5 text-right">가중치</th>
                 <th className="p-2.5">내 PC 적합도</th>
-                <th className="p-2.5">추천 엔진</th>
-                <th className="p-2.5">예상 속도</th>
+                <th className="p-2.5">행별 추천 엔진</th>
+                <th className="p-2.5">추천 엔진 기준 속도</th>
                 <th className="p-2.5">최대 문맥 (Q8/Q4)</th>
                 <th className="p-2.5">링크</th>
               </tr>
@@ -439,6 +461,7 @@ export const WorkbenchView: React.FC<Props> = ({
             <tbody className="divide-y divide-[var(--border)]">
               {matrix.map((m) => {
                 const isAct = m.cand.id === cfg.quant.id;
+                const differsFromActive = isAct && (m.bestEng.id !== cfg.engineId || cfg.scenario.id !== "my_rig");
                 return (
                   <tr
                     key={m.cand.id}
@@ -454,17 +477,31 @@ export const WorkbenchView: React.FC<Props> = ({
                     <td className="p-2.5"><span className={`badge ${m.quality.cls}`}>{m.quality.short}</span></td>
                     <td className="p-2.5 text-right font-mono font-bold">{m.cand.wGb.toFixed(1)} GB</td>
                     <td className="p-2.5 font-bold whitespace-nowrap">{m.fitLabel}</td>
-                    <td className="p-2.5">{m.bestEng.name}</td>
+                    <td className="p-2.5">
+                      <div>{m.bestEng.name}</div>
+                      {differsFromActive && (
+                        <div className="text-[10px] text-[var(--muted)]">현재 적용: {cfg.engine.name}</div>
+                      )}
+                    </td>
                     <td className="p-2.5 font-mono">
-                      {m.perf?.kind === "llm"
-                        ? `${fmtNum(m.perf.decodeTps)} tok/s`
-                        : m.perf?.kind === "media"
-                          ? fmtSecMs(m.perf.totalSec)
-                          : m.perf?.kind === "rag"
-                            ? `${fmtNum(m.perf.docsPerSec, 0)}/s`
-                            : m.perf?.kind === "audio"
-                              ? `RTF ${m.perf.rtf.toFixed(2)}×`
-                              : "-"}
+                      {m.perf?.kind === "llm" ? (
+                        <div>{fmtNum(m.perf.decodeTps)} tok/s</div>
+                      ) : m.perf?.kind === "media" ? (
+                        <div>{fmtSecMs(m.perf.totalSec)}</div>
+                      ) : m.perf?.kind === "rag" ? (
+                        <div>{fmtNum(m.perf.docsPerSec, 0)}/s</div>
+                      ) : m.perf?.kind === "audio" ? (
+                        <div>RTF {m.perf.rtf.toFixed(2)}×</div>
+                      ) : m.perf?.kind === "unsupported" ? (
+                        <span className="font-sans text-[11px] text-[var(--muted)]">미지원</span>
+                      ) : (
+                        "-"
+                      )}
+                      {differsFromActive && perf.kind === "llm" && (
+                        <div className="font-sans text-[10px] text-[var(--accent)]">
+                          상단 적용: {fmtNum(perf.decodeTps)} tok/s
+                        </div>
+                      )}
                     </td>
                     <td className="p-2.5 font-mono text-[11px]">
                       {m.ctxCap ? `${fmtCtxK(m.ctxCap.maxQ8K)} / ${fmtCtxK(m.ctxCap.maxQ4K)}` : "-"}
@@ -498,7 +535,7 @@ export const WorkbenchView: React.FC<Props> = ({
                       onClick={() => onChangeOverrides({ ...overrides, wbPromptLen: opt.v })}
                       className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
                         cfg.promptLen === opt.v
-                          ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                          ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                           : "border-[var(--border)] bg-[var(--surface2)]"
                       }`}
                     >
@@ -533,6 +570,31 @@ export const WorkbenchView: React.FC<Props> = ({
                   </div>
                   <div className="text-[11px] text-[var(--muted)]">
                     RAM {perf.ramOffloadGb.toFixed(1)}G · NVMe {perf.ssdSpillGb.toFixed(1)}G
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {perf.kind === "unsupported" && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-xl bg-[var(--surface2)] p-3">
+                  <div className="text-xs text-[var(--muted)]">속도 추정 상태</div>
+                  <div className="mt-1 text-base font-extrabold">ℹ️ 속도 추정 미지원 ({perf.roleLabel})</div>
+                  <div className="mt-1 text-[11px] text-[var(--muted)]">
+                    잘못된 단위(RTF·청크/초) 대신 VRAM 적합도와{" "}
+                    <a href={row.link_url} target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline">
+                      공식 HF 모델 카드 ↗
+                    </a>
+                    를 기준으로 확인하세요.
+                  </div>
+                </div>
+                <div className="rounded-xl bg-[var(--surface2)] p-3">
+                  <div className="text-xs text-[var(--muted)]">예상 메모리 배치</div>
+                  <div className="mt-1 text-sm font-bold">
+                    VRAM {(perf.vramWeightGb + perf.vramKvGb).toFixed(1)}G
+                  </div>
+                  <div className="text-[11px] text-[var(--muted)]">
+                    RAM 오프로드 {perf.ramOffloadGb.toFixed(1)}G · 적용 엔진 {cfg.engine.name}
                   </div>
                 </div>
               </div>
@@ -578,7 +640,7 @@ export const WorkbenchView: React.FC<Props> = ({
                       onClick={() => onChangeOverrides({ ...overrides, wbSpec: sp.id })}
                       className={`rounded-lg border px-2 py-1 text-[11px] font-semibold disabled:opacity-35 ${
                         cfg.specId === sp.id
-                          ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                          ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                           : "border-[var(--border)] bg-[var(--surface2)]"
                       }`}
                       title={sp.desc}
@@ -603,7 +665,7 @@ export const WorkbenchView: React.FC<Props> = ({
                       onClick={() => onChangeOverrides({ ...overrides, wbAttn: ak.id })}
                       className={`rounded-lg border px-2 py-1 text-[11px] font-semibold disabled:opacity-35 ${
                         cfg.attnId === ak.id
-                          ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                          ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                           : "border-[var(--border)] bg-[var(--surface2)]"
                       }`}
                       title={ak.desc}
@@ -625,7 +687,7 @@ export const WorkbenchView: React.FC<Props> = ({
                     onClick={() => onChangeOverrides({ ...overrides, wbKv: kv })}
                     className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
                       cfg.kv === kv
-                        ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                        ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                         : "border-[var(--border)] bg-[var(--surface2)]"
                     }`}
                   >
@@ -646,7 +708,7 @@ export const WorkbenchView: React.FC<Props> = ({
                     onClick={() => setCmdIdx(idx)}
                     className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${
                       idx === cmdIdx
-                        ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                        ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                         : "border-[var(--border)] bg-[var(--surface2)]"
                     }`}
                   >
@@ -658,7 +720,7 @@ export const WorkbenchView: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => copyText(activeCmd.code, "실행 CLI 커맨드를 복사했습니다!")}
-                  className="rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-bold text-white"
+                  className="rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-bold text-[var(--on-accent)]"
                 >
                   📋 CLI 복사
                 </button>

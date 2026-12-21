@@ -89,7 +89,7 @@ export const CommandPalette: React.FC<Props> = ({ open, rows, onClose, onOpenWor
                           onOpenWorkbench(r);
                           onClose();
                         }}
-                        className="rounded-lg bg-[var(--accent)] px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90"
+                        className="rounded-lg bg-[var(--accent)] px-2.5 py-1 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
                       >
                         🔬 워크벤치
                       </button>

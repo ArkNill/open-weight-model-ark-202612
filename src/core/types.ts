@@ -459,7 +459,26 @@ export interface PerfAudioResult {
   formulaNotes: string[];
 }
 
-export type PerfResult = PerfLlmResult | PerfMediaResult | PerfRagResult | PerfAudioResult;
+export interface PerfUnsupportedResult {
+  kind: "unsupported";
+  role: string;
+  roleLabel: string;
+  reason: string;
+  vramWeightGb: number;
+  vramKvGb: number;
+  vramSpecGb: number;
+  ramOffloadGb: number;
+  ssdSpillGb: number;
+  bottleneck: BottleneckInfo;
+  formulaNotes: string[];
+}
+
+export type PerfResult =
+  | PerfLlmResult
+  | PerfMediaResult
+  | PerfRagResult
+  | PerfAudioResult
+  | PerfUnsupportedResult;
 
 export interface QuantMatrixRow {
   cand: QuantCandidate;

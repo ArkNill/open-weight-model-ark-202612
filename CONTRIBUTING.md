@@ -15,8 +15,8 @@
 3. **[실측 tok/s · 구동 호환성 제보](../../issues/new?template=03-benchmark-report.yml)** — 실제 GPU/RAM/엔진 환경에서의 Prefill·Decode 실측치와 설정 공유
 
 ### B. 코드 · UI · 테스트 PR (`v3` 브랜치 대상)
-- PR이 열리면 읽기 전용 CI(`.github/workflows/ci.yml`)가 자동 검증만 수행하며, **라이브 배포는 절대 자동 실행되지 않습니다.**
-- 메인테이너가 PR 브랜치를 로컬에서 직접 검수·병합한 뒤, 수동 배포 워크플로(`.github/workflows/deploy.yml`, `main` 전용 `workflow_dispatch`)를 직접 실행할 때만 GitHub Pages에 반영됩니다.
+- PR이 열리면 읽기 전용 CI(`.github/workflows/ci.yml`)가 자동 검증만 수행하며, **PR 단계에서는 라이브 배포가 절대 실행되지 않습니다.**
+- 메인테이너가 PR을 검수해 `main` 브랜치에 병합·푸시할 때(또는 수동 `workflow_dispatch` 실행 시)에만 `.github/workflows/deploy.yml`이 검증·빌드 후 GitHub Pages에 자동 반영합니다.
 - PR을 열기 전 로컬에서 아래 4개 검증이 모두 0오류로 통과해야 합니다:
 
 ```bash

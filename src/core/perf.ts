@@ -1,5 +1,14 @@
 /* Roofline Physics Performance Simulator + Context-Cliff Curve Builder (Pure TS) */
-import { activePresetId, fmtCtx, getHwBudget, isLlmRole, isMediaRole, kvMultiplier } from "./presets";
+import {
+  activePresetId,
+  fmtCtx,
+  getHwBudget,
+  isAudioRole,
+  isLlmRole,
+  isMediaRole,
+  isRagRole,
+  kvMultiplier,
+} from "./presets";
 import type {
   ArchFamily,
   CatalogRow,
@@ -134,26 +143,24 @@ export function estimatePerformance(row: CatalogRow, cfg: PerfConfigInput, tax: 
     };
   }
 
-  // 2. RAG / Audio / 3D / Vision Geo / Bio estimator
+  // 2. RAG / Audio / Unsupported Specialized Domains (3D, Vision Geo, Bio/Science)
   if (!isLlmRole(inf.role)) {
-    const isRag =
-      inf.role === "rag_embed" ||
-      inf.role === "rag_rerank" ||
-      inf.role === "vision_geo" ||
-      inf.role === "bio_science";
     const effTf = Math.max(5, phys.fp16Tf * (budget.isCpuOnly ? 0.35 : 0.55));
     const wGb = cfg.quant.wGb || inf.bf16_eq_gb || 3;
-    if (isRag) {
+    const vramW = budget.isCpuOnly ? 0 : Math.min(wGb, budget.usableVram);
+    const ramOff = budget.isCpuOnly ? wGb : Math.max(0, wGb - budget.usableVram);
+
+    if (isRagRole(inf.role)) {
       const docsPerSec = Math.max(4, (effTf * 12) / Math.max(0.4, inf.params_b || 1));
       return {
         kind: "rag",
         docsPerSec,
         docsRange: [docsPerSec * 0.78, docsPerSec * 1.25],
         latencyMs: 1000 / Math.max(1, docsPerSec),
-        vramWeightGb: budget.isCpuOnly ? 0 : Math.min(wGb, budget.usableVram),
+        vramWeightGb: vramW,
         vramKvGb: 0.5,
         vramSpecGb: 0,
-        ramOffloadGb: budget.isCpuOnly ? wGb : Math.max(0, wGb - budget.usableVram),
+        ramOffloadGb: ramOff,
         ssdSpillGb: 0,
         bottleneck: {
           cls: "b-ok",
@@ -163,22 +170,68 @@ export function estimatePerformance(row: CatalogRow, cfg: PerfConfigInput, tax: 
         formulaNotes: [`512토큰 청크 기준 · ${phys.chipLabel} 유효 ${effTf.toFixed(0)} TFLOPS`],
       };
     }
-    const rtf = Math.max(0.02, ((inf.params_b || 2) * 0.14) / Math.max(1, Math.sqrt(effTf)));
+
+    if (isAudioRole(inf.role)) {
+      const rtf = Math.max(0.02, ((inf.params_b || 2) * 0.14) / Math.max(1, Math.sqrt(effTf)));
+      return {
+        kind: "audio",
+        rtf,
+        rtfRange: [rtf * 0.75, rtf * 1.3],
+        vramWeightGb: vramW,
+        vramKvGb: 0.6,
+        vramSpecGb: 0,
+        ramOffloadGb: ramOff,
+        ssdSpillGb: 0,
+        bottleneck: {
+          cls: rtf < 0.5 ? "b-ok" : "b-warn",
+          label: rtf < 1 ? "🟢 실시간 이상 (RTF < 1.0)" : "🟡 실시간 미만",
+          detail: "RTF가 1.0 미만이면 오디오 1초를 1초보다 빠르게 처리합니다.",
+        },
+        formulaNotes: [`RTF = 처리시간 ÷ 오디오길이 · ${phys.chipLabel}`],
+      };
+    }
+
+    const unsupportedMeta: Record<string, { roleLabel: string; reason: string }> = {
+      gen_3d: {
+        roleLabel: "3D 에셋 생성",
+        reason:
+          "3D 메시·복셀·가우시안 스플래팅 파이프라인은 해상도·텍스처 베이킹·후처리 조건에 따라 시간 편차가 매우 커 단순 tok/s·RTF 추정 대신 VRAM 적합도와 공식 출처를 기준으로 확인하세요.",
+      },
+      vision_geo: {
+        roleLabel: "3D 비전·기하 추정",
+        reason:
+          "다중 뷰·포인트클라우드·깊이 추정 모델은 입력 뷰 수와 해상도에 따라 처리 시간이 달라 단순 청크/초·RTF 추정을 제공하지 않습니다.",
+      },
+      bio_science: {
+        roleLabel: "과학·바이오 추론",
+        reason:
+          "단백질 구조·분자·물리 시뮬레이션 모델은 시퀀스 길이·MSA/샘플링 조건에 따라 소요 시간이 달라 단순 속도 추정을 제공하지 않습니다.",
+      },
+    };
+    const meta = unsupportedMeta[inf.role] || {
+      roleLabel: "특수 도메인",
+      reason: "해당 모델 역할은 단일 Roofline 속도 단위로 환산하기 어려워 속도 추정을 제공하지 않습니다.",
+    };
+
     return {
-      kind: "audio",
-      rtf,
-      rtfRange: [rtf * 0.75, rtf * 1.3],
-      vramWeightGb: budget.isCpuOnly ? 0 : Math.min(wGb, budget.usableVram),
-      vramKvGb: 0.6,
+      kind: "unsupported",
+      role: inf.role,
+      roleLabel: meta.roleLabel,
+      reason: meta.reason,
+      vramWeightGb: vramW,
+      vramKvGb: 0.8,
       vramSpecGb: 0,
-      ramOffloadGb: budget.isCpuOnly ? wGb : Math.max(0, wGb - budget.usableVram),
+      ramOffloadGb: ramOff,
       ssdSpillGb: 0,
       bottleneck: {
-        cls: rtf < 0.5 ? "b-ok" : "b-warn",
-        label: rtf < 1 ? "🟢 실시간 이상 (RTF < 1.0)" : "🟡 실시간 미만",
-        detail: "RTF가 1.0 미만이면 오디오 1초를 1초보다 빠르게 처리합니다.",
+        cls: "b-data",
+        label: `ℹ️ 속도 추정 미지원 (${meta.roleLabel})`,
+        detail: meta.reason,
       },
-      formulaNotes: [`RTF = 처리시간 ÷ 오디오길이 · ${phys.chipLabel}`],
+      formulaNotes: [
+        `메모리 배치 추정: ${phys.chipLabel} 기준 가중치 VRAM ${vramW.toFixed(1)}G${ramOff > 0.1 ? ` + RAM ${ramOff.toFixed(1)}G` : ""}`,
+        `정확한 생성·추론 소요 시간은 상단 HF 원문 모델 카드의 공식 벤치마크를 참고하세요.`,
+      ],
     };
   }
 
@@ -334,7 +387,7 @@ export function estimatePerformance(row: CatalogRow, cfg: PerfConfigInput, tax: 
     bottleneck = {
       cls: "b-err",
       label: "💾 NVMe SSD 스트리밍 병목 (극한 똥꼬쇼)",
-      detail: `가중치 중 ${ssdSpillGb.toFixed(1)}G가 RAM을 초과해 디스크에서 스트리밍됩니다. 체험은 가능하나 초당 0.2~2 tok/s 수준으로 매우 느립니다.`,
+      detail: `가중치 중 ${ssdSpillGb.toFixed(1)}G가 RAM을 초과해 NVMe SSD(${effNvmeBw.toFixed(1)} GB/s 유효)에서 스트리밍됩니다. 추정 Decode는 약 ${decodeRange[0].toFixed(1)}~${decodeRange[1].toFixed(1)} tok/s로 디스크 대역폭이 병목입니다.`,
     };
   } else if (budget.isCpuOnly) {
     bottleneck = {

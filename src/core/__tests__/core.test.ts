@@ -17,7 +17,9 @@ import {
   buildSelectedCsv,
   calcStorageBudget,
   DEFAULT_HW,
+  fmtCtx,
   fmtGB,
+  fmtSecMs,
   fmtTB,
   fmtTbAsTiB,
   fmtTiB,
@@ -258,9 +260,78 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
     const hash = buildHashRoute({ view: "rec", hw: customPresetHw, selectedIds: [gptOss.id] });
     const parsed = parseHashRoute(hash, rowsById);
     expect(parsed.hwPresetId).toBe("rtx24");
+    expect(parsed.hwPatch?.vram).toBe(24);
     expect(parsed.hwPatch?.ctx).toBe(131072);
     expect(parsed.hwPatch?.mode).toBe("quality");
     expect(parsed.selectedIds).toEqual([gptOss.id]);
+  });
+
+  it("round-trips all 25 hardware presets, empty/non-hw routes, explicit CPU vram=0, and classifies 3D/vision/bio perf cleanly", () => {
+    // 1) Every single preset round-trips exact HwSpec AND runnable count without clobbering vram to 0
+    for (const preset of HW_PRESETS) {
+      const route = buildHashRoute({ view: "rec", hw: preset.hw });
+      const parsed = parseHashRoute(route, rowsById);
+      expect(parsed.hwPresetId).toBe(preset.id);
+      const restoredHw = { ...DEFAULT_HW, ...(parsed.hwPatch || {}) };
+      expect(restoredHw).toEqual(preset.hw);
+      expect(countRunnableForHw(allRows, restoredHw, taxonomy)).toEqual(
+        countRunnableForHw(allRows, preset.hw, taxonomy),
+      );
+    }
+
+    // 2) Routes without hw query parameters produce NO hwPatch (never inject vram: 0)
+    for (const route of ["", "#/", "#/sheet/s1", "#/roadmap", "#/compare"]) {
+      const parsed = parseHashRoute(route, rowsById);
+      expect(parsed.hwPatch, `Unexpected hwPatch for ${route}`).toBeUndefined();
+    }
+
+    // 3) Explicit CPU vram=0 is preserved accurately
+    const cpuExplicit = parseHashRoute("#/rec?plat=cpu&vram=0&gpus=1&ram=128&ctx=16384&mode=balanced", rowsById);
+    expect(cpuExplicit.hwPatch).toEqual({
+      plat: "cpu",
+      vram: 0,
+      gpus: 1,
+      ram: 128,
+      ctx: 16384,
+      mode: "balanced",
+    });
+
+    // 4) Formatters handle 512 tokens and minute rollover cleanly (never "1분 60초" or "1K" for 512)
+    expect(fmtCtx(512)).toBe("512");
+    expect(fmtCtx(2048)).toBe("2K");
+    expect(fmtCtx(1048576)).toBe("1M");
+    expect(fmtSecMs(59.96)).toBe("1분");
+    expect(fmtSecMs(119.8)).toBe("2분");
+    expect(fmtSecMs(65.4)).toBe("1분 5초");
+    expect(calcStorageBudget(10000, 999).targetTb).toBe(500);
+
+    // 5) 3D, vision_geo, and bio_science roles return perf.kind === "unsupported" (never audio RTF or RAG docs/sec)
+    const unsupportedRoles = new Set(["gen_3d", "vision_geo", "bio_science"]);
+    const specializedRows = runnableRows.filter((r) => unsupportedRoles.has(r.inf.role));
+    expect(specializedRows.length).toBeGreaterThanOrEqual(15);
+    for (const r of specializedRows) {
+      const cfg = resolveWorkbenchConfig(
+        r,
+        DEFAULT_HW,
+        { wbScenario: "my_rig", wbEngine: null, wbQuantId: null, wbKv: null, wbSpec: null, wbAttn: "auto", wbPromptLen: 8192 },
+        taxonomy,
+      )!;
+      const p = estimatePerformance(r, cfg, taxonomy);
+      expect(p.kind, `Role ${r.inf.role} (${r.model}) should be unsupported`).toBe("unsupported");
+    }
+
+    // 6) NVMe bottleneck wording never embeds legacy hardcoded "0.2~2 tok/s"
+    const hugeMoe = runnableRows.find((r) => (r.inf.params_b || 0) >= 600);
+    if (hugeMoe) {
+      const cfg = resolveWorkbenchConfig(
+        hugeMoe,
+        HW_PRESET_BY_ID["rtx12"].hw,
+        { wbScenario: "extreme", wbEngine: null, wbQuantId: null, wbKv: null, wbSpec: null, wbAttn: "auto", wbPromptLen: 8192 },
+        taxonomy,
+      )!;
+      const p = estimatePerformance(hugeMoe, cfg, taxonomy);
+      expect(p.bottleneck.detail).not.toContain("0.2~2 tok/s");
+    }
   });
 
   it("passes strict zero-privacy-leak & zero-hardware-probing gates (dot and bracket notation)", () => {

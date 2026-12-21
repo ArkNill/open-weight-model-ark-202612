@@ -22,7 +22,7 @@ interface Props {
   hw: HwSpec;
   taxonomy: TaxonomyV3;
   selected: Set<string>;
-  onlySelected: boolean;
+  initialModFilter?: string;
   onToggleSelect: (id: string) => void;
   onSelectBatch: (ids: string[]) => void;
   onOpenWorkbench: (row: CatalogRow) => void;
@@ -36,20 +36,26 @@ export const CatalogSheetView: React.FC<Props> = ({
   hw,
   taxonomy,
   selected,
-  onlySelected,
+  initialModFilter,
   onToggleSelect,
   onSelectBatch,
   onOpenWorkbench,
   onAddCompare,
 }) => {
-  const [search, setSearch] = useState("");
-  const [modFilter, setModFilter] = useState("전체");
-  const [catFilter, setCatFilter] = useState("전체");
-  const [sorting, setSorting] = useState<SortingState>([{ id: "no", desc: false }]);
-
   const mods = useMemo(() => ["전체", ...Array.from(new Set(sheet.rows.map((r) => r.mod)))], [sheet]);
   const cats = useMemo(() => ["전체", ...Array.from(new Set(sheet.rows.map((r) => r.cat)))], [sheet]);
+  const [search, setSearch] = useState("");
+  const [modFilter, setModFilter] = useState(() =>
+    initialModFilter && mods.includes(initialModFilter) ? initialModFilter : "전체",
+  );
+  const [catFilter, setCatFilter] = useState("전체");
+  const [onlySelected, setOnlySelected] = useState(false);
+  const [sorting, setSorting] = useState<SortingState>([{ id: "no", desc: false }]);
   const isDs = sheet.key === "s4";
+  const sheetSelectedCount = useMemo(
+    () => sheet.rows.filter((r) => selected.has(r.id)).length,
+    [sheet.rows, selected],
+  );
 
   const data = useMemo<RowWithEval[]>(() => {
     const q = search.trim().toLowerCase();
@@ -156,7 +162,7 @@ export const CatalogSheetView: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => onOpenWorkbench(r)}
-                className="rounded-md bg-[var(--accent)] px-2 py-1 text-[11px] font-bold text-white"
+                className="rounded-md bg-[var(--accent)] px-2 py-1 text-[11px] font-bold text-[var(--on-accent)]"
               >
                 🔬
               </button>
@@ -228,6 +234,17 @@ export const CatalogSheetView: React.FC<Props> = ({
               <option key={c} value={c}>분류: {c}</option>
             ))}
           </select>
+          <button
+            type="button"
+            onClick={() => setOnlySelected((v) => !v)}
+            className={`rounded-lg border px-2.5 py-1.5 font-semibold transition ${
+              onlySelected
+                ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
+            }`}
+          >
+            {onlySelected ? `✅ 이 시트 체크만 (${sheetSelectedCount}종)` : `체크 항목만 (${sheetSelectedCount}종)`}
+          </button>
         </div>
       </div>
 
@@ -250,15 +267,35 @@ export const CatalogSheetView: React.FC<Props> = ({
             ))}
           </thead>
           <tbody className="divide-y divide-[var(--border)]">
-            {table.getRowModel().rows.map((r) => (
-              <tr key={r.id} className="hover:bg-[var(--surface2)]">
-                {r.getVisibleCells().map((cell) => (
-                  <td key={cell.id} className="p-2.5 align-top">
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </td>
-                ))}
+            {table.getRowModel().rows.length === 0 ? (
+              <tr>
+                <td colSpan={columns.length} className="p-8 text-center text-xs text-[var(--muted)]">
+                  <p>현재 시트 필터 조건에 맞는 항목이 없습니다.</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch("");
+                      setModFilter("전체");
+                      setCatFilter("전체");
+                      setOnlySelected(false);
+                    }}
+                    className="mt-2 rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-1 font-semibold text-[var(--text)] hover:border-[var(--accent)]"
+                  >
+                    시트 필터 초기화
+                  </button>
+                </td>
               </tr>
-            ))}
+            ) : (
+              table.getRowModel().rows.map((r) => (
+                <tr key={r.id} className="hover:bg-[var(--surface2)]">
+                  {r.getVisibleCells().map((cell) => (
+                    <td key={cell.id} className="p-2.5 align-top">
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </td>
+                  ))}
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>

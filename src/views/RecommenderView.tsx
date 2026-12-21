@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { buildRecommendedStacks, evaluateModel } from "@core/engine";
 import {
   CTX_OPTS,
@@ -46,6 +46,11 @@ export const RecommenderView: React.FC<Props> = ({
   const [domSet, setDomSet] = useState<Set<string>>(() => new Set(["all"]));
   const [fitFilter, setFitFilter] = useState<"runnable" | "full" | "hybrid" | "all">("runnable");
   const [search, setSearch] = useState("");
+  const [visibleCount, setVisibleCount] = useState(120);
+
+  useEffect(() => {
+    setVisibleCount(120);
+  }, [fitFilter, domSet, search, hw]);
 
   const curPid = activePresetId(hw);
   const platInfo = PLAT_BY_ID[hw.plat];
@@ -63,17 +68,12 @@ export const RecommenderView: React.FC<Props> = ({
   };
 
   const stacks = useMemo(() => buildRecommendedStacks(allRows, hw, domSet, taxonomy), [allRows, hw, domSet, taxonomy]);
-  const runnableTotal = useMemo(() => allRows.filter((r) => r.inf?.runnable).length, [allRows]);
 
-  const evalRows = useMemo(() => {
+  const scopedRows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return allRows
       .filter((r) => r.inf?.runnable)
-      .map((r) => ({ r, ev: evaluateModel(r, hw, taxonomy) }))
-      .filter(({ r, ev }) => {
-        if (fitFilter === "runnable" && ev.status !== "full" && ev.status !== "hybrid") return false;
-        if (fitFilter === "full" && ev.status !== "full") return false;
-        if (fitFilter === "hybrid" && ev.status !== "hybrid") return false;
+      .filter((r) => {
         if (!domSet.has("all")) {
           const rDoms = r.inf.domains || [];
           if (!rDoms.some((d) => domSet.has(d))) return false;
@@ -81,8 +81,30 @@ export const RecommenderView: React.FC<Props> = ({
         if (q && !`${r.model} ${r.cat} ${r.sub} ${r.mod}`.toLowerCase().includes(q)) return false;
         return true;
       })
+      .map((r) => ({ r, ev: evaluateModel(r, hw, taxonomy) }))
       .sort((a, b) => b.ev.rankScore - a.ev.rankScore || (b.r.inf.params_b || 0) - (a.r.inf.params_b || 0));
-  }, [allRows, hw, taxonomy, fitFilter, domSet, search]);
+  }, [allRows, hw, taxonomy, domSet, search]);
+
+  const counts = useMemo(() => {
+    let full = 0;
+    let hybrid = 0;
+    for (const { ev } of scopedRows) {
+      if (ev.status === "full") full++;
+      else if (ev.status === "hybrid") hybrid++;
+    }
+    return { all: scopedRows.length, runnable: full + hybrid, full, hybrid };
+  }, [scopedRows]);
+
+  const evalRows = useMemo(() => {
+    return scopedRows.filter(({ ev }) => {
+      if (fitFilter === "runnable" && ev.status !== "full" && ev.status !== "hybrid") return false;
+      if (fitFilter === "full" && ev.status !== "full") return false;
+      if (fitFilter === "hybrid" && ev.status !== "hybrid") return false;
+      return true;
+    });
+  }, [scopedRows, fitFilter]);
+
+  const shownRows = useMemo(() => evalRows.slice(0, visibleCount), [evalRows, visibleCount]);
 
   return (
     <div className="space-y-4">
@@ -107,7 +129,7 @@ export const RecommenderView: React.FC<Props> = ({
                   onClick={() => onChangeHw({ ...p.hw })}
                   className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
                     curPid === p.id
-                      ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                      ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                       : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
                   }`}
                 >
@@ -209,7 +231,7 @@ export const RecommenderView: React.FC<Props> = ({
               onClick={() => toggleDom(d.id)}
               className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${
                 domSet.has(d.id)
-                  ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                  ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                   : "border-[var(--border)] bg-[var(--surface2)]"
               }`}
             >
@@ -258,7 +280,7 @@ export const RecommenderView: React.FC<Props> = ({
                 type="button"
                 disabled={st.items.length === 0}
                 onClick={() => onSelectBatch(st.items.map((i) => i.r.id))}
-                className="rounded-lg bg-[var(--accent)] px-2.5 py-1 font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
+                className="rounded-lg bg-[var(--accent)] px-2.5 py-1 font-bold text-[var(--on-accent)] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 + 조합 일괄 담기
               </button>
@@ -273,10 +295,10 @@ export const RecommenderView: React.FC<Props> = ({
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             {(
               [
-                ["runnable", `구동 가능 (${evalRows.length})`],
-                ["full", "🟢 풀 VRAM"],
-                ["hybrid", "🟡 하이브리드"],
-                ["all", `전체 ${runnableTotal}종`],
+                ["runnable", `구동 가능 (${counts.runnable})`],
+                ["full", `🟢 풀 VRAM (${counts.full})`],
+                ["hybrid", `🟡 하이브리드 (${counts.hybrid})`],
+                ["all", `전체 (${counts.all})`],
               ] as const
             ).map(([k, lbl]) => (
               <button
@@ -284,19 +306,26 @@ export const RecommenderView: React.FC<Props> = ({
                 type="button"
                 onClick={() => setFitFilter(k)}
                 className={`rounded-lg border px-2.5 py-1 font-semibold ${
-                  fitFilter === k ? "border-[var(--accent)] bg-[var(--accent)] text-white" : "border-[var(--border)] bg-[var(--surface2)]"
+                  fitFilter === k
+                    ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                    : "border-[var(--border)] bg-[var(--surface2)]"
                 }`}
               >
                 {lbl}
               </button>
             ))}
           </div>
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="결과 내 모델 검색..."
-            className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-1.5 text-xs outline-none"
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] text-[var(--muted)]">
+              {evalRows.length}건 중 {shownRows.length}건 표시
+            </span>
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="결과 내 모델 검색..."
+              className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-1.5 text-xs outline-none"
+            />
+          </div>
         </div>
 
         <div className="overflow-x-auto">
@@ -312,51 +341,92 @@ export const RecommenderView: React.FC<Props> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
-              {evalRows.slice(0, 120).map(({ r, ev }) => (
-                <tr key={r.id} className="hover:bg-[var(--surface2)]">
-                  <td className="p-2">
-                    <input type="checkbox" checked={selected.has(r.id)} onChange={() => onToggleSelect(r.id)} />
-                  </td>
-                  <td className="p-2">
-                    <div className="flex flex-wrap items-center gap-1">
-                      <span className="font-bold">{r.model}</span>
-                      <ModBadge mod={r.mod} />
-                    </div>
-                    <div className="text-[11px] text-[var(--muted)]">{r.cat} · {r.sub} · 원본 {fmtGB(r.orig_gb)} GB</div>
-                  </td>
-                  <td className="p-2 font-bold whitespace-nowrap">{ev.badge}</td>
-                  <td className="p-2">
-                    <div className="font-semibold">{ev.quant}</div>
-                    <div className="text-[11px] text-[var(--muted)]">{ev.eng.primary}</div>
-                  </td>
-                  <td className="p-2 text-[11px] text-[var(--muted)]">
-                    <div>{ev.speedNote}</div>
-                    <div>VRAM {ev.vramNeed.toFixed(1)}G{ev.ramNeed > 0 ? ` + RAM ${ev.ramNeed.toFixed(1)}G` : ""}</div>
-                  </td>
-                  <td className="p-2 whitespace-nowrap">
-                    <div className="flex gap-1">
-                      <button
-                        type="button"
-                        onClick={() => onOpenWorkbench(r)}
-                        className="rounded-md bg-[var(--accent)] px-2 py-1 font-semibold text-white"
-                      >
-                        🔬
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onAddCompare(r)}
-                        className="rounded-md border border-[var(--border)] px-2 py-1 font-semibold"
-                        title="VS 비교에 추가"
-                      >
-                        ⚖️
-                      </button>
-                    </div>
+              {shownRows.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="p-8 text-center text-xs text-[var(--muted)]">
+                    <p>현재 조건(적합도·도메인·검색어)에 해당하는 모델이 없습니다.</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFitFilter("runnable");
+                        setDomSet(new Set(["all"]));
+                        setSearch("");
+                      }}
+                      className="mt-2 rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-1 font-semibold text-[var(--text)] hover:border-[var(--accent)]"
+                    >
+                      필터 초기화
+                    </button>
                   </td>
                 </tr>
-              ))}
+              ) : (
+                shownRows.map(({ r, ev }) => (
+                  <tr key={r.id} className="hover:bg-[var(--surface2)]">
+                    <td className="p-2">
+                      <input type="checkbox" checked={selected.has(r.id)} onChange={() => onToggleSelect(r.id)} />
+                    </td>
+                    <td className="p-2">
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="font-bold">{r.model}</span>
+                        <ModBadge mod={r.mod} />
+                      </div>
+                      <div className="text-[11px] text-[var(--muted)]">{r.cat} · {r.sub} · 원본 {fmtGB(r.orig_gb)} GB</div>
+                    </td>
+                    <td className="p-2 font-bold whitespace-nowrap">{ev.badge}</td>
+                    <td className="p-2">
+                      <div className="font-semibold">{ev.quant}</div>
+                      <div className="text-[11px] text-[var(--muted)]">{ev.eng.primary}</div>
+                    </td>
+                    <td className="p-2 text-[11px] text-[var(--muted)]">
+                      <div>{ev.speedNote}</div>
+                      <div>VRAM {ev.vramNeed.toFixed(1)}G{ev.ramNeed > 0 ? ` + RAM ${ev.ramNeed.toFixed(1)}G` : ""}</div>
+                    </td>
+                    <td className="p-2 whitespace-nowrap">
+                      <div className="flex gap-1">
+                        <button
+                          type="button"
+                          onClick={() => onOpenWorkbench(r)}
+                          className="rounded-md bg-[var(--accent)] px-2 py-1 font-semibold text-[var(--on-accent)]"
+                        >
+                          🔬
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onAddCompare(r)}
+                          className="rounded-md border border-[var(--border)] px-2 py-1 font-semibold"
+                          title="VS 비교에 추가"
+                        >
+                          ⚖️
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
+
+        {evalRows.length > shownRows.length && (
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-2 border-t border-[var(--border)] pt-3 text-xs">
+            <span className="text-[var(--muted)]">
+              {evalRows.length}건 중 {shownRows.length}건 표시
+            </span>
+            <button
+              type="button"
+              onClick={() => setVisibleCount((c) => c + 120)}
+              className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-1.5 font-bold hover:border-[var(--accent)]"
+            >
+              다음 {Math.min(120, evalRows.length - shownRows.length)}건 더 보기
+            </button>
+            <button
+              type="button"
+              onClick={() => setVisibleCount(evalRows.length)}
+              className="rounded-lg border border-[var(--border)] px-3 py-1.5 font-semibold text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--text)]"
+            >
+              전체 {evalRows.length}건 모두 보기
+            </button>
+          </div>
+        )}
       </section>
     </div>
   );

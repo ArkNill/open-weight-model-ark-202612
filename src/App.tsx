@@ -1,7 +1,20 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadArkData } from "@core/dataLoader";
 import { countRunnableForHw } from "@core/engine";
-import { buildSelectedCsv, calcStorageBudget, DEFAULT_HW, fmtGB, fmtTB, fmtTbAsTiB, fmtTiB } from "@core/presets";
+import {
+  HW_PRESET_BY_ID,
+  PLAT_BY_ID,
+  activePresetId,
+  buildSelectedCsv,
+  calcStorageBudget,
+  DEFAULT_HW,
+  fmtGB,
+  fmtRam,
+  fmtTB,
+  fmtTbAsTiB,
+  fmtTiB,
+  getHwBudget,
+} from "@core/presets";
 import { buildHashRoute, MAX_URL_SELECTED, parseHashRoute } from "@core/urlState";
 import type {
   CatalogRow,
@@ -60,18 +73,33 @@ export const App: React.FC = () => {
     }
     return new Set();
   });
-  const [onlySelected, setOnlySelected] = useState(false);
   const [targetTb, setTargetTb] = useState(30);
+  const [targetInput, setTargetInput] = useState("30");
   const [wbSlug, setWbSlug] = useState<string>("");
   const [wbSubTab, setWbSubTab] = useState<WorkbenchSubTab>("scenarios");
   const [wbOverrides, setWbOverrides] = useState<WorkbenchOverrides>(DEFAULT_WB_OV);
   const [compareSlugs, setCompareSlugs] = useState<string[]>([]);
+  const [sheetModHint, setSheetModHint] = useState<string | undefined>(undefined);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [basketOpen, setBasketOpen] = useState(false);
+  const [hashHydrated, setHashHydrated] = useState(false);
+  const [toast, setToast] = useState<{ msg: string; undo?: () => void } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
-  const notify = useCallback((msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2400);
+  const notify = useCallback((msg: string, undo?: () => void) => {
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    setToast({ msg, undo });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, undo ? 6000 : 2600);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -87,12 +115,15 @@ export const App: React.FC = () => {
     loadArkData().then(setData).catch((e) => setError(String(e)));
   }, []);
 
-  // Ctrl+K / Cmd+K global shortcut
+  // Ctrl+K / Cmd+K global shortcut & Esc close for drawers
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPaletteOpen((v) => !v);
+      } else if (e.key === "Escape") {
+        setMobileMenuOpen(false);
+        setBasketOpen(false);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -107,22 +138,38 @@ export const App: React.FC = () => {
   const rowsById = useMemo(() => Object.fromEntries(allRows.map((r) => [r.id, r])), [allRows]);
   const rowsBySlug = useMemo(() => Object.fromEntries(allRows.map((r) => [r.slug, r])), [allRows]);
 
+  const applyHashRoute = useCallback(
+    (hashStr: string) => {
+      const parsed = parseHashRoute(hashStr, rowsById);
+      setView(parsed.view);
+      if (parsed.wbSlug && rowsBySlug[parsed.wbSlug]) setWbSlug(parsed.wbSlug);
+      if (parsed.wbSubTab) setWbSubTab(parsed.wbSubTab);
+      if (parsed.wbOverrides) setWbOverrides((prev) => ({ ...prev, ...parsed.wbOverrides }));
+      if (parsed.hwPatch) setHw((prev) => ({ ...prev, ...parsed.hwPatch }));
+      if (parsed.compareSlugs?.length) setCompareSlugs(parsed.compareSlugs);
+      if (parsed.selectedIds?.length) setSelected(new Set(parsed.selectedIds));
+    },
+    [rowsById, rowsBySlug],
+  );
+
   // Apply initial hash route once data loads
   useEffect(() => {
-    if (!allRows.length) return;
-    const parsed = parseHashRoute(window.location.hash, rowsById);
-    setView(parsed.view);
-    if (parsed.wbSlug && rowsBySlug[parsed.wbSlug]) setWbSlug(parsed.wbSlug);
-    if (parsed.wbSubTab) setWbSubTab(parsed.wbSubTab);
-    if (parsed.wbOverrides) setWbOverrides((prev) => ({ ...prev, ...parsed.wbOverrides }));
-    if (parsed.hwPatch) setHw((prev) => ({ ...prev, ...parsed.hwPatch }));
-    if (parsed.compareSlugs?.length) setCompareSlugs(parsed.compareSlugs);
-    if (parsed.selectedIds?.length) setSelected(new Set(parsed.selectedIds));
-  }, [allRows.length, rowsById, rowsBySlug]);
+    if (!allRows.length || hashHydrated) return;
+    applyHashRoute(window.location.hash);
+    setHashHydrated(true);
+  }, [allRows.length, hashHydrated, applyHashRoute]);
 
-  // Sync URL hash smoothly on state changes
+  // Respond to manual hash URL changes & browser back/forward navigation
   useEffect(() => {
     if (!allRows.length) return;
+    const onHashChange = () => applyHashRoute(window.location.hash);
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, [allRows.length, applyHashRoute]);
+
+  // Sync URL hash smoothly on state changes (only after initial hash hydration)
+  useEffect(() => {
+    if (!allRows.length || !hashHydrated) return;
     const nextHash = buildHashRoute({
       view,
       hw,
@@ -134,7 +181,7 @@ export const App: React.FC = () => {
     if (window.location.hash !== nextHash) {
       window.history.replaceState(null, "", nextHash);
     }
-  }, [allRows.length, view, hw, wbSlug, wbSubTab, wbOverrides, compareSlugs]);
+  }, [allRows.length, hashHydrated, view, hw, wbSlug, wbSubTab, wbOverrides, compareSlugs]);
 
   const updateHw = useCallback((next: HwSpec) => {
     setHw(next);
@@ -161,20 +208,74 @@ export const App: React.FC = () => {
 
   const selectBatch = useCallback(
     (ids: string[]) => {
-      setSelected((prev) => {
-        const next = new Set(prev);
-        ids.forEach((id) => next.add(id));
+      if (ids.length === 0) return;
+      const uniqueIds = Array.from(new Set(ids));
+      const added = uniqueIds.filter((id) => !selected.has(id)).length;
+      const dup = uniqueIds.length - added;
+      if (added > 0) {
+        const next = new Set(selected);
+        uniqueIds.forEach((id) => next.add(id));
+        setSelected(next);
         try {
           localStorage.setItem(STORAGE_SEL, JSON.stringify([...next]));
         } catch {
           /* ignore */
         }
-        return next;
-      });
-      notify(`${ids.length}종을 장바구니에 담았습니다.`);
+      }
+      if (added === 0) {
+        notify("이미 모두 보관함에 담겨 있습니다.");
+      } else if (dup > 0) {
+        notify(`${added}종을 보관함에 추가했습니다 (중복 ${dup}종 제외).`);
+      } else {
+        notify(`${added}종을 보관함에 담았습니다.`);
+      }
     },
-    [notify],
+    [selected, notify],
   );
+
+  const clearSelected = useCallback(() => {
+    const snapshot = [...selected];
+    if (snapshot.length === 0) return;
+    setSelected(new Set());
+    try {
+      localStorage.removeItem(STORAGE_SEL);
+    } catch {
+      /* ignore */
+    }
+    notify(`보관함 ${snapshot.length}종을 비웠습니다.`, () => {
+      const restored = new Set(snapshot);
+      setSelected(restored);
+      try {
+        localStorage.setItem(STORAGE_SEL, JSON.stringify(snapshot));
+      } catch {
+        /* ignore */
+      }
+      setToast(null);
+    });
+  }, [selected, notify]);
+
+  const handleTargetChange = useCallback((raw: string) => {
+    setTargetInput(raw);
+    if (raw.trim() === "") return;
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed >= 1) {
+      setTargetTb(Math.min(500, Math.max(1, Math.round(parsed))));
+    }
+  }, []);
+
+  const commitTargetInput = useCallback(() => {
+    const parsed = Number(targetInput);
+    const clamped = Number.isFinite(parsed) && parsed >= 1 ? Math.min(500, Math.max(1, Math.round(parsed))) : targetTb;
+    setTargetTb(clamped);
+    setTargetInput(String(clamped));
+  }, [targetInput, targetTb]);
+
+  const navigateView = useCallback((nextView: TopView, modHint?: string) => {
+    setSheetModHint(modHint);
+    setView(nextView);
+    setMobileMenuOpen(false);
+    setBasketOpen(false);
+  }, []);
 
   const openWorkbench = useCallback((r: CatalogRow) => {
     setWbSlug(r.slug);
@@ -182,7 +283,10 @@ export const App: React.FC = () => {
       ...DEFAULT_WB_OV,
       wbPromptLen: Math.min(8192, (r.inf.max_ctx_k || 128) * 1024),
     });
+    setSheetModHint(undefined);
     setView("workbench");
+    setMobileMenuOpen(false);
+    setBasketOpen(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
@@ -260,106 +364,481 @@ export const App: React.FC = () => {
   }
 
   const sheetShort: Record<SheetKey, string> = {
-    s1: "1. 일반·MoE·미디어",
-    s2: "2. 무검열·Cyber",
-    s3: "3. 어댑터·LoRA",
+    s1: "1. 일반·MoE",
+    s2: "2. 무검열·보안",
+    s3: "3. LoRA",
     s4: "4. 데이터셋",
   };
 
   const primaryTabs: { key: TopView; label: string; count: string }[] = [
-    { key: "summary", label: "📊 0. 요약", count: `${allRows.length}` },
-    { key: "rec", label: "🛠️ 내 PC 맞춤 추천", count: `${runnableCounts.ok}종` },
-    { key: "workbench", label: "🔬 모델 워크벤치", count: `${runnableCounts.total}종` },
-    { key: "compare", label: "⚖️ 모델 VS 비교", count: `${Math.max(compareSlugs.length, 3)}종` },
-    { key: "roadmap", label: "🗺️ 아키텍처 로드맵", count: "5트랙" },
+    { key: "summary", label: "📊 요약", count: `${allRows.length}` },
+    { key: "rec", label: "🛠️ 내 PC 추천", count: `${runnableCounts.ok}` },
+    { key: "workbench", label: "🔬 워크벤치", count: `${runnableCounts.total}` },
+    { key: "compare", label: "⚖️ VS", count: `${compareSlugs.length}/4` },
+    { key: "roadmap", label: "🗺️ 로드맵", count: "5" },
   ];
+
+  const curPid = activePresetId(hw);
+  const hwBudget = getHwBudget(hw);
+  const pcShortLabel = curPid
+    ? HW_PRESET_BY_ID[curPid].label
+    : hwBudget.isCpuOnly
+      ? `CPU RAM ${fmtRam(hw.ram)}`
+      : hwBudget.isUnified
+        ? `${PLAT_BY_ID[hw.plat].short.split(" ")[0]} ${fmtRam(hw.ram)}`
+        : `${PLAT_BY_ID[hw.plat].short.split(" ")[0]} ${hw.gpus > 1 ? `${hw.gpus}×` : ""}${hw.vram}G`;
+
+  const remainingLabel = storageBudget.isOver
+    ? `⛔ ${storageBudget.rawPct.toFixed(1)}% · ${Math.abs(storageBudget.remainingTb).toFixed(2)} TB 초과`
+    : storageBudget.isWarn
+      ? `⚠️ ${storageBudget.rawPct.toFixed(1)}% · ${storageBudget.remainingTb.toFixed(2)} TB 남음`
+      : `${storageBudget.rawPct.toFixed(1)}% · ${storageBudget.remainingTb.toFixed(2)} TB 남음`;
 
   const activeSheet = data.catalog.sheets.find((s) => s.key === view);
 
   return (
-    <div className="min-h-screen pb-24">
-      <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-xs">
-        <div className="mx-auto max-w-7xl px-4 py-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h1 className="text-base font-extrabold sm:text-lg">
-                🗄️ 2026-12 오픈웨이트 AI 모델 방주 · 워크벤치 <span className="badge b-nat ml-1">v3</span>
-              </h1>
-              <p className="text-xs text-[var(--muted)]">
-                {data.catalog.stats.totalItems}종 · {fmtGB(data.catalog.stats.totalOrigGb)} GB ({fmtTB(data.catalog.stats.totalOrigGb)} TB · OS ≈ {fmtTiB(data.catalog.stats.totalOrigGb)} TiB) · 100% 클릭식 · 정적 SPA
-              </p>
+    <div className="min-h-screen pb-10">
+      <header className="border-b border-[var(--border)] bg-[var(--surface)]">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2">
+          <div>
+            <h1 className="text-sm font-extrabold sm:text-base">
+              🗄️ 2026-12 오픈웨이트 AI 모델 방주 · 워크벤치 <span className="badge b-nat ml-1">v3</span>
+            </h1>
+            <p className="text-[11px] text-[var(--muted)] sm:text-xs">
+              {data.catalog.stats.totalItems}종 · {fmtGB(data.catalog.stats.totalOrigGb)} GB ({fmtTB(data.catalog.stats.totalOrigGb)} TB · OS ≈ {fmtTiB(data.catalog.stats.totalOrigGb)} TiB) · 100% 클릭식 · 정적 SPA
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={copyShareLink}
+              className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs font-semibold hover:bg-[var(--surface2)]"
+            >
+              🔗 공유
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+              className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs font-semibold hover:bg-[var(--surface2)]"
+            >
+              {theme === "dark" ? "☀️ 라이트" : "🌙 다크"}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Top Sticky Control Dock: Desktop 2-row (~86px), Mobile 1-row (~48px) + Drawer */}
+      <div className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-xs">
+        <div className="mx-auto max-w-7xl px-3 py-1.5 sm:px-4">
+          {/* Mobile Compact Single-Row Bar (<768px) */}
+          <div className="flex items-center justify-between gap-1.5 md:hidden">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setBasketOpen((v) => !v);
+                  setMobileMenuOpen(false);
+                }}
+                className="flex min-w-0 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2 py-1.5 text-xs font-bold"
+                aria-expanded={basketOpen}
+                title="선택 보관함 열기/닫기"
+              >
+                <span className="truncate">
+                  {storageBudget.isOver ? "⛔" : storageBudget.isWarn ? "⚠️" : "✅"} {selRows.length}종 · {fmtTB(selGb)}/{targetTb}TB
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateView("rec")}
+                className="truncate rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2 py-1.5 text-[11px] font-semibold text-[var(--muted)]"
+                title={`현재 PC: ${hwBudget.effectiveGpuLabel}`}
+              >
+                🖥️ {pcShortLabel}
+              </button>
             </div>
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
                 onClick={() => setPaletteOpen(true)}
-                className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 text-xs font-semibold hover:border-[var(--accent)]"
+                className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 text-xs font-bold"
+                aria-label="빠른 검색"
               >
-                🔍 빠른 검색 <kbd className="ml-1 rounded border border-[var(--border)] px-1 text-[10px]">Ctrl+K</kbd>
+                🔍
               </button>
               <button
                 type="button"
-                onClick={copyShareLink}
-                className="rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs font-semibold hover:bg-[var(--surface2)]"
+                onClick={() => {
+                  setMobileMenuOpen((v) => !v);
+                  setBasketOpen(false);
+                }}
+                className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold ${
+                  mobileMenuOpen
+                    ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                    : "border-[var(--border)] bg-[var(--surface2)]"
+                }`}
+                aria-expanded={mobileMenuOpen}
+                aria-label="메뉴 및 HDD 목표 열기"
               >
-                🔗 공유
-              </button>
-              <button
-                type="button"
-                onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-                className="rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs font-semibold hover:bg-[var(--surface2)]"
-              >
-                {theme === "dark" ? "☀️ 라이트" : "🌙 다크"}
+                {mobileMenuOpen ? "✕ 닫기" : "☰ 메뉴"}
               </button>
             </div>
           </div>
 
-          {/* 2-Group Wrap Button Navigation (Zero Horizontal Scrollbar) */}
-          <nav className="mt-2.5 flex flex-wrap items-center gap-2">
-            <div className="flex flex-wrap gap-1">
-              {primaryTabs.map((t) => (
-                <button
-                  key={t.key}
-                  type="button"
-                  onClick={() => setView(t.key)}
-                  className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
-                    view === t.key
-                      ? "border-[var(--accent)] bg-[var(--accent)] text-white"
-                      : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
-                  }`}
-                >
-                  <span>{t.label}</span>
-                  <span className="rounded-full bg-black/15 px-1.5 py-0.2 text-[10px]">{t.count}</span>
-                </button>
-              ))}
+          {/* Mobile Collapsible Drawer (<768px) */}
+          {mobileMenuOpen && (
+            <div className="mt-2 space-y-2.5 border-t border-[var(--border)] pt-2 md:hidden">
+              <div className="space-y-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface2)]/70 p-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold">
+                    선택 {selRows.length}종 · {fmtGB(selGb)} GB ({fmtTB(selGb)} TB · OS ≈ {fmtTiB(selGb)} TiB)
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="flex items-center gap-1 text-[var(--muted)]">
+                    목표(HDD)
+                    <input
+                      type="number"
+                      min={1}
+                      max={500}
+                      value={targetInput}
+                      onChange={(e) => handleTargetChange(e.target.value)}
+                      onBlur={commitTargetInput}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") commitTargetInput();
+                      }}
+                      className="w-14 rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-1 text-center font-mono text-[var(--text)]"
+                      aria-label="목표 HDD 용량 TB (10진법)"
+                    />
+                    <span>TB (≈ {fmtTbAsTiB(targetTb)} TiB)</span>
+                  </label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-[var(--surface)]">
+                    <div
+                      className="h-full transition-all"
+                      style={{
+                        width: `${storageBudget.barPct.toFixed(1)}%`,
+                        background: storageBudget.isOver
+                          ? "var(--err)"
+                          : storageBudget.isWarn
+                            ? "var(--warn)"
+                            : "var(--accent)",
+                      }}
+                    />
+                  </div>
+                  <span
+                    className={`font-mono text-[11px] font-bold ${
+                      storageBudget.isOver
+                        ? "text-[var(--err)]"
+                        : storageBudget.isWarn
+                          ? "text-[var(--warn)]"
+                          : "text-[var(--muted)]"
+                    }`}
+                  >
+                    {remainingLabel}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={exportSelectedCsv}
+                    className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-semibold"
+                  >
+                    📄 선택 CSV
+                  </button>
+                  <button
+                    type="button"
+                    disabled={selRows.length === 0}
+                    onClick={clearSelected}
+                    className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-semibold disabled:opacity-40"
+                  >
+                    전체 비우기
+                  </button>
+                </div>
+              </div>
+
+              <nav className="grid grid-cols-2 gap-1.5">
+                {primaryTabs.map((t) => (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => navigateView(t.key)}
+                    className={`flex items-center justify-between rounded-lg border px-2.5 py-2 text-xs font-bold ${
+                      view === t.key
+                        ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                        : "border-[var(--border)] bg-[var(--surface2)]"
+                    }`}
+                  >
+                    <span>{t.label}</span>
+                    <span className="rounded-full bg-black/15 px-1.5 text-[10px]">{t.count}</span>
+                  </button>
+                ))}
+                {data.catalog.sheets.map((s) => (
+                  <button
+                    key={s.key}
+                    type="button"
+                    onClick={() => navigateView(s.key)}
+                    className={`flex items-center justify-between rounded-lg border px-2.5 py-2 text-xs font-bold ${
+                      view === s.key
+                        ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                        : "border-[var(--border)] bg-[var(--surface2)]"
+                    }`}
+                  >
+                    <span className="truncate">
+                      {s.icon} {sheetShort[s.key]}
+                    </span>
+                    <span className="rounded-full bg-black/15 px-1.5 text-[10px]">{s.rows.length}</span>
+                  </button>
+                ))}
+              </nav>
             </div>
-            <span className="hidden h-5 w-px bg-[var(--border)] sm:inline-block" />
-            <div className="flex flex-wrap gap-1">
-              {data.catalog.sheets.map((s) => (
+          )}
+
+          {/* Desktop Compact 2-Row Dock (>=768px) */}
+          <div className="hidden space-y-1.5 md:block">
+            {/* Row 1: Left-First Storage Calculator + Always-Visible PC Chip & Quick Search */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface2)]/70 px-2.5 py-1 text-xs">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                 <button
-                  key={s.key}
                   type="button"
-                  onClick={() => setView(s.key)}
-                  className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
-                    view === s.key
-                      ? "border-[var(--accent)] bg-[var(--accent)] text-white"
-                      : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
+                  onClick={() => setBasketOpen((v) => !v)}
+                  className={`flex items-center gap-1 rounded-md px-1.5 py-0.5 font-extrabold transition hover:bg-[var(--surface)] ${
+                    basketOpen ? "bg-[var(--surface)] ring-1 ring-[var(--accent)]" : ""
                   }`}
+                  aria-expanded={basketOpen}
+                  title={`방주는 HDD 제조사 스펙과 동일한 10진법(1 TB = 1,000 GB) 기준입니다. 선택 원본: ${fmtGB(selGb)} GB (${fmtTB(selGb)} TB · OS ≈ ${fmtTiB(selGb)} TiB). 클릭해 담은 항목 목록 보기.`}
                 >
                   <span>
-                    {s.icon} {sheetShort[s.key]}
+                    ✅ {selRows.length}종 · {fmtTB(selGb)} TB
                   </span>
-                  <span className="rounded-full bg-black/15 px-1.5 py-0.2 text-[10px]">{s.rows.length}</span>
+                  <span className="hidden font-normal text-[var(--muted)] xl:inline">(OS ≈ {fmtTiB(selGb)} TiB)</span>
+                  <span className="text-[10px] text-[var(--muted)]">{basketOpen ? "▴" : "▾"}</span>
                 </button>
-              ))}
+
+                <label
+                  className="flex items-center gap-1 text-[var(--muted)]"
+                  title="HDD 제품 스펙(10진법 TB, 1~500)을 입력하세요. 24TB 하드는 Windows에서 약 21.83 TiB로 표시되지만 모델 폴더도 동일 비율로 작게 표시되므로 10진법 그대로 비교하시면 됩니다."
+                >
+                  <span>목표</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={500}
+                    value={targetInput}
+                    onChange={(e) => handleTargetChange(e.target.value)}
+                    onBlur={commitTargetInput}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") commitTargetInput();
+                    }}
+                    className="w-13 rounded border border-[var(--border)] bg-[var(--surface)] px-1 py-0.5 text-center font-mono text-[var(--text)]"
+                    aria-label="목표 HDD 용량 TB (10진법)"
+                  />
+                  <span>TB</span>
+                  <span className="hidden text-[11px] opacity-85 xl:inline">(≈ {fmtTbAsTiB(targetTb)} TiB)</span>
+                </label>
+
+                <div className="flex items-center gap-1.5">
+                  <div className="h-2 w-20 overflow-hidden rounded-full bg-[var(--surface)] lg:w-24">
+                    <div
+                      className="h-full transition-all"
+                      style={{
+                        width: `${storageBudget.barPct.toFixed(1)}%`,
+                        background: storageBudget.isOver
+                          ? "var(--err)"
+                          : storageBudget.isWarn
+                            ? "var(--warn)"
+                            : "var(--accent)",
+                      }}
+                    />
+                  </div>
+                  <span
+                    className={`font-mono font-bold ${
+                      storageBudget.isOver
+                        ? "text-[var(--err)]"
+                        : storageBudget.isWarn
+                          ? "text-[var(--warn)]"
+                          : "text-[var(--muted)]"
+                    }`}
+                  >
+                    {remainingLabel}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={exportSelectedCsv}
+                    className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 font-semibold hover:border-[var(--accent)]"
+                  >
+                    📄 CSV
+                  </button>
+                  <button
+                    type="button"
+                    disabled={selRows.length === 0}
+                    onClick={clearSelected}
+                    className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 font-semibold hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    비우기
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => navigateView("rec")}
+                  className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 font-semibold hover:border-[var(--accent)]"
+                  title={`현재 PC 기준: ${hwBudget.effectiveGpuLabel} · 구동 가능 ${runnableCounts.ok}/${runnableCounts.total}종 (클릭해 변경)`}
+                >
+                  🖥️ {pcShortLabel} <span className="text-[var(--accent)]">· {runnableCounts.ok}종</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPaletteOpen(true)}
+                  className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 font-semibold hover:border-[var(--accent)]"
+                  title="빠른 모델 검색 (Ctrl+K)"
+                >
+                  🔍 검색 <kbd className="ml-0.5 hidden rounded border border-[var(--border)] px-1 text-[10px] lg:inline">Ctrl+K</kbd>
+                </button>
+              </div>
             </div>
-          </nav>
+
+            {/* Row 2: Compact 2-Group Navigation (CSS border divider, single line at >=1024px) */}
+            <nav className="flex flex-wrap items-center gap-y-1">
+              <div className="flex flex-wrap gap-1 pr-2">
+                {primaryTabs.map((t) => (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => navigateView(t.key)}
+                    className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-bold transition ${
+                      view === t.key
+                        ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                        : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
+                    }`}
+                  >
+                    <span>{t.label}</span>
+                    <span className="rounded-full bg-black/15 px-1.5 text-[10px]">{t.count}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-1 border-l border-[var(--border)] pl-2">
+                {data.catalog.sheets.map((s) => (
+                  <button
+                    key={s.key}
+                    type="button"
+                    onClick={() => navigateView(s.key)}
+                    className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-bold transition ${
+                      view === s.key
+                        ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                        : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
+                    }`}
+                  >
+                    <span>
+                      {s.icon} {sheetShort[s.key]}
+                    </span>
+                    <span className="rounded-full bg-black/15 px-1.5 text-[10px]">{s.rows.length}</span>
+                  </button>
+                ))}
+              </div>
+            </nav>
+          </div>
+
+          {/* Collapsible Selected Basket Popover (Works on ALL tabs) */}
+          {basketOpen && (
+            <div className="mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-xs shadow-lg">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
+                <div>
+                  <strong>📦 선택한 보관함 항목 ({selRows.length}종)</strong>
+                  <span className="ml-2 text-[var(--muted)]">
+                    합계 {fmtGB(selGb)} GB ({fmtTB(selGb)} TB · OS ≈ {fmtTiB(selGb)} TiB) · 목표 {targetTb} TB 대비{" "}
+                    {storageBudget.isOver
+                      ? `${Math.abs(storageBudget.remainingTb).toFixed(2)} TB 초과`
+                      : `${storageBudget.remainingTb.toFixed(2)} TB 남음`}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={exportSelectedCsv}
+                    className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 font-semibold hover:border-[var(--accent)]"
+                  >
+                    📄 선택 CSV
+                  </button>
+                  <button
+                    type="button"
+                    disabled={selRows.length === 0}
+                    onClick={clearSelected}
+                    className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 font-semibold hover:border-[var(--accent)] disabled:opacity-40"
+                  >
+                    전체 비우기
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBasketOpen(false)}
+                    className="rounded-md border border-[var(--border)] px-2 py-1 font-semibold hover:bg-[var(--surface2)]"
+                  >
+                    닫기 ✕
+                  </button>
+                </div>
+              </div>
+              {selRows.length === 0 ? (
+                <div className="py-4 text-center text-[var(--muted)]">
+                  아직 보관함에 담긴 모델이 없습니다. 추천 목록이나 시트 표에서 체크박스를 선택해 용량을 계산해 보세요.
+                </div>
+              ) : (
+                <div className="mt-2 max-h-56 divide-y divide-[var(--border)] overflow-y-auto">
+                  {selRows.map((r) => (
+                    <div key={r.id} className="flex items-center justify-between gap-2 py-1.5">
+                      <div className="min-w-0">
+                        <span className="font-bold">{r.model}</span>
+                        <span className="ml-2 text-[11px] text-[var(--muted)]">
+                          {r.sheetLabel || r.sheetKey} · {fmtGB(r.orig_gb, r.sheetKey === "s4")} GB
+                        </span>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        {r.inf?.runnable && (
+                          <button
+                            type="button"
+                            onClick={() => openWorkbench(r)}
+                            className="rounded-md bg-[var(--accent)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]"
+                          >
+                            🔬
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => toggleSelect(r.id)}
+                          className="rounded-md border border-[var(--border)] px-1.5 py-0.5 text-[11px] text-[var(--muted)] hover:text-[var(--err)]"
+                          title="보관함에서 제거"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
-      </header>
+      </div>
 
       <main className="mx-auto max-w-7xl px-4 py-4">
         {view === "summary" && (
-          <SummaryView catalog={data.catalog} selected={selected} runnableCounts={runnableCounts} onNavigate={setView} />
+          <SummaryView
+            catalog={data.catalog}
+            allRows={allRows}
+            hw={hw}
+            taxonomy={data.taxonomy}
+            selected={selected}
+            runnableCounts={runnableCounts}
+            onNavigate={navigateView}
+            onNavigateSheetWithMod={(sheetKey, mod) => navigateView(sheetKey, mod)}
+            onToggleSelect={toggleSelect}
+            onOpenWorkbench={openWorkbench}
+            onAddCompare={addCompare}
+          />
         )}
         {view === "rec" && (
           <RecommenderView
@@ -389,9 +868,9 @@ export const App: React.FC = () => {
             onChangeOverrides={setWbOverrides}
             onToggleSelect={toggleSelect}
             onAddCompare={addCompare}
-            onGoHwSetup={() => setView("rec")}
+            onGoHwSetup={() => navigateView("rec")}
             onCopyShareLink={copyShareLink}
-            onNotify={notify}
+            onNotify={(m) => notify(m)}
           />
         )}
         {view === "compare" && (
@@ -410,11 +889,12 @@ export const App: React.FC = () => {
         )}
         {activeSheet && (
           <CatalogSheetView
+            key={`${activeSheet.key}-${sheetModHint || "all"}`}
             sheet={activeSheet}
             hw={hw}
             taxonomy={data.taxonomy}
             selected={selected}
-            onlySelected={onlySelected}
+            initialModFilter={sheetModHint}
             onToggleSelect={toggleSelect}
             onSelectBatch={selectBatch}
             onOpenWorkbench={openWorkbench}
@@ -422,92 +902,6 @@ export const App: React.FC = () => {
           />
         )}
       </main>
-
-      {/* Bottom Sticky Storage Capacity Calculator */}
-      <footer className="fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-xs">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs">
-          <div className="flex flex-wrap items-center gap-3">
-            <span
-              className="font-extrabold"
-              title="방주는 HDD 제조사 스펙과 동일한 10진법(1 TB = 1,000 GB) 기준입니다. OS 표기(TiB)는 Windows 탐색기 등이 2진법(1024⁴)으로 환산해 표시하는 값입니다."
-            >
-              ✅ 선택 {selRows.length}종 · {fmtGB(selGb)} GB ({fmtTB(selGb)} TB
-              <span className="font-normal text-[var(--muted)]"> · OS ≈ {fmtTiB(selGb)} TiB</span>)
-            </span>
-            <label
-              className="flex items-center gap-1 text-[var(--muted)]"
-              title="HDD 제품 스펙(10진법 TB, 예: 24TB 하드는 그대로 24 입력)을 입력하세요. 24TB 하드는 Windows에서 약 21.83 TiB로 표시되지만 모델 폴더도 동일 비율로 작게 표시되므로 10진법 그대로 비교하시면 됩니다."
-            >
-              목표(HDD)
-              <input
-                type="number"
-                min={1}
-                max={500}
-                value={targetTb}
-                onChange={(e) => setTargetTb(Math.max(1, Number(e.target.value) || 30))}
-                className="w-14 rounded border border-[var(--border)] bg-[var(--surface2)] px-1.5 py-0.5 text-center font-mono text-[var(--text)]"
-                aria-label="목표 HDD 용량 TB (10진법)"
-              />
-              <span>TB</span>
-              <span className="text-[11px] opacity-85">(OS ≈ {fmtTbAsTiB(targetTb)} TiB)</span>
-            </label>
-            <div className="flex items-center gap-1.5">
-              <div className="h-2 w-24 overflow-hidden rounded-full bg-[var(--surface2)] sm:w-28">
-                <div
-                  className="h-full transition-all"
-                  style={{
-                    width: `${storageBudget.barPct.toFixed(1)}%`,
-                    background: storageBudget.isOver
-                      ? "var(--err)"
-                      : storageBudget.isWarn
-                        ? "var(--warn)"
-                        : "var(--accent)",
-                  }}
-                />
-              </div>
-              <span
-                className={`font-mono font-bold ${
-                  storageBudget.isOver
-                    ? "text-[var(--err)]"
-                    : storageBudget.isWarn
-                      ? "text-[var(--warn)]"
-                      : "text-[var(--muted)]"
-                }`}
-              >
-                {storageBudget.rawPct.toFixed(1)}%
-              </span>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={exportSelectedCsv}
-              className="rounded-lg border border-[var(--border)] px-2.5 py-1 font-semibold hover:bg-[var(--surface2)]"
-            >
-              📄 선택 CSV
-            </button>
-            <button
-              type="button"
-              onClick={() => setOnlySelected((v) => !v)}
-              className="rounded-lg border border-[var(--border)] px-2.5 py-1 font-semibold hover:bg-[var(--surface2)]"
-            >
-              {onlySelected ? "전체 항목 보기" : "체크 항목만 보기"}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSelected(new Set());
-                localStorage.removeItem(STORAGE_SEL);
-                notify("장바구니를 비웠습니다.");
-              }}
-              className="rounded-lg border border-[var(--border)] px-2.5 py-1 font-semibold hover:bg-[var(--surface2)]"
-            >
-              초기화
-            </button>
-          </div>
-        </div>
-      </footer>
 
       <CommandPalette
         open={paletteOpen}
@@ -518,8 +912,17 @@ export const App: React.FC = () => {
       />
 
       {toast && (
-        <div className="fixed bottom-16 right-4 z-50 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white shadow-xl border border-slate-700">
-          {toast}
+        <div className="fixed bottom-5 right-4 z-50 flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-xs font-bold text-white shadow-xl">
+          <span>{toast.msg}</span>
+          {toast.undo && (
+            <button
+              type="button"
+              onClick={toast.undo}
+              className="rounded-md bg-[var(--accent)] px-2 py-0.5 text-[11px] font-extrabold text-[var(--on-accent)] hover:opacity-90"
+            >
+              실행 취소
+            </button>
+          )}
         </div>
       )}
     </div>
