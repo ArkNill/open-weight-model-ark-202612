@@ -10,6 +10,7 @@ export type DisplaySize = "auto" | "base" | "lg" | "xl";
 export type DisplayWidth = "auto" | "focused" | "wide";
 export type DisplayDensity = "standard" | "compact";
 export type DisplayFont = "system" | "pretendard";
+export type DisplayMonoFont = "system" | "jetbrains";
 
 export interface DisplayPrefs {
   v: 1;
@@ -17,6 +18,7 @@ export interface DisplayPrefs {
   width: DisplayWidth;
   density: DisplayDensity;
   font: DisplayFont;
+  monoFont: DisplayMonoFont;
 }
 
 export interface DisplayDatasetMap {
@@ -24,11 +26,14 @@ export interface DisplayDatasetMap {
   layoutWidth: DisplayWidth;
   density: DisplayDensity;
   fontFace: DisplayFont;
+  monoFont: DisplayMonoFont;
 }
 
 export const STORAGE_DISPLAY_PREFS = "open_weight_ark_display_v1";
 export const PRETENDARD_LINK_ID = "ark-pretendard-css";
 export const PRETENDARD_CSS_REL_PATH = "fonts/pretendard/1.3.9/pretendardvariable-dynamic-subset.css";
+export const JETBRAINS_MONO_LINK_ID = "ark-jetbrains-mono-css";
+export const JETBRAINS_MONO_CSS_REL_PATH = "fonts/jetbrains-mono/jetbrains-mono-variable.css";
 
 export const DEFAULT_DISPLAY_PREFS: Readonly<DisplayPrefs> = Object.freeze({
   v: 1,
@@ -36,6 +41,7 @@ export const DEFAULT_DISPLAY_PREFS: Readonly<DisplayPrefs> = Object.freeze({
   width: "focused",
   density: "standard",
   font: "system",
+  monoFont: "system",
 });
 
 export const DISPLAY_FONT_ADD_PX: Readonly<Record<Exclude<DisplaySize, "auto">, number>> = Object.freeze({
@@ -45,7 +51,7 @@ export const DISPLAY_FONT_ADD_PX: Readonly<Record<Exclude<DisplaySize, "auto">, 
 });
 
 export const DISPLAY_SIZE_OPTIONS: ReadonlyArray<{ id: DisplaySize; label: string; pct: string; hint: string }> = [
-  { id: "auto", label: "자동", pct: "+2px 기준", hint: "모바일 +1.5 · 데스크톱 +2 · QHD/4K +3px" },
+  { id: "auto", label: "자동", pct: "+1.5~3px", hint: "모바일 +1.5 · 데스크톱 +2 · QHD/4K +3px" },
   { id: "base", label: "작게", pct: "+0px", hint: "기존 소형 고밀도 (12px)" },
   { id: "lg", label: "크게", pct: "+3px", hint: "고정 큰 글씨 (본문 15px)" },
   { id: "xl", label: "더 크게", pct: "+4px", hint: "시력 보호 (본문 16px)" },
@@ -67,10 +73,16 @@ export const DISPLAY_FONT_OPTIONS: ReadonlyArray<{ id: DisplayFont; label: strin
   { id: "pretendard", label: "Pretendard", hint: "동일 출처 한글·숫자 균형 (외부 요청 0)" },
 ];
 
+export const DISPLAY_MONO_FONT_OPTIONS: ReadonlyArray<{ id: DisplayMonoFont; label: string; hint: string }> = [
+  { id: "system", label: "시스템 고정폭", hint: "0 KB · OS 기본" },
+  { id: "jetbrains", label: "JetBrains Mono", hint: "~35 KB · 숫자·CLI 선명" },
+];
+
 const VALID_SIZES = new Set<DisplaySize>(["auto", "base", "lg", "xl"]);
 const VALID_WIDTHS = new Set<DisplayWidth>(["auto", "focused", "wide"]);
 const VALID_DENSITIES = new Set<DisplayDensity>(["standard", "compact"]);
 const VALID_FONTS = new Set<DisplayFont>(["system", "pretendard"]);
+const VALID_MONO_FONTS = new Set<DisplayMonoFont>(["system", "jetbrains"]);
 
 export function normalizeDisplayPrefs(raw: unknown): DisplayPrefs {
   if (!raw || typeof raw !== "object") return { ...DEFAULT_DISPLAY_PREFS };
@@ -89,8 +101,11 @@ export function normalizeDisplayPrefs(raw: unknown): DisplayPrefs {
   const font = typeof rec.font === "string" && VALID_FONTS.has(rec.font as DisplayFont)
     ? (rec.font as DisplayFont)
     : DEFAULT_DISPLAY_PREFS.font;
+  const monoFont = typeof rec.monoFont === "string" && VALID_MONO_FONTS.has(rec.monoFont as DisplayMonoFont)
+    ? (rec.monoFont as DisplayMonoFont)
+    : DEFAULT_DISPLAY_PREFS.monoFont;
 
-  return { v: 1, size, width, density, font };
+  return { v: 1, size, width, density, font, monoFont };
 }
 
 export function parseDisplayPrefsJson(raw: string | null | undefined): DisplayPrefs {
@@ -112,7 +127,8 @@ export function isDefaultDisplayPrefs(prefs: DisplayPrefs): boolean {
     prefs.size === DEFAULT_DISPLAY_PREFS.size &&
     prefs.width === DEFAULT_DISPLAY_PREFS.width &&
     prefs.density === DEFAULT_DISPLAY_PREFS.density &&
-    prefs.font === DEFAULT_DISPLAY_PREFS.font
+    prefs.font === DEFAULT_DISPLAY_PREFS.font &&
+    prefs.monoFont === DEFAULT_DISPLAY_PREFS.monoFont
   );
 }
 
@@ -123,6 +139,7 @@ export function resolveDisplayDataset(prefs: DisplayPrefs): DisplayDatasetMap {
     layoutWidth: safe.width,
     density: safe.density,
     fontFace: safe.font,
+    monoFont: safe.monoFont,
   };
 }
 
@@ -130,4 +147,10 @@ export function resolvePretendardStylesheetHref(baseUrl = "./"): string {
   const clean = (baseUrl || "./").trim();
   if (!clean) return `./${PRETENDARD_CSS_REL_PATH}`;
   return clean.endsWith("/") ? `${clean}${PRETENDARD_CSS_REL_PATH}` : `${clean}/${PRETENDARD_CSS_REL_PATH}`;
+}
+
+export function resolveJetBrainsMonoStylesheetHref(baseUrl = "./"): string {
+  const clean = (baseUrl || "./").trim();
+  if (!clean) return `./${JETBRAINS_MONO_CSS_REL_PATH}`;
+  return clean.endsWith("/") ? `${clean}${JETBRAINS_MONO_CSS_REL_PATH}` : `${clean}/${JETBRAINS_MONO_CSS_REL_PATH}`;
 }

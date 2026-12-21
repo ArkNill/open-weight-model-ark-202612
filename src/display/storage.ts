@@ -1,11 +1,13 @@
 /* Safe Browser Storage & Same-Origin Opt-In Font Loader (Zero uncaught SecurityError) */
 import {
   DEFAULT_DISPLAY_PREFS,
+  JETBRAINS_MONO_LINK_ID,
   PRETENDARD_LINK_ID,
   STORAGE_DISPLAY_PREFS,
   normalizeDisplayPrefs,
   parseDisplayPrefsJson,
   resolveDisplayDataset,
+  resolveJetBrainsMonoStylesheetHref,
   resolvePretendardStylesheetHref,
   serializeDisplayPrefs,
   type DisplayPrefs,
@@ -66,6 +68,17 @@ export function ensurePretendardLoaded(baseUrl?: string): void {
   document.head.appendChild(link);
 }
 
+export function ensureJetBrainsMonoLoaded(baseUrl?: string): void {
+  if (typeof document === "undefined") return;
+  if (document.getElementById(JETBRAINS_MONO_LINK_ID)) return;
+  const href = resolveJetBrainsMonoStylesheetHref(baseUrl ?? import.meta.env.BASE_URL ?? "./");
+  const link = document.createElement("link");
+  link.id = JETBRAINS_MONO_LINK_ID;
+  link.rel = "stylesheet";
+  link.href = href;
+  document.head.appendChild(link);
+}
+
 export function applyDisplayPrefsToDocument(prefs: DisplayPrefs, baseUrl?: string): void {
   if (typeof document === "undefined") return;
   const safe = normalizeDisplayPrefs(prefs);
@@ -75,7 +88,11 @@ export function applyDisplayPrefsToDocument(prefs: DisplayPrefs, baseUrl?: strin
   root.dataset.layoutWidth = ds.layoutWidth;
   root.dataset.density = ds.density;
   root.dataset.fontFace = ds.fontFace;
+  root.dataset.monoFont = ds.monoFont;
   if (safe.font === "pretendard") {
     ensurePretendardLoaded(baseUrl);
+  }
+  if (safe.monoFont === "jetbrains") {
+    ensureJetBrainsMonoLoaded(baseUrl);
   }
 }

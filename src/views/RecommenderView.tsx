@@ -69,6 +69,8 @@ export const RecommenderView: React.FC<Props> = ({
   const [visibleCount, setVisibleCount] = useState(120);
   const [showAllPresets, setShowAllPresets] = useState(false);
   const [showStacks, setShowStacks] = useState(true);
+  const [showMobileDomains, setShowMobileDomains] = useState(false);
+  const [showAllDiffLost, setShowAllDiffLost] = useState(false);
 
   // Wave 2 Killer UX #1: Non-destructive What-If PC Comparison Diff
   const [whatIfPresetId, setWhatIfPresetId] = useState<string>("");
@@ -163,7 +165,7 @@ export const RecommenderView: React.FC<Props> = ({
       <section className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-extrabold">🛠️ 내 PC 맞춤 추천 (100% 클릭 선택식 · 자동 스캔 없음)</h2>
+            <h2 className="break-keep text-base font-extrabold">🛠️ 내 PC 맞춤 추천 (100% 클릭 선택식 · 자동 스캔 없음)</h2>
             <p className="text-xs text-[var(--muted)]">
               {hwSource === "default" ? "예시 PC" : hwSource === "shared" ? "공유 조건" : "저장한 PC"}:{" "}
               <strong className="text-[var(--text)]">{budget.effectiveGpuLabel}</strong> · 목표 문맥{" "}
@@ -308,8 +310,8 @@ export const RecommenderView: React.FC<Props> = ({
 
             {hwDiff.lostRunnable.length > 0 && (
               <div className="flex flex-wrap items-center gap-1">
-                <span className="text-2xs font-bold text-[var(--err)]">제외되는 모델:</span>
-                {hwDiff.lostRunnable.slice(0, 8).map((r) => (
+                <span className="text-2xs font-bold text-[var(--err)]">제외되는 모델 ({hwDiff.lostRunnable.length}종):</span>
+                {(showAllDiffLost ? hwDiff.lostRunnable : hwDiff.lostRunnable.slice(0, 8)).map((r) => (
                   <span
                     key={r.id}
                     className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-2xs text-[var(--muted)]"
@@ -317,6 +319,15 @@ export const RecommenderView: React.FC<Props> = ({
                     - {r.model}
                   </span>
                 ))}
+                {hwDiff.lostRunnable.length > 8 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllDiffLost((v) => !v)}
+                    className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-2xs font-bold text-[var(--accent)] hover:border-[var(--accent)]"
+                  >
+                    {showAllDiffLost ? "접기 ▴" : `외 ${hwDiff.lostRunnable.length - 8}종 모두 보기 ▾`}
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -327,22 +338,24 @@ export const RecommenderView: React.FC<Props> = ({
           <div className="space-y-3 border-t border-[var(--border)] pt-3">
             <div className="space-y-2">
               {PRESET_GROUPS.map((grp) => (
-                <div key={grp.id} className="flex flex-wrap items-center gap-1.5">
-                  <span className="w-36 shrink-0 text-xs font-bold text-[var(--muted)]">{grp.label}</span>
-                  {HW_PRESETS.filter((p) => p.grp === grp.id).map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => onChangeHw({ ...p.hw })}
-                      className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
-                        curPid === p.id
-                          ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
-                          : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
-                      }`}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
+                <div key={grp.id} className="grid items-start gap-1.5 sm:grid-cols-[9.5rem_1fr]">
+                  <span className="pt-1 text-xs font-bold text-[var(--muted)]">{grp.label}</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {HW_PRESETS.filter((p) => p.grp === grp.id).map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => onChangeHw({ ...p.hw })}
+                        className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                          curPid === p.id
+                            ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                            : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               ))}
             </div>
@@ -444,23 +457,38 @@ export const RecommenderView: React.FC<Props> = ({
           </div>
         )}
 
-        {/* Domain Filter Pills */}
-        <div className="flex flex-wrap gap-1.5 border-t border-[var(--border)] pt-2.5">
-          {DOMAIN_OPTS.map((d) => (
+        {/* Domain Filter Pills (collapsible on mobile so results appear above the fold) */}
+        <div className="border-t border-[var(--border)] pt-2.5">
+          <div className="mb-1.5 flex items-center justify-between sm:hidden">
+            <span className="text-2xs font-bold text-[var(--muted)]">
+              분야 필터: {domSet.has("all") ? "전체" : `${domSet.size}개 선택`}
+            </span>
             <button
-              key={d.id}
               type="button"
-              onClick={() => toggleDom(d.id)}
-              aria-pressed={domSet.has(d.id)}
-              className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${
-                domSet.has(d.id)
-                  ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
-                  : "border-[var(--border)] bg-[var(--surface2)]"
-              }`}
+              onClick={() => setShowMobileDomains((v) => !v)}
+              className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-0.5 text-2xs font-bold"
+              aria-expanded={showMobileDomains}
             >
-              {d.label}
+              {showMobileDomains ? "분야 접기 ▴" : "분야 필터 (13종) ▾"}
             </button>
-          ))}
+          </div>
+          <div className={`${showMobileDomains ? "flex" : "hidden"} flex-wrap gap-1.5 sm:flex`}>
+            {DOMAIN_OPTS.map((d) => (
+              <button
+                key={d.id}
+                type="button"
+                onClick={() => toggleDom(d.id)}
+                aria-pressed={domSet.has(d.id)}
+                className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${
+                  domSet.has(d.id)
+                    ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                    : "border-[var(--border)] bg-[var(--surface2)]"
+                }`}
+              >
+                {d.label}
+              </button>
+            ))}
+          </div>
         </div>
       </section>
 
@@ -517,12 +545,12 @@ export const RecommenderView: React.FC<Props> = ({
           <table className="ark-table w-full border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-[var(--border)] bg-[var(--surface2)] text-[var(--muted)]">
-                <th className="p-2">담기</th>
+                <th className="whitespace-nowrap p-2">담기</th>
                 <th className="p-2">모델</th>
-                <th className="p-2">적합도 · 유효 문맥</th>
-                <th className="p-2">추천 양자화 · 엔진</th>
+                <th className="whitespace-nowrap p-2">적합도 · 유효 문맥</th>
+                <th className="whitespace-nowrap p-2">추천 양자화 · 엔진</th>
                 <th className="p-2">적재량 / 참고</th>
-                <th className="p-2">분석</th>
+                <th className="whitespace-nowrap p-2">분석</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
@@ -589,10 +617,10 @@ export const RecommenderView: React.FC<Props> = ({
                         <div className="text-2xs text-[var(--muted)]">{ev.eng.primary}</div>
                       </td>
                       <td className="p-2 text-2xs text-[var(--muted)] tabular-nums">
-                        <div>{ev.speedNote}</div>
-                        <div>
+                        <div className="font-mono font-bold text-[var(--text)]">
                           VRAM {ev.vramNeed.toFixed(1)}G{ev.ramNeed > 0 ? ` + RAM ${ev.ramNeed.toFixed(1)}G` : ""}
                         </div>
+                        <div className="break-keep">{ev.speedNote}</div>
                       </td>
                       <td className="p-2 whitespace-nowrap">
                         <div className="flex gap-1">

@@ -227,31 +227,31 @@ export const BasketDrawer: React.FC<Props> = ({
       ) : (
         <div className="mt-2 max-h-60 divide-y divide-[var(--border)] overflow-y-auto">
           {sortedRows.map((r) => (
-            <div key={r.id} className="flex items-center justify-between gap-2 py-1.5">
+            <div key={r.id} className="flex items-center justify-between gap-2 py-2">
               <div className="min-w-0">
                 <span className="font-bold">{r.model}</span>
-                <span className="ml-2 font-mono text-2xs text-[var(--muted)] tabular-nums">
-                  {r.sheetLabel || r.sheetKey} · {fmtGB(r.orig_gb, r.sheetKey === "s4")} GB
+                <span className="ml-2 text-2xs text-[var(--muted)] tabular-nums">
+                  {r.sheetLabel || r.sheetKey} · <span className="font-mono font-semibold">{fmtGB(r.orig_gb, r.sheetKey === "s4")} GB</span>
                 </span>
               </div>
-              <div className="flex shrink-0 items-center gap-1">
+              <div className="flex shrink-0 items-center gap-1.5">
                 {r.inf?.runnable && (
                   <button
                     type="button"
                     onClick={() => onOpenWorkbench(r)}
-                    className="rounded-md bg-[var(--accent)] px-2 py-0.5 text-2xs font-bold text-[var(--on-accent)]"
+                    className="min-h-[30px] rounded-md bg-[var(--accent)] px-2.5 py-1 text-2xs font-bold text-[var(--on-accent)]"
                     aria-label={`${r.model} 워크벤치에서 분석`}
                   >
-                    🔬
+                    🔬 분석
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => onToggleSelect(r.id)}
-                  className="rounded-md border border-[var(--border)] px-1.5 py-0.5 text-2xs text-[var(--muted)] hover:text-[var(--err)]"
+                  className="min-h-[30px] rounded-md border border-[var(--border)] px-2 py-1 text-2xs font-semibold text-[var(--muted)] hover:border-[var(--err)] hover:text-[var(--err)]"
                   aria-label={`${r.model} 보관함에서 제거`}
                 >
-                  ✕
+                  ✕ 제거
                 </button>
               </div>
             </div>

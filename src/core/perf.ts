@@ -13,10 +13,12 @@ import type {
   ArchFamily,
   CatalogRow,
   CompletionTimeEstimate,
+  ContextCliffSummary,
   ContextCurvePoint,
   EngineSpec,
   HwRooflineProfile,
   HwSpec,
+  NiceAxisScale,
   PerfLlmResult,
   PerfResult,
   QuantCandidate,
@@ -263,8 +265,8 @@ export function estimatePerformance(row: CatalogRow, cfg: PerfConfigInput, tax: 
   const ramWeightGb = Math.min(remainingAfterVram, ramLeft);
   const ssdSpillGb = Math.max(0, remainingAfterVram - ramWeightGb);
 
-  const isOffloaded = ramWeightGb > 0.2 || ssdSpillGb > 0.2;
-  const isNvme = ssdSpillGb > 0.5;
+  const isOffloaded = ramWeightGb > OFFLOAD_THRESHOLD_GB || ssdSpillGb > NVME_SPILL_THRESHOLD_GB;
+  const isNvme = ssdSpillGb > NVME_SPILL_THRESHOLD_GB;
 
   const activeWeightGb = Math.min(totalWeightGb, activeB * (bpw / 8) * 1.05);
 
@@ -511,7 +513,72 @@ export function buildContextCurve(row: CatalogRow, cfg: PerfConfigInput, tax: Ta
       vramUsedGb: Number((p.vramWeightGb + p.vramKvGb + p.vramSpecGb).toFixed(2)),
       ramOffloadGb: Number(p.ramOffloadGb.toFixed(2)),
       ssdSpillGb: Number(p.ssdSpillGb.toFixed(2)),
-      isOffloaded: p.ramOffloadGb > 0.2 || p.ssdSpillGb > 0.2,
+      isOffloaded: p.ramOffloadGb > OFFLOAD_THRESHOLD_GB || p.ssdSpillGb > NVME_SPILL_THRESHOLD_GB,
     };
   });
+}
+
+export const OFFLOAD_THRESHOLD_GB = 0.2;
+export const NVME_SPILL_THRESHOLD_GB = 0.2;
+
+/** v3.3: Pure context-cliff detector (last full VRAM, first RAM offload cliff, first NVMe spill cliff) */
+export function detectContextCliffs(points: ContextCurvePoint[]): ContextCliffSummary {
+  if (!points.length) {
+    return {
+      lastFullVram: null,
+      firstRamCliff: null,
+      firstNvmeCliff: null,
+      startsOffloaded: false,
+      startsNvme: false,
+      ramDropPct: null,
+      nvmeDropPct: null,
+    };
+  }
+  const isNvmePt = (p: ContextCurvePoint) => p.ssdSpillGb > NVME_SPILL_THRESHOLD_GB;
+  const isRamOnlyPt = (p: ContextCurvePoint) => p.ramOffloadGb > OFFLOAD_THRESHOLD_GB && !isNvmePt(p);
+  const isFullVramPt = (p: ContextCurvePoint) => !p.isOffloaded && !isNvmePt(p);
+
+  let lastFullVram: ContextCurvePoint | null = null;
+  for (const p of points) {
+    if (isFullVramPt(p)) lastFullVram = p;
+  }
+
+  const firstRamIdx = points.findIndex(isRamOnlyPt);
+  const firstNvmeIdx = points.findIndex(isNvmePt);
+  const firstRamCliff = firstRamIdx >= 0 ? points[firstRamIdx] : null;
+  const firstNvmeCliff = firstNvmeIdx >= 0 ? points[firstNvmeIdx] : null;
+
+  const calcDrop = (idx: number): number | null => {
+    if (idx <= 0) return null;
+    const prev = points[idx - 1].decodeTps;
+    const cur = points[idx].decodeTps;
+    if (prev <= 0) return null;
+    return Math.max(0, Math.round(((prev - cur) / prev) * 100));
+  };
+
+  return {
+    lastFullVram,
+    firstRamCliff,
+    firstNvmeCliff,
+    startsOffloaded: !isFullVramPt(points[0]),
+    startsNvme: isNvmePt(points[0]),
+    ramDropPct: firstRamIdx > 0 ? calcDrop(firstRamIdx) : null,
+    nvmeDropPct: firstNvmeIdx > 0 ? calcDrop(firstNvmeIdx) : null,
+  };
+}
+
+/** Pure nice Y-axis tick generator so equal-spaced ticks never skip integers (e.g. 1·2·3·5 bug) */
+export function computeNiceAxis(maxVal: number, targetSteps = 4): NiceAxisScale {
+  const safeMax = Math.max(0.5, maxVal);
+  const rawStep = safeMax / Math.max(2, targetSteps);
+  const mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
+  const norm = rawStep / mag;
+  const niceNorm = norm <= 1.25 ? 1 : norm <= 2.2 ? 2 : norm <= 2.8 ? 2.5 : norm <= 5.5 ? 5 : 10;
+  const step = niceNorm * mag;
+  const niceMax = Math.ceil((safeMax * 1.06) / step) * step;
+  const ticks: number[] = [];
+  for (let v = step; v <= niceMax + step * 1e-6; v += step) {
+    ticks.push(Number(v.toFixed(4)));
+  }
+  return { max: Number(niceMax.toFixed(4)), step: Number(step.toFixed(4)), ticks };
 }

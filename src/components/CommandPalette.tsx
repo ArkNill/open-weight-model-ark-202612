@@ -130,8 +130,10 @@ export const CommandPalette: React.FC<Props> = ({
                   key={r.id}
                   data-palette-idx={idx}
                   onMouseEnter={() => setActiveIdx(idx)}
-                  className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 ${
-                    isAct ? "bg-[var(--surface2)]" : "hover:bg-[var(--surface2)]"
+                  className={`flex flex-wrap items-center justify-between gap-2 border-l-2 px-4 py-2.5 transition ${
+                    isAct
+                      ? "border-l-[var(--accent)] bg-[var(--surface2)]"
+                      : "border-l-transparent hover:bg-[var(--surface2)]"
                   }`}
                 >
                   <div className="min-w-[180px] flex-1">

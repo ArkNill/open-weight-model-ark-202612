@@ -553,6 +553,22 @@ export interface ContextCurvePoint {
   isOffloaded: boolean;
 }
 
+export interface ContextCliffSummary {
+  lastFullVram: ContextCurvePoint | null;
+  firstRamCliff: ContextCurvePoint | null;
+  firstNvmeCliff: ContextCurvePoint | null;
+  startsOffloaded: boolean;
+  startsNvme: boolean;
+  ramDropPct: number | null;
+  nvmeDropPct: number | null;
+}
+
+export interface NiceAxisScale {
+  max: number;
+  step: number;
+  ticks: number[];
+}
+
 export interface RecommendedStack {
   title: string;
   desc: string;

@@ -28,8 +28,10 @@ export interface BlueprintNodeLayout {
   stage: ArchStage;
   palette: StagePalette;
   titleShort: string;
+  titleLines: string[];
   subLine1: string;
   subLine2: string;
+  subLines: string[];
   hasArrow: boolean;
   isLoop: boolean;
 }
@@ -41,37 +43,103 @@ export interface BlueprintLayout {
   nodes: BlueprintNodeLayout[];
 }
 
+/** Word-boundary line wrapper for SVG text blocks (never mid-word slices short English/Korean titles) */
+export function wrapSvgLines(raw: string, maxUnits: number, maxLines: number): string[] {
+  const clean = String(raw || "").trim().replace(/\s+/g, " ");
+  if (!clean) return [];
+  const charUnits = (ch: string) => (/[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/.test(ch) ? 1.55 : 1);
+  const strUnits = (s: string) => {
+    let sum = 0;
+    for (const ch of s) sum += charUnits(ch);
+    return sum;
+  };
+  if (strUnits(clean) <= maxUnits) return [clean];
+
+  const tokens = clean.split(" ");
+  const lines: string[] = [];
+  let cur = "";
+
+  for (const tok of tokens) {
+    const candidate = cur ? `${cur} ${tok}` : tok;
+    if (strUnits(candidate) <= maxUnits) {
+      cur = candidate;
+      continue;
+    }
+    if (cur) {
+      lines.push(cur);
+      if (lines.length >= maxLines) {
+        return lines;
+      }
+      cur = tok;
+    } else {
+      // Single overlong token: break cleanly on slash or hyphen if possible
+      const splitIdx = Math.max(tok.lastIndexOf("/", Math.floor(maxUnits)), tok.lastIndexOf("-", Math.floor(maxUnits)));
+      if (splitIdx > 2 && splitIdx < tok.length - 1) {
+        lines.push(tok.slice(0, splitIdx + 1));
+        cur = tok.slice(splitIdx + 1);
+      } else {
+        lines.push(tok);
+        cur = "";
+      }
+      if (lines.length >= maxLines) {
+        return lines;
+      }
+    }
+  }
+  if (cur) {
+    if (lines.length < maxLines) {
+      lines.push(cur);
+    } else {
+      lines[maxLines - 1] = `${lines[maxLines - 1]} ${cur}`;
+    }
+  }
+  // Ensure the final line never overflows wildly
+  if (lines.length === maxLines && strUnits(lines[maxLines - 1]) > maxUnits + 4) {
+    let s = lines[maxLines - 1];
+    while (s.length > 4 && strUnits(s + "…") > maxUnits + 2) s = s.slice(0, -1);
+    lines[maxLines - 1] = `${s.trimEnd()}…`;
+  }
+  return lines;
+}
+
 export function buildBlueprintLayout(arch: ArchFamily | null): BlueprintLayout | null {
   if (!arch || !arch.stages || !arch.stages.length) return null;
   const stages = arch.stages;
-  const boxW = 168;
-  const boxH = 88;
-  const gap = 30;
+  const boxW = 196;
+  const gap = 28;
   const padX = 20;
-  const padY = 26;
+  const padY = 24;
+
+  const wrapped = stages.map((st) => {
+    const titleLines = wrapSvgLines(st.title, 23, 2);
+    const subLines = wrapSvgLines(st.sub || "", 28, 2);
+    return { st, titleLines, subLines };
+  });
+
+  const maxTitleLines = Math.max(1, ...wrapped.map((w) => w.titleLines.length));
+  const maxSubLines = Math.max(1, ...wrapped.map((w) => w.subLines.length));
+  const boxH = 34 + maxTitleLines * 15 + 6 + maxSubLines * 14 + 10;
+
   const totalW = padX * 2 + stages.length * boxW + (stages.length - 1) * gap;
   const hasLoop = stages.some((s) => s.kind === "loop");
-  const totalH = padY * 2 + boxH + (hasLoop ? 34 : 14);
+  const totalH = padY * 2 + boxH + (hasLoop ? 34 : 12);
 
-  const nodes: BlueprintNodeLayout[] = stages.map((st, idx) => {
-    const subStr = String(st.sub || "");
-    const subLine1 = subStr.length > 26 ? subStr.slice(0, 26) : subStr;
-    const subLine2 = subStr.length > 26 ? subStr.slice(26, 52) + (subStr.length > 52 ? "…" : "") : "";
-    return {
-      idx,
-      x: padX + idx * (boxW + gap),
-      y: padY,
-      w: boxW,
-      h: boxH,
-      stage: st,
-      palette: STAGE_COLORS[st.kind] || STAGE_COLORS.head,
-      titleShort: st.title.slice(0, 19),
-      subLine1,
-      subLine2,
-      hasArrow: idx < stages.length - 1,
-      isLoop: st.kind === "loop",
-    };
-  });
+  const nodes: BlueprintNodeLayout[] = wrapped.map(({ st, titleLines, subLines }, idx) => ({
+    idx,
+    x: padX + idx * (boxW + gap),
+    y: padY,
+    w: boxW,
+    h: boxH,
+    stage: st,
+    palette: STAGE_COLORS[st.kind] || STAGE_COLORS.head,
+    titleShort: st.title,
+    titleLines,
+    subLine1: subLines[0] || "",
+    subLine2: subLines[1] || "",
+    subLines,
+    hasArrow: idx < stages.length - 1,
+    isLoop: st.kind === "loop",
+  }));
 
   return { totalW, totalH, gap, nodes };
 }

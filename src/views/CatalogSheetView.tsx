@@ -165,10 +165,11 @@ export const CatalogSheetView: React.FC<Props> = ({
     [selected, data, selGb, targetTb],
   );
 
-  // Lazy CLI snippet for the single expanded row only
+  // Lazy CLI snippet for the expanded row (or first visible row for ultrawide sticky detail preview)
+  const activeDetailId = expandedId || data[0]?.row.id || null;
   const expandedCli = useMemo(() => {
-    if (!expandedId) return null;
-    const item = data.find((d) => d.row.id === expandedId)?.row;
+    if (!activeDetailId) return null;
+    const item = data.find((d) => d.row.id === activeDetailId)?.row;
     if (!item || !item.inf?.runnable) return null;
     const cfg = resolveWorkbenchConfig(
       item,
@@ -180,7 +181,7 @@ export const CatalogSheetView: React.FC<Props> = ({
     const perf = estimatePerformance(item, cfg, taxonomy);
     const cmds = buildWorkbenchCommands(item, cfg, perf, taxonomy);
     return { cfg, cmd: cmds[0] || null };
-  }, [expandedId, data, hw, taxonomy]);
+  }, [activeDetailId, data, hw, taxonomy]);
 
   const columns = useMemo(
     () => [
@@ -325,8 +326,8 @@ export const CatalogSheetView: React.FC<Props> = ({
           }
           if (!row.inf?.runnable) return <span className="whitespace-nowrap text-2xs text-[var(--muted)]">보조/자료</span>;
           return (
-            <div className="min-w-[118px] break-keep">
-              <div className="whitespace-nowrap font-bold">{ev.badge}</div>
+            <div className="min-w-[112px] max-w-[168px] break-keep">
+              <div className="font-bold leading-snug">{ev.badge}</div>
               <div className="text-2xs text-[var(--muted)]">{ev.quant}</div>
             </div>
           );
@@ -351,10 +352,10 @@ export const CatalogSheetView: React.FC<Props> = ({
                 type="button"
                 disabled={pairPrev.newCount === 0}
                 onClick={() => onSelectBatch(pairPrev.newIds)}
-                className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 text-3xs font-bold hover:border-[var(--accent)] disabled:opacity-40 whitespace-nowrap"
+                className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-1.5 py-1 text-3xs font-bold hover:border-[var(--accent)] disabled:opacity-40 whitespace-nowrap"
                 title={`베이스(${baseRows[0].model}) + LoRA 함께 담기 (+${fmtGB(pairPrev.addedGb)} GB)`}
               >
-                {pairPrev.newCount === 0 ? "✅ 담김" : `+베이스 (${fmtGB(pairPrev.addedGb)}G)`}
+                {pairPrev.newCount === 0 ? "✅ 담김" : `+베이스`}
               </button>
             );
           }
@@ -430,23 +431,38 @@ export const CatalogSheetView: React.FC<Props> = ({
             ))}
           </div>
 
-          {/* Killer UX #3: Net-Increment Batch Add Preview */}
-          <button
-            type="button"
-            disabled={netPreview.newCount === 0}
-            onClick={() => onSelectBatch(netPreview.newIds)}
-            className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-bold text-[var(--on-accent)] hover:opacity-90 disabled:opacity-40 tabular-nums"
-          >
-            {data.length === 0
-              ? "표시 항목 없음"
-              : netPreview.newCount === 0
-                ? `✅ 표시 ${data.length}종 모두 담김`
-                : `+ ${netPreview.newCount}종 새로 담기 (+${fmtGB(netPreview.addedGb)} GB → ${
-                    netPreview.afterBudget.isOver
-                      ? `⛔ ${Math.abs(netPreview.afterBudget.remainingTb).toFixed(2)} TB 초과`
-                      : `${netPreview.afterBudget.remainingTb.toFixed(2)} TB 남음`
-                  })`}
-          </button>
+          {/* Killer UX #3: Net-Increment Batch Add Preview (over-budget warning cleanly separated) */}
+          <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
+            <button
+              type="button"
+              disabled={netPreview.newCount === 0}
+              onClick={() => onSelectBatch(netPreview.newIds)}
+              className={`rounded-lg px-3 py-1.5 text-xs font-bold hover:opacity-90 disabled:opacity-40 ${
+                netPreview.newCount > 0 && netPreview.afterBudget.isOver
+                  ? "border border-[var(--err)] bg-[var(--b-err-bg)] text-[var(--b-err-fg)]"
+                  : "bg-[var(--accent)] text-[var(--on-accent)]"
+              }`}
+            >
+              {data.length === 0
+                ? "표시 항목 없음"
+                : netPreview.newCount === 0
+                  ? `✅ 표시 ${data.length}종 모두 담김`
+                  : `+ ${netPreview.newCount}종 새로 담기 (+${fmtGB(netPreview.addedGb)} GB)`}
+            </button>
+            {netPreview.newCount > 0 && (
+              <span
+                className={`whitespace-nowrap rounded-md px-2 py-1 text-2xs font-bold ${
+                  netPreview.afterBudget.isOver
+                    ? "badge b-err"
+                    : "bg-[var(--surface2)] text-[var(--muted)]"
+                }`}
+              >
+                {netPreview.afterBudget.isOver
+                  ? `⛔ 목표 대비 ${Math.abs(netPreview.afterBudget.remainingTb).toFixed(2)} TB 초과`
+                  : `담기 후 ${netPreview.afterBudget.remainingTb.toFixed(2)} TB 남음`}
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)] tabular-nums">
@@ -454,11 +470,12 @@ export const CatalogSheetView: React.FC<Props> = ({
             <strong className="text-[var(--text)]">
               {activeSheet ? `${activeSheet.icon} ${activeSheet.label}` : "🌐 전체 통합 카탈로그"}
             </strong>
-            <span>
-              — 결과 <strong>{data.length}</strong>/{scopeRows.length}종
-            </span>
             <span className="whitespace-nowrap">
-              · 원본 합계 <strong>{fmtGB(totalFilteredGb)} GB</strong>
+              결과 <strong>{data.length}</strong>/{scopeRows.length}종
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="whitespace-nowrap">
+              원본 합계 <strong>{fmtGB(totalFilteredGb)} GB</strong>
             </span>
             {netPreview.alreadyCount > 0 && <span className="whitespace-nowrap">(이미 담김 {netPreview.alreadyCount}종)</span>}
           </span>
@@ -490,17 +507,17 @@ export const CatalogSheetView: React.FC<Props> = ({
           </div>
         </div>
 
-        <div className="mt-3 flex min-w-0 flex-wrap gap-2 text-xs">
+        <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:flex sm:min-w-0 sm:flex-wrap">
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="통합 검색 (Wan2.2 / Wan 2.2 / 모델명 / 리포 / 계열 / 라이선스 / 비고)..."
-            className="min-w-0 w-full rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-1.5 outline-none sm:min-w-[220px] sm:w-auto sm:flex-1"
+            className="col-span-2 min-w-0 w-full rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-1.5 outline-none sm:min-w-[240px] sm:w-auto sm:flex-1"
           />
           <select
             value={modFilter}
             onChange={(e) => setModFilter(e.target.value)}
-            className="min-w-0 max-w-full rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5"
+            className="min-w-0 w-full rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 sm:w-auto sm:max-w-[180px]"
           >
             {mods.map((m) => (
               <option key={m} value={m}>
@@ -511,7 +528,7 @@ export const CatalogSheetView: React.FC<Props> = ({
           <select
             value={catFilter}
             onChange={(e) => setCatFilter(e.target.value)}
-            className="min-w-0 max-w-full rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5"
+            className="min-w-0 w-full rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 sm:w-auto sm:max-w-[200px]"
           >
             {cats.map((c) => (
               <option key={c} value={c}>
@@ -523,7 +540,7 @@ export const CatalogSheetView: React.FC<Props> = ({
             <select
               value={archFilter}
               onChange={(e) => setArchFilter(e.target.value)}
-              className="min-w-0 max-w-full rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5"
+              className="min-w-0 w-full rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 sm:w-auto sm:max-w-[230px]"
             >
               {archFamilies.map((f) => (
                 <option key={f} value={f}>
@@ -536,7 +553,7 @@ export const CatalogSheetView: React.FC<Props> = ({
             <select
               value={fitFilter}
               onChange={(e) => setFitFilter(e.target.value as "all" | "runnable" | "full" | "hybrid")}
-              className="min-w-0 max-w-full rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5"
+              className="min-w-0 w-full rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 sm:w-auto sm:max-w-[170px]"
             >
               <option value="all">PC 적합도: 전체</option>
               <option value="runnable">구동 가능만</option>
@@ -548,7 +565,7 @@ export const CatalogSheetView: React.FC<Props> = ({
             type="button"
             onClick={() => setOnlySelected((v) => !v)}
             aria-pressed={onlySelected}
-            className={`rounded-lg border px-2.5 py-1.5 font-semibold transition ${
+            className={`col-span-2 rounded-lg border px-2.5 py-1.5 font-semibold transition sm:col-span-1 sm:w-auto ${
               onlySelected
                 ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                 : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
@@ -849,87 +866,118 @@ export const CatalogSheetView: React.FC<Props> = ({
                 )}
               </div>
 
-              {/* Interactive Full 8-Column Table with Inline Expandable Row */}
-              <div className={`${tableCls} overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--surface)]`}>
-                <table className="ark-table w-full border-collapse text-left text-xs">
-                  <thead>
-                    {table.getHeaderGroups().map((hg) => (
-                      <tr key={hg.id} className="border-b border-[var(--border)] bg-[var(--surface2)] text-[var(--muted)]">
-                        {hg.headers.map((h) => {
-                          const sortDir = h.column.getIsSorted();
-                          return (
-                            <th
-                              key={h.id}
-                              onClick={h.column.getToggleSortingHandler()}
-                              aria-sort={sortDir === "asc" ? "ascending" : sortDir === "desc" ? "descending" : "none"}
-                              className={`whitespace-nowrap p-2.5 select-none ${h.column.getCanSort() ? "cursor-pointer hover:text-[var(--text)]" : ""}`}
-                            >
-                              {flexRender(h.column.columnDef.header, h.getContext())}
-                              {sortDir === "asc" ? " ▲" : sortDir === "desc" ? " ▼" : ""}
-                            </th>
-                          );
-                        })}
-                      </tr>
-                    ))}
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border)]">
-                    {tableRows.length === 0 ? (
-                      <tr>
-                        <td colSpan={visibleColCount} className="p-8 text-center text-xs text-[var(--muted)]">
-                          <p>현재 필터 조건에 맞는 항목이 없습니다.</p>
-                          <button
-                            type="button"
-                            onClick={resetFilters}
-                            className="mt-2 rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-1 font-semibold text-[var(--text)] hover:border-[var(--accent)]"
-                          >
-                            카탈로그 필터 초기화
-                          </button>
-                        </td>
-                      </tr>
-                    ) : (
-                      tableRows.map((tr) => {
-                        const { row, ev } = tr.original;
-                        const isExp = expandedId === row.id;
-                        const isFocus = focusRowId === row.id;
-                        const relLoras = lorasByBaseName[row.model] || [];
-                        const baseRows = (row.inf?.bases || [])
-                          .map((n) => rowsByModelName[n])
-                          .filter((x): x is CatalogRow => Boolean(x));
+              {/* Interactive Full 8-Column Table + v3.3 Ultrawide Sticky Detail Panel (active only in wide/auto >=96em) */}
+              {(() => {
+                const sideTarget = (activeDetailId ? data.find((d) => d.row.id === activeDetailId) : null) || data[0] || null;
+                const sideLoras = sideTarget ? lorasByBaseName[sideTarget.row.model] || [] : [];
+                const sideBases = sideTarget
+                  ? (sideTarget.row.inf?.bases || [])
+                      .map((n) => rowsByModelName[n])
+                      .filter((x): x is CatalogRow => Boolean(x))
+                  : [];
 
-                        return (
-                          <Fragment key={tr.id}>
-                            <tr
-                              id={`cat-row-${row.id}`}
-                              data-cat-row={row.id}
-                              className={`transition ${
-                                isFocus
-                                  ? "bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]"
-                                  : isExp
-                                    ? "bg-[var(--surface2)]/80"
-                                    : "hover:bg-[var(--surface2)]"
-                              }`}
-                            >
-                              {tr.getVisibleCells().map((cell) => (
-                                <td key={cell.id} className="p-2.5 align-top">
-                                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                                </td>
-                              ))}
+                return (
+                  <div className={`${tableCls} ark-cat-split`}>
+                    <div className="min-w-0 overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+                      <table className="ark-table w-full border-collapse text-left text-xs">
+                        <thead>
+                          {table.getHeaderGroups().map((hg) => (
+                            <tr key={hg.id} className="border-b border-[var(--border)] bg-[var(--surface2)] text-[var(--muted)]">
+                              {hg.headers.map((h) => {
+                                const sortDir = h.column.getIsSorted();
+                                return (
+                                  <th
+                                    key={h.id}
+                                    onClick={h.column.getToggleSortingHandler()}
+                                    aria-sort={sortDir === "asc" ? "ascending" : sortDir === "desc" ? "descending" : "none"}
+                                    className={`whitespace-nowrap p-2.5 select-none ${h.column.getCanSort() ? "cursor-pointer hover:text-[var(--text)]" : ""}`}
+                                  >
+                                    {flexRender(h.column.columnDef.header, h.getContext())}
+                                    {sortDir === "asc" ? " ▲" : sortDir === "desc" ? " ▼" : ""}
+                                  </th>
+                                );
+                              })}
                             </tr>
+                          ))}
+                        </thead>
+                        <tbody className="divide-y divide-[var(--border)]">
+                          {tableRows.length === 0 ? (
+                            <tr>
+                              <td colSpan={visibleColCount} className="p-8 text-center text-xs text-[var(--muted)]">
+                                <p>현재 필터 조건에 맞는 항목이 없습니다.</p>
+                                <button
+                                  type="button"
+                                  onClick={resetFilters}
+                                  className="mt-2 rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-1 font-semibold text-[var(--text)] hover:border-[var(--accent)]"
+                                >
+                                  카탈로그 필터 초기화
+                                </button>
+                              </td>
+                            </tr>
+                          ) : (
+                            tableRows.map((tr) => {
+                              const { row, ev } = tr.original;
+                              const isExp = expandedId === row.id;
+                              const isFocus = focusRowId === row.id;
+                              const relLoras = lorasByBaseName[row.model] || [];
+                              const baseRows = (row.inf?.bases || [])
+                                .map((n) => rowsByModelName[n])
+                                .filter((x): x is CatalogRow => Boolean(x));
 
-                            {isExp && (
-                              <tr className="bg-[var(--surface2)]/40">
-                                <td colSpan={visibleColCount} className="p-3">
-                                  {renderExpandedContent(row, ev, relLoras, baseRows)}
-                                </td>
-                              </tr>
-                            )}
-                          </Fragment>
-                        );
-                      })
+                              return (
+                                <Fragment key={tr.id}>
+                                  <tr
+                                    id={`cat-row-${row.id}`}
+                                    data-cat-row={row.id}
+                                    className={`transition ${
+                                      isFocus
+                                        ? "bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]"
+                                        : isExp
+                                          ? "bg-[var(--surface2)]/80"
+                                          : "hover:bg-[var(--surface2)]"
+                                    }`}
+                                  >
+                                    {tr.getVisibleCells().map((cell) => (
+                                      <td key={cell.id} className="p-2.5 align-top">
+                                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                                      </td>
+                                    ))}
+                                  </tr>
+
+                                  {isExp && (
+                                    <tr className="ark-cat-inline-exp bg-[var(--surface2)]/40">
+                                      <td colSpan={visibleColCount} className="p-3">
+                                        <div className="ark-cat-inline-inner">
+                                          {renderExpandedContent(row, ev, relLoras, baseRows)}
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  )}
+                                </Fragment>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {/* Ultrawide Sticky Side Detail Panel (zero impact on focused/<=1280px) */}
+                    {sideTarget && (
+                      <aside
+                        className="ark-cat-side-panel rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm"
+                        aria-label="선택 항목 상세 패널"
+                        aria-live="polite"
+                      >
+                        <div className="mb-2 flex items-center justify-between gap-2 border-b border-[var(--border)] pb-2 text-2xs text-[var(--muted)]">
+                          <span className="font-bold text-[var(--text)]">📌 초광폭 상세 패널</span>
+                          <span>행의 ▸ 클릭으로 전환</span>
+                        </div>
+                        {renderExpandedContent(sideTarget.row, sideTarget.ev, sideLoras, sideBases)}
+                      </aside>
                     )}
-                  </tbody>
-                </table>
-              </div>
+                  </div>
+                );
+              })()}
             </>
           );
         })()}

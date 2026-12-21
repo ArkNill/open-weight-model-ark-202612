@@ -8,28 +8,45 @@ import {
   diffHwCandidates,
   evaluateAllRunnable,
   evaluateModel,
+  getQuantHfSearchInfo,
   meetsTargetContext,
   resolveWorkbenchConfig,
 } from "../engine";
-import { buildContextCurve, estimateCompletionTime, estimatePerformance } from "../perf";
+import {
+  buildContextCurve,
+  computeNiceAxis,
+  detectContextCliffs,
+  estimateCompletionTime,
+  estimatePerformance,
+} from "../perf";
 import { buildWorkbenchCommands } from "../commands";
 import { buildBlueprintLayout, STAGE_COLORS } from "../blueprint";
 import {
   DEFAULT_DISPLAY_PREFS,
   DISPLAY_DENSITY_OPTIONS,
   DISPLAY_FONT_OPTIONS,
+  DISPLAY_MONO_FONT_OPTIONS,
   DISPLAY_SIZE_OPTIONS,
   DISPLAY_WIDTH_OPTIONS,
   isDefaultDisplayPrefs,
+  JETBRAINS_MONO_CSS_REL_PATH,
   normalizeDisplayPrefs,
   parseDisplayPrefsJson,
   PRETENDARD_CSS_REL_PATH,
   resolveDisplayDataset,
+  resolveJetBrainsMonoStylesheetHref,
   resolvePretendardStylesheetHref,
   serializeDisplayPrefs,
 } from "../displayPrefs";
 import { buildHashRoute, parseHashRoute } from "../urlState";
-import { buildCompareItems, canCompareSpeed } from "../compare";
+import {
+  buildCompareItems,
+  canCompareSpeed,
+  clearCompareOpponents,
+  cycleCompareSlot,
+  pinCompareBase,
+  replaceCompareSlot,
+} from "../compare";
 import {
   buildSelectedCsv,
   calcNetSelectionPreview,
@@ -431,35 +448,39 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
     expect(canCompareSpeed(mixedVs[0], mixedVs[1])).toBe(false);
   });
 
-  it("validates displayPrefs 48-combo round-trip, corruption fallback, same-origin Pretendard assets, and SVG WCAG 4.5:1 contrast", () => {
-    // 1) All 4 x 3 x 2 x 2 = 48 combinations serialize and parse losslessly
+  it("validates displayPrefs 96-combo round-trip, corruption fallback, same-origin Pretendard/JetBrains Mono assets, and SVG WCAG 4.5:1 contrast", () => {
+    // 1) All 4 x 3 x 2 x 2 x 2 = 96 combinations serialize and parse losslessly
     let count = 0;
     for (const s of DISPLAY_SIZE_OPTIONS) {
       for (const w of DISPLAY_WIDTH_OPTIONS) {
         for (const d of DISPLAY_DENSITY_OPTIONS) {
           for (const f of DISPLAY_FONT_OPTIONS) {
-            const p = { v: 1 as const, size: s.id, width: w.id, density: d.id, font: f.id };
-            const raw = serializeDisplayPrefs(p);
-            const back = parseDisplayPrefsJson(raw);
-            expect(back).toEqual(p);
-            const ds = resolveDisplayDataset(back);
-            expect(ds).toEqual({ fontScale: s.id, layoutWidth: w.id, density: d.id, fontFace: f.id });
-            count++;
+            for (const mf of DISPLAY_MONO_FONT_OPTIONS) {
+              const p = { v: 1 as const, size: s.id, width: w.id, density: d.id, font: f.id, monoFont: mf.id };
+              const raw = serializeDisplayPrefs(p);
+              const back = parseDisplayPrefsJson(raw);
+              expect(back).toEqual(p);
+              const ds = resolveDisplayDataset(back);
+              expect(ds).toEqual({ fontScale: s.id, layoutWidth: w.id, density: d.id, fontFace: f.id, monoFont: mf.id });
+              count++;
+            }
           }
         }
       }
     }
-    expect(count).toBe(48);
+    expect(count).toBe(96);
     expect(DEFAULT_DISPLAY_PREFS.size).toBe("auto");
     expect(DEFAULT_DISPLAY_PREFS.width).toBe("focused");
+    expect(DEFAULT_DISPLAY_PREFS.monoFont).toBe("system");
     expect(isDefaultDisplayPrefs(DEFAULT_DISPLAY_PREFS)).toBe(true);
     expect(isDefaultDisplayPrefs({ ...DEFAULT_DISPLAY_PREFS, size: "lg" })).toBe(false);
+    expect(isDefaultDisplayPrefs({ ...DEFAULT_DISPLAY_PREFS, monoFont: "jetbrains" })).toBe(false);
 
-    // 2) Corrupted JSON, unknown enums, and unsupported schema versions fall back cleanly
+    // 2) Corrupted JSON, unknown enums, legacy v1 without monoFont, and unsupported schema versions fall back cleanly
     expect(parseDisplayPrefsJson(null)).toEqual(DEFAULT_DISPLAY_PREFS);
     expect(parseDisplayPrefsJson("{broken json")).toEqual(DEFAULT_DISPLAY_PREFS);
     expect(normalizeDisplayPrefs({ v: 2, size: "xl" })).toEqual(DEFAULT_DISPLAY_PREFS);
-    expect(normalizeDisplayPrefs({ v: 1, size: "huge", width: "9999", density: "ultra", font: "comic" })).toEqual(
+    expect(normalizeDisplayPrefs({ v: 1, size: "huge", width: "9999", density: "ultra", font: "comic", monoFont: "bad" })).toEqual(
       DEFAULT_DISPLAY_PREFS,
     );
     expect(normalizeDisplayPrefs({ v: 1, size: "xl", width: "invalid", density: "compact", font: "pretendard" })).toEqual({
@@ -468,12 +489,16 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
       width: "focused",
       density: "compact",
       font: "pretendard",
+      monoFont: "system",
     });
 
-    // 3) Same-origin Pretendard dynamic subset assets & OFL license exist intact (0 external CDN URLs)
+    // 3) Same-origin Pretendard & JetBrains Mono assets + OFL licenses exist intact (0 external CDN URLs)
     const hrefRoot = resolvePretendardStylesheetHref("/open-weight-model-ark-202612/");
     expect(hrefRoot).toBe(`/open-weight-model-ark-202612/${PRETENDARD_CSS_REL_PATH}`);
     expect(hrefRoot.startsWith("http")).toBe(false);
+    const jbmHref = resolveJetBrainsMonoStylesheetHref("/open-weight-model-ark-202612/");
+    expect(jbmHref).toBe(`/open-weight-model-ark-202612/${JETBRAINS_MONO_CSS_REL_PATH}`);
+    expect(jbmHref.startsWith("http")).toBe(false);
 
     const fontDir = path.join(APP_ROOT, "public/fonts/pretendard/1.3.9");
     const fontCssPath = path.join(fontDir, "pretendardvariable-dynamic-subset.css");
@@ -486,7 +511,17 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
     expect(woff2Files.length).toBe(92);
     expect(scanForbiddenAssetRequests(fs.readFileSync(fontCssPath, "utf-8"))).toEqual([]);
 
-    // 4) All 8 Blueprint SVG STAGE_COLORS meet WCAG 4.5:1 for #ffffff badge labels
+    const jbmDir = path.join(APP_ROOT, "public/fonts/jetbrains-mono");
+    const jbmCssPath = path.join(jbmDir, "jetbrains-mono-variable.css");
+    const jbmWoff2Path = path.join(jbmDir, "jetbrains-mono-latin-wght-normal.woff2");
+    const jbmLicensePath = path.join(jbmDir, "LICENSE.txt");
+    expect(fs.existsSync(jbmCssPath)).toBe(true);
+    expect(fs.existsSync(jbmWoff2Path)).toBe(true);
+    expect(fs.existsSync(jbmLicensePath)).toBe(true);
+    expect(fs.readFileSync(jbmLicensePath, "utf-8")).toContain("SIL OPEN FONT LICENSE");
+    expect(scanForbiddenAssetRequests(fs.readFileSync(jbmCssPath, "utf-8"))).toEqual([]);
+
+    // 4) All 8 Blueprint SVG STAGE_COLORS meet WCAG 4.5:1 for #ffffff badge labels + no hard 19-char title truncation
     const srgb = (c: number) => {
       const v = c / 255;
       return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
@@ -502,9 +537,57 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
     for (const [key, pal] of Object.entries(STAGE_COLORS)) {
       expect(contrastWhite(pal.stroke), `Blueprint badge contrast < 4.5 for ${key}`).toBeGreaterThanOrEqual(4.5);
     }
+    for (const [fid, fam] of Object.entries(taxonomy.archFamilies)) {
+      const layout = buildBlueprintLayout(fam);
+      if (!layout) continue;
+      for (const node of layout.nodes) {
+        expect(node.titleShort, `Truncated blueprint title in ${fid}`).toBe(node.stage.title);
+        expect(node.titleLines.join(" ").replace(/\s+/g, " ")).not.toContain("Pixtral Vision + Te ");
+      }
+    }
 
     // 5) License regression anchor 1_150 preserves full restriction clause
     expect(rowsById["1_150"]?.lic).toContain("$1B");
+  });
+
+  it("supports v3.3 VS base pinning/opponent switching, context-cliff detection, nice Y-axis ticks, and IQ1_S HF link separation", () => {
+    // 1) VS compare slot operations preserve base/swap/cycle/clear invariants
+    const sample4 = runnableRows.slice(0, 4).map((r) => r.slug);
+    expect(pinCompareBase(sample4, sample4[2])).toEqual([sample4[2], sample4[0], sample4[1], sample4[3]]);
+    expect(replaceCompareSlot(sample4, 1, sample4[3])).toEqual([sample4[0], sample4[3], sample4[2], sample4[1]]);
+    expect(clearCompareOpponents(sample4)).toEqual([sample4[0]]);
+    const cycled = cycleCompareSlot(sample4, 1, runnableRows, 1);
+    expect(cycled[0]).toBe(sample4[0]);
+    expect(cycled[1]).not.toBe(sample4[1]);
+    expect(new Set(cycled).size).toBe(4);
+
+    // 2) Context-cliff detector identifies last full VRAM, first RAM cliff, and first NVMe cliff
+    const syntheticCurve = [
+      { promptLen: 2048, label: "2K", decodeTps: 60, prefillTps: 400, ttftSec: 0.2, vramUsedGb: 18, ramOffloadGb: 0, ssdSpillGb: 0, isOffloaded: false },
+      { promptLen: 8192, label: "8K", decodeTps: 56, prefillTps: 380, ttftSec: 0.4, vramUsedGb: 20, ramOffloadGb: 0, ssdSpillGb: 0, isOffloaded: false },
+      { promptLen: 32768, label: "32K", decodeTps: 22, prefillTps: 200, ttftSec: 1.5, vramUsedGb: 22, ramOffloadGb: 6.5, ssdSpillGb: 0, isOffloaded: true },
+      { promptLen: 131072, label: "128K", decodeTps: 4, prefillTps: 80, ttftSec: 8.2, vramUsedGb: 22, ramOffloadGb: 55, ssdSpillGb: 12.4, isOffloaded: true },
+    ];
+    const cliffs = detectContextCliffs(syntheticCurve);
+    expect(cliffs.lastFullVram?.promptLen).toBe(8192);
+    expect(cliffs.firstRamCliff?.promptLen).toBe(32768);
+    expect(cliffs.firstNvmeCliff?.promptLen).toBe(131072);
+    expect(cliffs.ramDropPct).toBe(61);
+    expect(cliffs.nvmeDropPct).toBe(82);
+    expect(cliffs.startsOffloaded).toBe(false);
+
+    // 3) Nice Y-axis prevents equal-spaced integer skips like 1,2,3,5 on maxTps=4.1
+    const axis = computeNiceAxis(4.1, 4);
+    expect(axis.ticks).toEqual([1, 2, 3, 4, 5]);
+    expect(axis.max).toBe(5);
+
+    // 4) IQ1_S HF search link points to GGUF IQ1_S instead of GGUF IQ2
+    const mistral = runnableRows.find((r) => r.model.includes("Mistral 5 Flash"))!;
+    const iq1Info = getQuantHfSearchInfo(mistral, { id: "iq1_s", label: "IQ1_S", wGb: 99.6, fmt: "gguf", bpw: 1.75, qRank: 2 });
+    const iq2Info = getQuantHfSearchInfo(mistral, { id: "iq2_xxs", label: "IQ2_XXS", wGb: 122.4, fmt: "gguf", bpw: 2.15, qRank: 3 });
+    expect(iq1Info.fmtKw).toBe("GGUF IQ1_S");
+    expect(iq1Info.label).toContain("IQ1_S");
+    expect(iq2Info.fmtKw).toBe("GGUF IQ2");
   });
 
   it("passes strict zero-privacy-leak, zero-hardware-probing & zero-3rd-party-asset gates", () => {

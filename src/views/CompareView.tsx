@@ -1,5 +1,13 @@
 import React, { useMemo, useState } from "react";
-import { buildCompareItems, canCompareSpeed } from "@core/compare";
+import {
+  buildCompareItems,
+  canCompareSpeed,
+  clearCompareOpponents,
+  cycleCompareSlot,
+  pinCompareBase,
+  replaceCompareSlot,
+} from "@core/compare";
+import { NVME_SPILL_THRESHOLD_GB } from "@core/perf";
 import { fmtCtx, fmtCtxK, fmtGB, fmtNum, fmtSecMs, getHwBudget, isMediaRole } from "@core/presets";
 import type { CatalogRow, HwSpec, TaxonomyV3 } from "@core/types";
 import { ModBadge, PrecBadge } from "@components/Badges";
@@ -26,6 +34,7 @@ export const CompareView: React.FC<Props> = ({
 }) => {
   const [pickSlug, setPickSlug] = useState("");
   const [comparePrompt, setComparePrompt] = useState<2048 | 8192>(2048);
+  const [pinBaseLocked, setPinBaseLocked] = useState(true);
   const runnable = useMemo(() => allRows.filter((r) => r.inf?.runnable), [allRows]);
   const bySlug = useMemo(() => Object.fromEntries(allRows.map((r) => [r.slug, r])), [allRows]);
 
@@ -64,14 +73,18 @@ export const CompareView: React.FC<Props> = ({
     onChangeCompareSlugs(activeRows.map((r) => r.slug).filter((s) => s !== slug));
   };
 
+  const activeSlugs = activeRows.map((r) => r.slug);
+  const isFullSlots = activeRows.length >= 4;
+
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-extrabold">⚖️ 모델 나란히 비교 ({activeRows.length}/4종)</h2>
-            <p className="text-xs text-[var(--muted)]">
-              비교 전제: <strong>같은 PC ({budget.effectiveGpuLabel}) · 모델별 자동 추천</strong> · 기준 입력 {fmtCtx(comparePrompt)}
+            <p className="break-keep text-xs text-[var(--muted)]">
+              비교 전제: <strong>같은 PC ({budget.effectiveGpuLabel}) · 모델별 자동 추천</strong> ·{" "}
+              <span className="whitespace-nowrap">기준 입력 {fmtCtx(comparePrompt)}</span>
             </p>
           </div>
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
@@ -91,10 +104,11 @@ export const CompareView: React.FC<Props> = ({
             </div>
             <select
               value={pickSlug}
+              disabled={isFullSlots}
               onChange={(e) => setPickSlug(e.target.value)}
-              className="min-w-0 max-w-full rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 text-xs"
+              className="min-w-0 max-w-full rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 text-xs disabled:opacity-50"
             >
-              <option value="">+ 비교 모델 추가 (최대 4종)</option>
+              <option value="">{isFullSlots ? "최대 4종 도달 (열 헤더에서 바로 교체)" : "+ 비교 모델 추가 (최대 4종)"}</option>
               {runnable.map((r) => (
                 <option key={r.id} value={r.slug}>
                   {r.model} ({fmtGB(r.orig_gb)} GB)
@@ -104,7 +118,7 @@ export const CompareView: React.FC<Props> = ({
             <button
               type="button"
               onClick={addModel}
-              disabled={!pickSlug || activeRows.length >= 4}
+              disabled={!pickSlug || isFullSlots}
               className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-bold text-[var(--on-accent)] disabled:opacity-40"
             >
               추가
@@ -118,13 +132,25 @@ export const CompareView: React.FC<Props> = ({
                 ✨ 예시 3종 불러오기
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={() => onChangeCompareSlugs([])}
-                className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--surface2)]"
-              >
-                비우기
-              </button>
+              <>
+                {pinBaseLocked && activeRows.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => onChangeCompareSlugs(clearCompareOpponents(activeSlugs))}
+                    className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 text-xs font-semibold hover:border-[var(--accent)]"
+                    title="1번 기준 모델을 고정한 채 비교 상대(1~3)만 비웁니다"
+                  >
+                    상대만 비우기
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onChangeCompareSlugs([])}
+                  className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--surface2)]"
+                >
+                  전체 비우기
+                </button>
+              </>
             )}
             <button
               type="button"
@@ -135,6 +161,12 @@ export const CompareView: React.FC<Props> = ({
             </button>
           </div>
         </div>
+        {activeRows.length > 1 && (
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)]/60 pt-2 text-2xs text-[var(--muted)]">
+            <span>📌 1번 기준 모델을 고정하고 비교 1~3 열에서 ◀/▶ 또는 드롭다운으로 상대를 바로 전환할 수 있습니다.</span>
+            <span className="font-semibold text-[var(--accent)] sm:hidden">← 좌우로 스크롤해 비교 1~{activeRows.length - 1} 보기 →</span>
+          </div>
+        )}
       </div>
 
       {items.length === 0 ? (
@@ -158,25 +190,47 @@ export const CompareView: React.FC<Props> = ({
               <tr className="border-b border-[var(--border)] bg-[var(--surface2)]">
                 <th className="w-36 p-3 font-bold text-[var(--muted)]">비교 항목</th>
                 {items.map(({ row }, colIdx) => (
-                  <th key={row.id} className="min-w-[215px] p-3 align-top">
+                  <th key={row.id} className="min-w-[225px] p-3 align-top">
                     <div className="flex items-start justify-between gap-1">
-                      <div className="min-w-0">
-                        <div className="mb-1 flex min-h-[20px] items-center">
+                      <div className="min-w-0 flex-1">
+                        <div className="mb-1 flex min-h-[24px] flex-wrap items-center gap-1">
                           {colIdx === 0 ? (
-                            <span className="inline-block rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-3xs font-bold text-[var(--accent)]">
-                              기준 모델
-                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setPinBaseLocked((v) => !v)}
+                              aria-pressed={pinBaseLocked}
+                              className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-3xs font-bold transition ${
+                                pinBaseLocked
+                                  ? "bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent)]/40"
+                                  : "bg-[var(--surface)] text-[var(--muted)]"
+                              }`}
+                              title="기준 모델 고정 토글 (고정 시 상대만 비우기 가능)"
+                            >
+                              {pinBaseLocked ? "📌 기준 고정" : "기준 모델"}
+                            </button>
                           ) : (
-                            <span className="inline-block text-3xs font-semibold text-[var(--muted)]">비교 {colIdx}</span>
+                            <>
+                              <span className="inline-block text-3xs font-semibold text-[var(--muted)]">비교 {colIdx}</span>
+                              <button
+                                type="button"
+                                onClick={() => onChangeCompareSlugs(pinCompareBase(activeSlugs, row.slug))}
+                                className="rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-3xs font-semibold text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                                title="이 모델을 1번 기준 모델로 승격"
+                              >
+                                기준 지정
+                              </button>
+                            </>
                           )}
                         </div>
                         <div className="text-sm font-extrabold">{row.model}</div>
                       </div>
                       <button
                         type="button"
+                        disabled={colIdx === 0 && pinBaseLocked && items.length > 1}
                         onClick={() => removeModel(row.slug)}
-                        className="rounded px-1.5 py-0.5 text-2xs text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--err)]"
+                        className="rounded px-1.5 py-0.5 text-2xs text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--err)] disabled:opacity-30"
                         aria-label={`${row.model} 비교에서 제거`}
+                        title={colIdx === 0 && pinBaseLocked && items.length > 1 ? "기준 고정 해제 후 제거 가능" : "비교에서 제거"}
                       >
                         ✕
                       </button>
@@ -184,6 +238,39 @@ export const CompareView: React.FC<Props> = ({
                     <div className="mt-1 flex flex-wrap gap-1">
                       <ModBadge mod={row.mod} />
                       <PrecBadge prec={row.prec} grp={row.p_grp} />
+                    </div>
+                    {/* v3.3 Inline Opponent Switcher / Base Switcher */}
+                    <div className="mt-2 flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => onChangeCompareSlugs(cycleCompareSlot(activeSlugs, colIdx, runnable, -1))}
+                        className="rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-3xs font-bold hover:border-[var(--accent)]"
+                        aria-label={`슬롯 ${colIdx + 1} 이전 모델로 전환`}
+                        title="동일 역할군 이전 모델로 전환"
+                      >
+                        ◀
+                      </button>
+                      <select
+                        value={row.slug}
+                        onChange={(e) => onChangeCompareSlugs(replaceCompareSlot(activeSlugs, colIdx, e.target.value))}
+                        aria-label={`슬롯 ${colIdx + 1} 모델 빠른 교체`}
+                        className="min-w-0 flex-1 rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-3xs font-normal"
+                      >
+                        {runnable.map((cand) => (
+                          <option key={cand.id} value={cand.slug}>
+                            {cand.model}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => onChangeCompareSlugs(cycleCompareSlot(activeSlugs, colIdx, runnable, 1))}
+                        className="rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-3xs font-bold hover:border-[var(--accent)]"
+                        aria-label={`슬롯 ${colIdx + 1} 다음 모델로 전환`}
+                        title="동일 역할군 다음 모델로 전환"
+                      >
+                        ▶
+                      </button>
                     </div>
                     <button
                       type="button"
@@ -223,12 +310,20 @@ export const CompareView: React.FC<Props> = ({
                     deltaTxt = "역할/단위 다름 (단독 비교)";
                   }
 
+                  const isExtremeFallback =
+                    item.ev.status === "over" || (perf?.kind === "llm" && perf.ssdSpillGb > NVME_SPILL_THRESHOLD_GB);
+
                   return (
                     <td key={row.id} className="p-3 font-mono">
                       {perf?.kind === "llm" ? (
                         <div className="space-y-0.5">
                           {completion128?.fitsContext ? (
-                            <div className="font-bold text-[var(--ok)]">⏱️ 128토큰 약 {fmtSecMs(completion128.totalSec)}</div>
+                            <div className={`font-bold ${isExtremeFallback ? "text-[var(--warn)]" : "text-[var(--ok)]"}`}>
+                              ⏱️ 128토큰 약 {fmtSecMs(completion128.totalSec)}
+                              {isExtremeFallback && (
+                                <span className="ml-1 font-sans text-3xs font-semibold">(극한 컷 추정)</span>
+                              )}
+                            </div>
                           ) : (
                             <div className="font-sans font-bold text-[var(--warn)]">⚠️ 문맥 초과 (입력 축소 필요)</div>
                           )}
@@ -266,7 +361,7 @@ export const CompareView: React.FC<Props> = ({
               <tr>
                 <td className="p-3 font-semibold text-[var(--muted)]">적재 구성 (VRAM·RAM·NVMe)</td>
                 {items.map(({ row, perf, cfg }) => (
-                  <td key={row.id} className="p-3 align-top">
+                  <td key={row.id} className="h-px p-3 align-top">
                     {perf && cfg ? (
                       <MemoryStackBar perf={perf} simHw={cfg.simHw} compact isMedia={isMediaRole(row.inf.role)} />
                     ) : (
@@ -301,7 +396,7 @@ export const CompareView: React.FC<Props> = ({
                 ))}
               </tr>
               <tr>
-                <td className="p-3 font-semibold text-[var(--muted)]">최대 문맥 (모델 / 실사용)</td>
+                <td className="break-keep p-3 font-semibold text-[var(--muted)]">최대 문맥<br />(모델 / 실사용)</td>
                 {items.map(({ row, ev }) => (
                   <td key={row.id} className="p-3">
                     모델 {row.inf.max_ctx_k ? fmtCtxK(row.inf.max_ctx_k) : "-"}

@@ -940,9 +940,11 @@ export function getQuantHfSearchInfo(row: CatalogRow, cand: QuantCandidate): Qua
             ? "FP8"
             : cand.fmt === "awq"
               ? "AWQ"
-              : cand.id === "iq1_s" || cand.id === "iq2_xxs"
-                ? "GGUF IQ2"
-                : "GGUF";
+              : cand.id === "iq1_s"
+                ? "GGUF IQ1_S"
+                : cand.id === "iq2_xxs"
+                  ? "GGUF IQ2"
+                  : "GGUF";
   const q = encodeURIComponent(`${cleanName} ${fmtKw}`);
   return { url: `https://huggingface.co/models?search=${q}`, label: `HF ${fmtKw} 찾기 ↗`, isDirect: false, fmtKw };
 }

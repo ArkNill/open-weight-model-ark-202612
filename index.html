@@ -6,6 +6,7 @@
   data-layout-width="focused"
   data-density="standard"
   data-font-face="system"
+  data-mono-font="system"
 >
   <head>
     <meta charset="UTF-8" />
@@ -32,16 +33,25 @@
           var w = p.width === "auto" || p.width === "wide" ? p.width : "focused";
           var d = p.density === "compact" ? "compact" : "standard";
           var f = p.font === "pretendard" ? "pretendard" : "system";
+          var mf = p.monoFont === "jetbrains" ? "jetbrains" : "system";
           r.dataset.fontScale = s;
           r.dataset.layoutWidth = w;
           r.dataset.density = d;
           r.dataset.fontFace = f;
+          r.dataset.monoFont = mf;
           if (f === "pretendard" && !document.getElementById("ark-pretendard-css")) {
             var l = document.createElement("link");
             l.id = "ark-pretendard-css";
             l.rel = "stylesheet";
             l.href = "./fonts/pretendard/1.3.9/pretendardvariable-dynamic-subset.css";
             document.head.appendChild(l);
+          }
+          if (mf === "jetbrains" && !document.getElementById("ark-jetbrains-mono-css")) {
+            var ml = document.createElement("link");
+            ml.id = "ark-jetbrains-mono-css";
+            ml.rel = "stylesheet";
+            ml.href = "./fonts/jetbrains-mono/jetbrains-mono-variable.css";
+            document.head.appendChild(ml);
           }
         } catch (e) {
           /* ignore storage or JSON errors */

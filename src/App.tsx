@@ -612,37 +612,28 @@ export const App: React.FC = () => {
       ? `⚠️ ${storageBudget.rawPct.toFixed(1)}% · ${storageBudget.remainingTb.toFixed(2)} TB 남음`
       : `${storageBudget.rawPct.toFixed(1)}% · ${storageBudget.remainingTb.toFixed(2)} TB 남음`;
 
+  const pcCompactLabel = pcShortLabel.replace(/^RTX\s+/i, "");
+
   return (
     <div className="min-h-screen pb-10">
       <header className="border-b border-[var(--border)] bg-[var(--surface)]">
-        <div className="ark-shell flex flex-wrap items-center justify-between gap-2 px-4 py-2">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <h1 className="text-sm font-extrabold sm:text-base">
-                🗄️ 2026-12 오픈웨이트 AI 모델 방주 · 워크벤치 <span className="badge b-nat ml-1">v3.2</span>
-              </h1>
-              <DisplaySettings
-                open={displayOpen}
-                onToggle={() => {
-                  setDisplayOpen((v) => !v);
-                  setBasketOpen(false);
-                  setCatalogMenuOpen(false);
-                  setMobileMenuOpen(false);
-                }}
-                onClose={() => setDisplayOpen(false)}
-              />
-            </div>
-            <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-[var(--muted)] sm:text-xs tabular-nums">
-              <span className="whitespace-nowrap">{data.catalog.stats.totalItems}종</span>
-              <span aria-hidden="true">·</span>
-              <span className="whitespace-nowrap">
-                {fmtGB(data.catalog.stats.totalOrigGb)} GB ({fmtTB(data.catalog.stats.totalOrigGb)} TB · OS ≈ {fmtTiB(data.catalog.stats.totalOrigGb)} TiB)
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>100% 클릭식 · 정적 SPA</span>
-            </p>
+        <div className="ark-shell flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-2 sm:px-4">
+          <h1 className="order-1 basis-full text-sm font-extrabold sm:basis-auto sm:text-base">
+            🗄️ 2026-12 오픈웨이트 AI 모델 방주 · 워크벤치 <span className="badge b-nat ml-1">v3.3</span>
+          </h1>
+          <div className="order-2">
+            <DisplaySettings
+              open={displayOpen}
+              onToggle={() => {
+                setDisplayOpen((v) => !v);
+                setBasketOpen(false);
+                setCatalogMenuOpen(false);
+                setMobileMenuOpen(false);
+              }}
+              onClose={() => setDisplayOpen(false)}
+            />
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="order-3 ml-auto flex items-center gap-1.5">
             <button
               type="button"
               onClick={copyShareLink}
@@ -658,6 +649,16 @@ export const App: React.FC = () => {
               {theme === "dark" ? "☀️ 라이트" : "🌙 다크"}
             </button>
           </div>
+          <p className="order-4 basis-full flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-[var(--muted)] sm:text-xs tabular-nums">
+            <span className="whitespace-nowrap">{data.catalog.stats.totalItems}종</span>
+            <span aria-hidden="true">·</span>
+            <span className="whitespace-nowrap sm:hidden">{fmtTB(data.catalog.stats.totalOrigGb)} TB</span>
+            <span className="hidden whitespace-nowrap sm:inline">
+              {fmtGB(data.catalog.stats.totalOrigGb)} GB ({fmtTB(data.catalog.stats.totalOrigGb)} TB · OS ≈ {fmtTiB(data.catalog.stats.totalOrigGb)} TiB)
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="whitespace-nowrap">100% 클릭식<span className="hidden sm:inline"> · 정적 SPA</span></span>
+          </p>
         </div>
       </header>
 
@@ -677,10 +678,10 @@ export const App: React.FC = () => {
                   }}
                   className="flex min-w-0 shrink items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2 py-1.5 text-xs font-bold tabular-nums"
                   aria-expanded={basketOpen}
-                  title="선택 보관함 열기/닫기"
+                  title={`선택 보관함 열기/닫기 (${selRows.length}종 · ${fmtTB(selGb)}/${targetTb}TB)`}
                 >
                   <span className="truncate">
-                    {storageBudget.isOver ? "⛔" : storageBudget.isWarn ? "⚠️" : "✅"} {selRows.length}종 · {fmtTB(selGb)}/{targetTb}TB
+                    {storageBudget.isOver ? "⛔" : storageBudget.isWarn ? "⚠️" : "✅"} {selRows.length}종 · {Number(fmtTB(selGb)).toFixed(1)}T
                   </span>
                 </button>
                 <button
@@ -689,7 +690,7 @@ export const App: React.FC = () => {
                   className="min-w-0 shrink truncate rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2 py-1.5 text-2xs font-semibold text-[var(--muted)]"
                   title={`PC 설정: ${hwBudget.effectiveGpuLabel}`}
                 >
-                  🖥️ {pcShortLabel}
+                  🖥️ {pcCompactLabel}
                 </button>
               </div>
               <div className="flex shrink-0 items-center gap-1">
@@ -989,14 +990,16 @@ export const App: React.FC = () => {
                 >
                   📄 CSV
                 </button>
-                <button
-                  type="button"
-                  disabled={selRows.length === 0}
-                  onClick={clearSelected}
-                  className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-0.5 font-semibold text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-40"
-                >
-                  비우기
-                </button>
+                {!basketOpen && (
+                  <button
+                    type="button"
+                    disabled={selRows.length === 0}
+                    onClick={clearSelected}
+                    className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-0.5 font-semibold text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-40"
+                  >
+                    비우기
+                  </button>
+                )}
               </div>
             </nav>
           </div>

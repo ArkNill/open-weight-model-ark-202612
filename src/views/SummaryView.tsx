@@ -148,13 +148,19 @@ export const SummaryView: React.FC<Props> = ({
 
           <div className="mt-1 text-xs text-[var(--muted)]">
             {budget.effectiveGpuLabel} · 목표 문맥 <strong>{fmtCtxK(Math.round(hw.ctx / 1024))}</strong>{" "}
-            <span className="opacity-75">(+ 보조·LoRA·데이터셋 {nonRunnableCount}종 별도)</span>
+            <span>(+ 보조·LoRA·데이터셋 {nonRunnableCount}종 별도)</span>
           </div>
 
           {/* 3-segment proportional bar */}
           <div className="mt-3 flex h-3 w-full overflow-hidden rounded-full bg-[var(--surface2)]" role="img" aria-label="표준 구동 가능 분포">
             <div style={{ width: `${fullPct.toFixed(1)}%`, background: "var(--ok)" }} title={`풀 VRAM ${runnableCounts.full}종`} />
             <div style={{ width: `${hybridPct.toFixed(1)}%`, background: "var(--warn)" }} title={`하이브리드 ${runnableCounts.hybrid}종`} />
+            {runnableCounts.over > 0 && (
+              <div
+                style={{ width: `${Math.max(0, 100 - fullPct - hybridPct).toFixed(1)}%`, background: "var(--err)", opacity: 0.45 }}
+                title={`초과 ${runnableCounts.over}종`}
+              />
+            )}
           </div>
 
           {/* Clickable Status Pills -> jump straight into Recommender with that filter */}
@@ -202,12 +208,13 @@ export const SummaryView: React.FC<Props> = ({
                 {fmtTB(stats.totalOrigGb)} TB (OS ≈ {fmtTiB(stats.totalOrigGb)} TiB)
               </span>
             </div>
-            <p className="mt-1 text-2xs text-[var(--muted)]">
-              41패밀리 · 13엔진 · 투기적 디코딩 9종 · 어텐션 커널 10종 · 10진법(1 TB = 1,000 GB) 실측
+            <p className="mt-1 break-keep text-2xs text-[var(--muted)]">
+              41패밀리 · 13엔진 · 투기적 디코딩 9종 · 어텐션 커널 10종 ·{" "}
+              <span className="whitespace-nowrap">10진법(1 TB = 1,000 GB) 실측</span>
             </p>
           </div>
 
-          <div className="mt-3 flex flex-wrap gap-1.5 border-t border-[var(--border)] pt-3 text-xs">
+          <div className="mt-3 grid grid-cols-2 gap-1.5 border-t border-[var(--border)] pt-3 text-xs sm:flex sm:flex-wrap">
             <button
               type="button"
               onClick={() => onNavigate("catalog")}
@@ -274,36 +281,42 @@ export const SummaryView: React.FC<Props> = ({
         </div>
 
         <div className="grid gap-4 lg:grid-cols-2">
-          <div className="space-y-1.5">
-            <div className="text-xs font-bold text-[var(--muted)]">시트별 분포 (4개 시트)</div>
-            {sheetMetrics.map(({ sheet, count, gb, gbPct, countPct }) => {
-              const pct = distUnit === "gb" ? gbPct : countPct;
-              const pctTxt = pct > 0 && pct < 0.1 ? "<0.1%" : `${pct.toFixed(1)}%`;
-              return (
-                <button
-                  key={sheet.key}
-                  type="button"
-                  onClick={() => onNavigate(sheet.key as SheetKey)}
-                  className="block w-full rounded-lg border border-transparent p-1.5 text-left transition hover:border-[var(--border)] hover:bg-[var(--surface2)]"
-                >
-                  <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
-                    <span className="font-bold">
-                      {sheet.icon} {sheet.label}
-                    </span>
-                    <span className="font-mono text-2xs text-[var(--muted)]">
-                      {distUnit === "gb" ? `${gb < 1000 ? `${fmtGB(gb)} GB` : `${fmtTB(gb)} TB`}` : `${count}종`} ·{" "}
-                      <strong className="text-[var(--text)]">{pctTxt}</strong>
-                    </span>
-                  </div>
-                  <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-[var(--surface2)]">
-                    <div
-                      className="h-full rounded-full"
-                      style={{ width: `${pct.toFixed(2)}%`, background: "var(--accent)" }}
-                    />
-                  </div>
-                </button>
-              );
-            })}
+          <div className="flex flex-col justify-between space-y-1.5">
+            <div className="space-y-1.5">
+              <div className="text-xs font-bold text-[var(--muted)]">시트별 분포 (4개 시트)</div>
+              {sheetMetrics.map(({ sheet, count, gb, gbPct, countPct }) => {
+                const pct = distUnit === "gb" ? gbPct : countPct;
+                const pctTxt = pct > 0 && pct < 0.1 ? "<0.1%" : `${pct.toFixed(1)}%`;
+                return (
+                  <button
+                    key={sheet.key}
+                    type="button"
+                    onClick={() => onNavigate(sheet.key as SheetKey)}
+                    className="block w-full rounded-lg border border-transparent p-1.5 text-left transition hover:border-[var(--border)] hover:bg-[var(--surface2)]"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
+                      <span className="font-bold">
+                        {sheet.icon} {sheet.label}
+                      </span>
+                      <span className="whitespace-nowrap font-mono text-2xs text-[var(--muted)]">
+                        {distUnit === "gb" ? `${gb < 1000 ? `${fmtGB(gb)} GB` : `${fmtTB(gb)} TB`}` : `${count}종`} ·{" "}
+                        <strong className="text-[var(--text)]">{pctTxt}</strong>
+                      </span>
+                    </div>
+                    <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-[var(--surface2)]">
+                      <div
+                        className="h-full rounded-full"
+                        style={{ width: `${pct.toFixed(2)}%`, minWidth: pct > 0 ? "4px" : "0", background: "var(--accent)" }}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-2 rounded-lg border border-[var(--border)]/70 bg-[var(--surface2)]/60 px-3 py-2 text-2xs leading-relaxed text-[var(--muted)]">
+              시트 또는 모달리티 막대를 클릭하면 해당 필터가 적용된 통합 카탈로그로 바로 이동합니다.{" "}
+              <span className="whitespace-nowrap font-semibold text-[var(--text)]">총 {stats.totalItems}종 · {fmtTB(stats.totalOrigGb)} TB</span>
+            </div>
           </div>
 
           <div className="space-y-1.5">
@@ -320,7 +333,7 @@ export const SummaryView: React.FC<Props> = ({
                 >
                   <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
                     <span className="font-bold">{mod}</span>
-                    <span className="font-mono text-2xs text-[var(--muted)]">
+                    <span className="whitespace-nowrap font-mono text-2xs text-[var(--muted)]">
                       {distUnit === "gb" ? `${gb < 1000 ? `${fmtGB(gb)} GB` : `${fmtTB(gb)} TB`}` : `${count}종`} ·{" "}
                       <strong className="text-[var(--text)]">{pctTxt}</strong>
                     </span>
@@ -328,7 +341,7 @@ export const SummaryView: React.FC<Props> = ({
                   <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-[var(--surface2)]">
                     <div
                       className="h-full rounded-full"
-                      style={{ width: `${pct.toFixed(2)}%`, background: "var(--ok)" }}
+                      style={{ width: `${pct.toFixed(2)}%`, minWidth: pct > 0 ? "4px" : "0", background: "var(--ok)" }}
                     />
                   </div>
                 </button>
@@ -483,13 +496,13 @@ export const SummaryView: React.FC<Props> = ({
         <table className="ark-table w-full border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-[var(--border)] bg-[var(--surface2)] text-xs text-[var(--muted)]">
-              <th className="p-3">시트</th>
+              <th className="whitespace-nowrap p-3">시트</th>
               <th className="p-3">포함 도메인</th>
-              <th className="p-3 text-right">종수</th>
-              <th className="p-3 text-right">원본 용량 (GB)</th>
-              <th className="p-3 text-right">TB (10진법)</th>
-              <th className="p-3 text-right">TiB (OS 표기)</th>
-              <th className="p-3 text-right">선택됨</th>
+              <th className="whitespace-nowrap p-3 text-right">종수</th>
+              <th className="whitespace-nowrap p-3 text-right">원본 용량 (GB)</th>
+              <th className="whitespace-nowrap p-3 text-right">TB (10진법)</th>
+              <th className="whitespace-nowrap p-3 text-right">TiB (OS 표기)</th>
+              <th className="whitespace-nowrap p-3 text-right">선택됨</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--border)] tabular-nums">
@@ -498,7 +511,7 @@ export const SummaryView: React.FC<Props> = ({
               const selCnt = s.rows.filter((r) => selected.has(r.id)).length;
               return (
                 <tr key={s.key} className="hover:bg-[var(--surface2)]">
-                  <td className="p-3 font-bold">
+                  <td className="p-3 font-bold break-keep">
                     <button
                       type="button"
                       onClick={() => onNavigate(s.key as SheetKey)}
@@ -508,22 +521,22 @@ export const SummaryView: React.FC<Props> = ({
                     </button>
                   </td>
                   <td className="p-3 text-xs text-[var(--muted)]">{s.desc}</td>
-                  <td className="p-3 text-right font-semibold">{s.rows.length}종</td>
-                  <td className="p-3 text-right font-mono">{fmtGB(gb)}</td>
-                  <td className="p-3 text-right font-mono">{fmtTB(gb)} TB</td>
-                  <td className="p-3 text-right font-mono text-[var(--muted)]">{fmtTiB(gb)} TiB</td>
-                  <td className="p-3 text-right text-xs">{selCnt > 0 ? `✅ ${selCnt}종` : "-"}</td>
+                  <td className="whitespace-nowrap p-3 text-right font-semibold">{s.rows.length}종</td>
+                  <td className="whitespace-nowrap p-3 text-right font-mono">{fmtGB(gb)}</td>
+                  <td className="whitespace-nowrap p-3 text-right font-mono">{fmtTB(gb)} TB</td>
+                  <td className="whitespace-nowrap p-3 text-right font-mono text-[var(--muted)]">{fmtTiB(gb)} TiB</td>
+                  <td className="whitespace-nowrap p-3 text-right text-xs">{selCnt > 0 ? `✅ ${selCnt}종` : "-"}</td>
                 </tr>
               );
             })}
             <tr className="bg-[var(--surface2)]/60 font-bold">
-              <td className="p-3">전체 합계</td>
+              <td className="whitespace-nowrap p-3">전체 합계</td>
               <td className="p-3 text-xs font-normal text-[var(--muted)]">10진법 HDD 스펙 기준 vs 2진법 OS/Windows 표기</td>
-              <td className="p-3 text-right">{stats.totalItems}종</td>
-              <td className="p-3 text-right font-mono">{fmtGB(stats.totalOrigGb)}</td>
-              <td className="p-3 text-right font-mono">{fmtTB(stats.totalOrigGb)} TB</td>
-              <td className="p-3 text-right font-mono text-[var(--muted)]">{fmtTiB(stats.totalOrigGb)} TiB</td>
-              <td className="p-3 text-right text-xs">{selected.size > 0 ? `✅ ${selected.size}종` : "-"}</td>
+              <td className="whitespace-nowrap p-3 text-right">{stats.totalItems}종</td>
+              <td className="whitespace-nowrap p-3 text-right font-mono">{fmtGB(stats.totalOrigGb)}</td>
+              <td className="whitespace-nowrap p-3 text-right font-mono">{fmtTB(stats.totalOrigGb)} TB</td>
+              <td className="whitespace-nowrap p-3 text-right font-mono text-[var(--muted)]">{fmtTiB(stats.totalOrigGb)} TiB</td>
+              <td className="whitespace-nowrap p-3 text-right text-xs">{selected.size > 0 ? `✅ ${selected.size}종` : "-"}</td>
             </tr>
           </tbody>
         </table>

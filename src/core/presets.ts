@@ -83,6 +83,7 @@ export const PROMPT_LEN_OPTS = [
   { v: 512, label: "512" },
   { v: 2048, label: "2K" },
   { v: 8192, label: "8K" },
+  { v: 16384, label: "16K" },
   { v: 32768, label: "32K" },
   { v: 65536, label: "64K" },
   { v: 131072, label: "128K" },

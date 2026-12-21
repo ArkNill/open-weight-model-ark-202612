@@ -53,23 +53,34 @@ export const BlueprintSvg: React.FC<Props> = ({ row, arch, activeIdx, onSelectSt
             return (
               <g key={n.idx}>
                 <g className="cursor-pointer" onClick={() => onSelectStage(n.idx)}>
+                  <title>{`${n.palette.badge}: ${n.stage.title}${n.stage.sub ? ` — ${n.stage.sub}` : ""}`}</title>
                   <rect x={n.x} y={n.y} width={n.w} height={n.h} rx="11" fill={c.fill} stroke={c.stroke} strokeWidth={isAct ? 3.2 : 1.8} />
                   {isAct && (
                     <rect x={n.x - 3} y={n.y - 3} width={n.w + 6} height={n.h + 6} rx="13" fill="none" stroke={c.stroke} strokeWidth="1.5" opacity="0.45" />
                   )}
-                  <rect x={n.x + 9} y={n.y + 8} width="78" height="16" rx="8" fill={c.stroke} />
-                  <text x={n.x + 48} y={n.y + 19} textAnchor="middle" fontSize="9" fontWeight="800" fill="#ffffff">
+                  <rect x={n.x + 9} y={n.y + 8} width="84" height="16" rx="8" fill={c.stroke} />
+                  <text x={n.x + 51} y={n.y + 19} textAnchor="middle" fontSize="9" fontWeight="800" fill="#ffffff">
                     {c.badge}
                   </text>
-                  <text x={n.x + 10} y={n.y + 42} fontSize="11.5" fontWeight="800" fill={c.text}>
-                    {n.titleShort}
+                  <text x={n.x + 10} y={n.y + 41} fontSize="11.5" fontWeight="800" fill={c.text}>
+                    {n.titleLines.map((line, li) => (
+                      <tspan key={li} x={n.x + 10} dy={li === 0 ? 0 : 14}>
+                        {line}
+                      </tspan>
+                    ))}
                   </text>
-                  <text x={n.x + 10} y={n.y + 59} fontSize="9.5" fill="#334155">
-                    {n.subLine1}
-                  </text>
-                  {n.subLine2 && (
-                    <text x={n.x + 10} y={n.y + 73} fontSize="9.5" fill="#334155">
-                      {n.subLine2}
+                  {n.subLines.length > 0 && (
+                    <text
+                      x={n.x + 10}
+                      y={n.y + 41 + n.titleLines.length * 14 + 4}
+                      fontSize="9.5"
+                      fill="#334155"
+                    >
+                      {n.subLines.map((line, li) => (
+                        <tspan key={li} x={n.x + 10} dy={li === 0 ? 0 : 13}>
+                          {line}
+                        </tspan>
+                      ))}
                     </text>
                   )}
                 </g>
@@ -124,7 +135,7 @@ export const BlueprintSvg: React.FC<Props> = ({ row, arch, activeIdx, onSelectSt
                     : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--accent)]"
                 }`}
               >
-                {n.idx + 1}. {n.palette.badge} · {n.titleShort}
+                {n.idx + 1}. {n.palette.badge} · {n.stage.title}
               </button>
             );
           })}

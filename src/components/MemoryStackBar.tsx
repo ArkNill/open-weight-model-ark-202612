@@ -1,4 +1,5 @@
 import React from "react";
+import { NVME_SPILL_THRESHOLD_GB } from "@core/perf";
 import { fmtRam, getHwBudget } from "@core/presets";
 import type { HwSpec, PerfResult } from "@core/types";
 
@@ -72,13 +73,21 @@ export const MemoryStackBar: React.FC<Props> = ({ perf, simHw, compact = false, 
       : `가용 VRAM ~${budget.usableVram.toFixed(1)}G · 가용 RAM ~${budget.usableRam.toFixed(0)}G`;
 
   return (
-    <div className={`rounded-xl border border-[var(--border)] bg-[var(--surface2)] ${compact ? "p-2.5" : "p-3"} text-xs`}>
-      <div className="flex flex-wrap items-center justify-between gap-1.5">
-        <span className="font-bold">
-          🧱 추정 적재 구성 <span className="whitespace-nowrap font-mono tabular-nums text-[var(--muted)]">(합계 {total.toFixed(1)} GB)</span>
-        </span>
-        {!compact && <span className="text-2xs text-[var(--muted)]">{vramBudgetNote}</span>}
-      </div>
+    <div className={`flex h-full flex-col justify-between rounded-xl border border-[var(--border)] bg-[var(--surface2)] ${compact ? "p-2.5" : "p-3"} text-xs`}>
+      <div>
+        {compact ? (
+          <div className="space-y-0.5">
+            <div className="font-bold">🧱 추정 적재 구성</div>
+            <div className="whitespace-nowrap font-mono text-2xs text-[var(--muted)] tabular-nums">합계 {total.toFixed(1)} GB</div>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <span className="font-bold">
+              🧱 추정 적재 구성 <span className="whitespace-nowrap font-mono tabular-nums text-[var(--muted)]">(합계 {total.toFixed(1)} GB)</span>
+            </span>
+            <span className="text-2xs text-[var(--muted)]">{vramBudgetNote}</span>
+          </div>
+        )}
 
       {/* 5-segment 100% composition bar (exact proportion, no fake minimum widths) */}
       <div
@@ -112,6 +121,7 @@ export const MemoryStackBar: React.FC<Props> = ({ perf, simHw, compact = false, 
           </span>
         ))}
       </div>
+      </div>
 
       {!compact && (
         <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-1.5 text-2xs text-[var(--muted)] tabular-nums">
@@ -122,7 +132,7 @@ export const MemoryStackBar: React.FC<Props> = ({ perf, simHw, compact = false, 
                 ? `통합 풀 적재 ${vramSum.toFixed(1)}G / GPU 할당 ~${budget.usableVram.toFixed(0)}G`
                 : `VRAM ${vramSum.toFixed(1)}G / ~${budget.usableVram.toFixed(1)}G · RAM ${ramGb.toFixed(1)}G / ~${budget.usableRam.toFixed(0)}G`}
           </span>
-          {ssdGb > 0.1 && (
+          {ssdGb > NVME_SPILL_THRESHOLD_GB && (
             <span className="font-bold text-[var(--err)]">
               ⚠ NVMe 스필 {ssdGb.toFixed(1)}G (디스크 스트리밍 병목)
             </span>

@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from "react";
 import {
   DISPLAY_DENSITY_OPTIONS,
   DISPLAY_FONT_OPTIONS,
+  DISPLAY_MONO_FONT_OPTIONS,
   DISPLAY_SIZE_OPTIONS,
   DISPLAY_WIDTH_OPTIONS,
 } from "@core/displayPrefs";
@@ -53,13 +54,14 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
           prefs.width !== "focused" ? (prefs.width === "auto" ? "와이드" : "꽉 차게") : null,
           prefs.density === "compact" ? "조밀" : null,
           prefs.font === "pretendard" ? "Pretendard" : null,
+          prefs.monoFont === "jetbrains" ? "JB Mono" : null,
         ]
           .filter(Boolean)
           .join("·");
 
   const sizeBadgeLabel =
     prefs.size === "auto"
-      ? "자동 (+2px 기준)"
+      ? "자동 (모바일 +1.5 · 데스크톱 +2 · QHD +3px)"
       : prefs.size === "base"
         ? "+0px (기본 12px)"
         : prefs.size === "lg"
@@ -100,7 +102,7 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
           <div className="mb-3 flex items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
             <div>
               <strong className="text-sm">Aa 화면 최적화</strong>
-              <p className="break-keep text-2xs text-[var(--muted)]">기본값은 집중 폭(1280px)과 +2px 자동 글자 크기로 최적화됩니다</p>
+              <p className="break-keep text-2xs text-[var(--muted)]">기본값은 집중 폭(1280px)과 화면별 자동 글자 크기(+1.5~+3px)입니다</p>
             </div>
             <button
               type="button"
@@ -112,10 +114,10 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
             </button>
           </div>
 
-          <div className="space-y-3.5">
+          <div className="grid gap-3.5">
             {/* 1. Font Scale (Auto by viewport + manual 100/115/128%) */}
-            <fieldset className="m-0 space-y-1.5 border-0 p-0">
-              <legend className="text-xs font-bold text-[var(--text)]">
+            <fieldset className="m-0 border-0 p-0">
+              <legend className="mb-1.5 text-xs font-bold text-[var(--text)]">
                 글자 크기 <span className="font-normal text-2xs text-[var(--muted)]">(글자만 확대 · 도크·여백 보존)</span>
               </legend>
               <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
@@ -144,8 +146,8 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
             </fieldset>
 
             {/* 2. Container Width */}
-            <fieldset className="m-0 space-y-1.5 border-0 p-0">
-              <legend className="text-xs font-bold text-[var(--text)]">화면 폭</legend>
+            <fieldset className="m-0 border-0 p-0">
+              <legend className="mb-1.5 text-xs font-bold text-[var(--text)]">화면 폭</legend>
               <div className="grid grid-cols-3 gap-1.5">
                 {DISPLAY_WIDTH_OPTIONS.map((opt) => {
                   const active = prefs.width === opt.id;
@@ -171,8 +173,8 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
             </fieldset>
 
             {/* 3. Table Row Density */}
-            <fieldset className="m-0 space-y-1.5 border-0 p-0">
-              <legend className="text-xs font-bold text-[var(--text)]">
+            <fieldset className="m-0 border-0 p-0">
+              <legend className="mb-1.5 text-xs font-bold text-[var(--text)]">
                 표 간격 <span className="font-normal text-2xs text-[var(--muted)]">(셀 세로 여백만 조절)</span>
               </legend>
               <div className="grid grid-cols-2 gap-1.5">
@@ -200,9 +202,9 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
             </fieldset>
 
             {/* 4. One-Click Font Selector (Always visible for instant toggle) */}
-            <fieldset className="m-0 space-y-1.5 border-0 p-0">
-              <legend className="text-xs font-bold text-[var(--text)]">
-                글꼴 <span className="font-normal text-2xs text-[var(--muted)]">(외부 제3자 요청 0건)</span>
+            <fieldset className="m-0 border-0 p-0">
+              <legend className="mb-1.5 text-xs font-bold text-[var(--text)]">
+                본문 글꼴 <span className="font-normal text-2xs text-[var(--muted)]">(외부 제3자 요청 0건)</span>
               </legend>
               <div className="grid grid-cols-2 gap-1.5">
                 {DISPLAY_FONT_OPTIONS.map((opt) => {
@@ -224,6 +226,35 @@ export const DisplaySettings: React.FC<Props> = ({ open, onToggle, onClose }) =>
                       <div className={`text-3xs ${active ? "opacity-90" : "text-[var(--muted)]"}`}>
                         {opt.id === "system" ? "0 KB · 즉시 표시" : "한글·숫자 균형"}
                       </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            {/* 5. Monospace Font Selector (v3.3 Same-origin Opt-in JetBrains Mono) */}
+            <fieldset className="m-0 border-0 p-0">
+              <legend className="mb-1.5 text-xs font-bold text-[var(--text)]">
+                숫자·CLI 고정폭 <span className="font-normal text-2xs text-[var(--muted)]">(리거처 해제 · 동일 출처)</span>
+              </legend>
+              <div className="grid grid-cols-2 gap-1.5">
+                {DISPLAY_MONO_FONT_OPTIONS.map((opt) => {
+                  const active = prefs.monoFont === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => updatePrefs({ monoFont: opt.id })}
+                      className={`min-h-[42px] rounded-lg border px-2.5 py-1.5 text-left transition ${
+                        active
+                          ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                          : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
+                      }`}
+                    >
+                      <div className="font-bold">{opt.label}</div>
+                      <div className={`text-3xs ${active ? "opacity-90" : "text-[var(--muted)]"}`}>{opt.hint}</div>
                     </button>
                   );
                 })}

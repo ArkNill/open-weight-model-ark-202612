@@ -152,6 +152,15 @@
   --ark-font-sans: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
 }
 
+[data-mono-font="jetbrains"] {
+  --ark-font-mono: "JetBrains Mono Variable", "D2Coding", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+pre code {
+  font-family: inherit;
+  font-variant-ligatures: none;
+}
+
 @media (prefers-contrast: more) {
   :root {
     --border: #64748b;
@@ -237,6 +246,47 @@ body {
     }
     .ark-cat-table-auto {
       display: block;
+    }
+  }
+
+  /* Double safety against horizontal scroll clipping on inline expanded catalog detail */
+  .ark-cat-inline-inner {
+    position: sticky;
+    left: 0;
+    max-width: calc(100cqi - 1.5rem);
+  }
+
+  /* v3.3 Ultrawide Sticky Detail Panel: strictly opt-in for wide/auto >= 96em (~1536px+); 0% effect on focused/<=1280px */
+  .ark-cat-side-panel {
+    display: none;
+  }
+
+  :root[data-layout-width="auto"] .ark-cat-split,
+  :root[data-layout-width="wide"] .ark-cat-split {
+    display: block;
+  }
+
+  @container catalog (min-width: 1500px) {
+    :root[data-layout-width="auto"] .ark-cat-split,
+    :root[data-layout-width="wide"] .ark-cat-split {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 25rem;
+      gap: 0.875rem;
+      align-items: start;
+    }
+
+    :root[data-layout-width="auto"] .ark-cat-side-panel,
+    :root[data-layout-width="wide"] .ark-cat-side-panel {
+      display: block;
+      position: sticky;
+      top: 6rem;
+      max-height: calc(100dvh - 7rem);
+      overflow-y: auto;
+    }
+
+    :root[data-layout-width="auto"] .ark-cat-inline-exp,
+    :root[data-layout-width="wide"] .ark-cat-inline-exp {
+      display: none;
     }
   }
 
