@@ -1,0 +1,80 @@
+name: "📦 신규 모델 · 데이터셋 제보"
+description: "아카이브에 추가할 오픈웨이트 모델, 어댑터/LoRA, 또는 데이터셋을 제보합니다."
+title: "[신규] "
+labels: ["catalog:new", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        공개 출처(`https://huggingface.co/...`)가 확인되는 항목만 제보해 주세요.
+        용량은 HDD 스펙과 동일한 **10진법(1 GB = 10⁹ B)** 기준이며, 중복 포맷(`original/`, `ONNX`, `.pt` 등)을 제외한 **단일벌 원본**을 우선합니다.
+  - type: input
+    id: model_name
+    attributes:
+      label: "모델 / 데이터셋 이름"
+      placeholder: "예: Qwen3.5-32B-Instruct"
+    validations:
+      required: true
+  - type: input
+    id: hf_url
+    attributes:
+      label: "공식 Hugging Face URL"
+      description: "반드시 https://huggingface.co/<org>/<repo> 형식의 공식 출처를 입력해 주세요."
+      placeholder: "https://huggingface.co/org/model-name"
+    validations:
+      required: true
+  - type: dropdown
+    id: sheet
+    attributes:
+      label: "권장 시트 분류"
+      options:
+        - "1. 일반·초대형 MoE·전 도메인"
+        - "2. 무검열·Cyber LLM"
+        - "3. 어댑터·LoRA"
+        - "4. 데이터셋"
+    validations:
+      required: true
+  - type: dropdown
+    id: modality
+    attributes:
+      label: "모달리티"
+      options:
+        - "텍스트"
+        - "멀티모달"
+        - "이미지/영상"
+        - "음성"
+        - "3D/비전"
+        - "과학/바이오"
+    validations:
+      required: true
+  - type: input
+    id: precision_size
+    attributes:
+      label: "원본 정밀도 및 예상 단일벌 용량 (10진법 GB)"
+      description: "정확한 바이트를 모르시면 비워두거나 대략치와 단위를 적어 주세요."
+      placeholder: "예: BF16 · 약 65.5 GB (중복 consolidated 제외)"
+    validations:
+      required: false
+  - type: input
+    id: license_gated
+    attributes:
+      label: "라이선스 · 게이트 여부"
+      placeholder: "예: Apache-2.0 / Open (또는 gated:auto, 비상업 제한 등)"
+    validations:
+      required: false
+  - type: textarea
+    id: notes
+    attributes:
+      label: "추천 사유 · 아키텍처/스펙 참고 (선택)"
+      description: "총/활성 파라미터, 최대 문맥 길이, 복합 레포 여부, 공식 논문/블로그 링크 등이 있으면 적어 주세요."
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: "제보 전 확인"
+      options:
+        - label: "공식 공개 출처(HTTPS)를 확인했으며, 개인 로컬 경로나 비공개 토큰을 포함하지 않았습니다."
+          required: true
+        - label: "본 제보 내용이 저장소의 MITNC-1.0 라이선스 조건에 따라 편찬·반영됨에 동의합니다."
+          required: true

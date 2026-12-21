@@ -1,0 +1,49 @@
+name: "🔧 용량 · 스펙 · 링크 정정 제보"
+description: "기존 항목의 용량(orig_gb), 라이선스, 문맥 길이, 링크, 호환성 오류를 제보합니다."
+title: "[정정] "
+labels: ["catalog:fix", "triage"]
+body:
+  - type: input
+    id: target_model
+    attributes:
+      label: "대상 모델명 (또는 ID / 슬러그)"
+      placeholder: "예: OpenAI gpt-oss-120b (1_38)"
+    validations:
+      required: true
+  - type: dropdown
+    id: field
+    attributes:
+      label: "정정 항목"
+      options:
+        - "원본 용량 (orig_gb · 중복 포맷/단위 오류)"
+        - "라이선스 · 게이트 여부"
+        - "최대 문맥 길이 / 파라미터 / MoE 스펙"
+        - "추론 엔진 · 양자화 · 어텐션 호환성"
+        - "링크 깨짐 / 오타 / 비고 보강"
+        - "기타"
+    validations:
+      required: true
+  - type: textarea
+    id: diff_detail
+    attributes:
+      label: "현재 표기 vs 정정 제안"
+      placeholder: |
+        - 현재: ...
+        - 제안: ...
+        - 사유: ...
+    validations:
+      required: true
+  - type: input
+    id: source_url
+    attributes:
+      label: "근거 출처 URL (HF 파일 목록, config.json, 공식 문서 등)"
+      placeholder: "https://huggingface.co/..."
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: "확인 사항"
+      options:
+        - label: "용량 정정 시 10진법 GB(1 GB = 10⁹ B)와 2진법 GiB(Windows 표기)를 구분해 확인했습니다."
+          required: true

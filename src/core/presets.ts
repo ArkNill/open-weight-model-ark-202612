@@ -185,11 +185,33 @@ export function getHwBudget(hw: HwSpec): HwBudget {
   };
 }
 
+const SAFE_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const SAFE_TOKEN_RE = /^[A-Za-z0-9_.-]+$/;
+
+export function sanitizeShellComment(text: string | undefined | null): string {
+  return String(text ?? "")
+    .replace(/[\r\n\t\x00-\x1f\x7f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function sanitizeShellToken(text: string | undefined | null, fallback = "model"): string {
+  const cleaned = String(text ?? "")
+    .replace(/[\r\n\x00-\x1f\x7f]+/g, "")
+    .trim();
+  if (SAFE_TOKEN_RE.test(cleaned)) return cleaned;
+  const slug = cleaned
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return slug || fallback;
+}
+
 export function getRepoId(row: CatalogRow): string {
-  const t = (row.link_txt || "").trim();
-  if (/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(t)) return t;
-  const m = (row.link_url || "").match(/huggingface\.co\/([^/?#]+\/[^/?#]+)/);
-  return m ? m[1] : "<HF_ORG/MODEL_REPO>";
+  const t = String(row.link_txt || "").trim();
+  if (SAFE_REPO_RE.test(t)) return t;
+  const m = String(row.link_url || "").match(/^https:\/\/huggingface\.co\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)(?:[/?#]|$)/);
+  return m && SAFE_REPO_RE.test(m[1]) ? m[1] : "<HF_ORG/MODEL_REPO>";
 }
 
 export function getArchFamily(row: CatalogRow | null | undefined, tax: TaxonomyV3): ArchFamily | null {

@@ -22,6 +22,7 @@
     "sheets": {
       "type": "array",
       "minItems": 4,
+      "maxItems": 4,
       "items": {
         "type": "object",
         "required": ["key", "name", "label", "icon", "desc", "rows"],
@@ -69,7 +70,7 @@
         "params_b": { "type": "number", "minimum": 0 },
         "active_b": { "type": "number", "minimum": 0 },
         "bf16_eq_gb": { "type": "number", "minimum": 0 },
-        "native_gb": { "type": ["number", "null"] },
+        "native_gb": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
         "te_gb": { "type": "number", "minimum": 0 },
         "mmproj_gb": { "type": "number", "minimum": 0 },
         "is_moe": { "type": "boolean" },
@@ -105,7 +106,7 @@
         "mod": { "type": "string", "enum": ["3D/비전", "과학/바이오", "멀티모달", "음성", "이미지/영상", "텍스트"] },
         "sub": { "type": "string" },
         "link_txt": { "type": "string" },
-        "link_url": { "type": "string" },
+        "link_url": { "type": "string", "pattern": "^https://" },
         "orig_gb": { "type": "number", "minimum": 0 },
         "prec": { "type": "string" },
         "p_grp": { "type": "string", "enum": ["bf16", "compound", "dataset", "native", "unreleased"] },

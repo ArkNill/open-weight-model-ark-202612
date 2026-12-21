@@ -1,5 +1,5 @@
 /* Live CLI Command Builder for 13 Inference Engines (Pure TS) */
-import { fmtCtx, getHwBudget, getRepoId, isLlmRole } from "./presets";
+import { fmtCtx, getHwBudget, getRepoId, isLlmRole, sanitizeShellComment, sanitizeShellToken } from "./presets";
 import type { CatalogRow, CliCommand, PerfResult, TaxonomyV3, WorkbenchConfig } from "./types";
 
 function ggufTagFromQuant(qLabel: string, qId: string): string {
@@ -27,7 +27,9 @@ export function buildSingleEngineCmd(
   const hw = cfg.simHw;
   const budget = getHwBudget(hw);
   const repo = getRepoId(row);
-  const slug = row.slug || row.model.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const slug = sanitizeShellToken(row.slug || row.model, "model");
+  const safeModel = sanitizeShellComment(row.model);
+  const safeQuantLabel = sanitizeShellComment(cfg.quant.label);
   const ctx = cfg.ctx || 32768;
   const gpus = hw.gpus || 1;
   const kv = cfg.kv || "Q8_0";
@@ -46,7 +48,7 @@ export function buildSingleEngineCmd(
       hw.plat === "amd_apu" || hw.plat === "amd_gpu"
         ? "# AMD 통합/GPU: Strata AppImage + hip-halo 백엔드 사용"
         : "# CUDA / Vulkan 백엔드 (ExpertCache + CPU Pool Doorbell)";
-    return `# Strata — 대형 MoE 소비자 PC 오프로딩 엔진 (${cfg.quant.label} · ${fmtCtx(ctx)})
+    return `# Strata — 대형 MoE 소비자 PC 오프로딩 엔진 (${safeQuantLabel} · ${fmtCtx(ctx)})
 # 공식 레포: https://github.com/Niko1221/Strata
 ${backendNote}
 # ※ 결정론적 비교·벤치 시 STRATA_PREFILL_CPU_SHARE=0 고정 권장
@@ -55,7 +57,7 @@ strata serve \\
   --model ./${slug}-${ggufSpec}.strata \\
   --ctx-size ${ctx} \\
   --kv ${strataKv}${isOffload ? " \\\n  --pcie-frac auto" : ""}${specFlag} \\
-  --port 8080 --host 0.0.0.0`;
+  --port 8080 --host 127.0.0.1`;
   }
 
   if (engineId === "basalt") {
@@ -73,7 +75,7 @@ strata serve \\
     const pleFlag =
       arch && (arch.id === "qwen4_engram_moe" || arch.id === "qwen38_flash_next") ? " \\\n  --ple-io direct" : "";
     const resBudget = Math.max(6, Math.floor((budget.usableVram || 24) * 0.86));
-    return `# Basalt — NVIDIA Blackwell(sm_120) 전용 커널 + ExpertCache (${cfg.quant.label} · ${fmtCtx(ctx)})
+    return `# Basalt — NVIDIA Blackwell(sm_120) 전용 커널 + ExpertCache (${safeQuantLabel} · ${fmtCtx(ctx)})
 # 공식 레포: https://github.com/jesdga95/basalt
 # ※ Qwen4 계열에서는 --kv q4_0 미허용 → int8 / k8v4 / k8v5 / nvfp4 사용
 # ※ 배치 병렬 시 RAM 보호를 위해 --ram-reserve-mib 지정 권장
@@ -83,7 +85,7 @@ basalt serve \\
   --kv ${basaltKv} \\
   --resident-budget-gib ${resBudget} \\
   --ram-reserve-mib 8192${pleFlag}${specFlag} \\
-  --port 8080 --host 0.0.0.0`;
+  --port 8080 --host 127.0.0.1`;
   }
 
   if (engineId === "maya") {
@@ -148,7 +150,7 @@ ${vkHint}colibri-server \\
 ik_llama-server \\
   -m ./${slug}-${ggufSpec}.gguf \\
   -c ${ctx} -ngl ${budget.isCpuOnly ? 0 : 99} -fa${kvFlags}${moeOffload}${specFlag} \\
-  --threads $(nproc) --port 8080 --host 0.0.0.0${mmNote}`;
+  --threads $(nproc) --port 8080 --host 127.0.0.1${mmNote}`;
   }
 
   if (engineId === "llamacpp") {
@@ -169,7 +171,7 @@ llama-server \\
   -m ./${slug}-${ggufSpec}.gguf \\
   --ctx-size ${ctx} \\
   -ngl ${ngl} -fa on${kvFlags}${moeOffload}${splitFlag}${specFlag} \\
-  --port 8080 --host 0.0.0.0${mmNote}`;
+  --port 8080 --host 127.0.0.1${mmNote}`;
   }
 
   if (engineId === "vllm") {
@@ -233,7 +235,7 @@ ${attnEnv}vllm serve ${repo} \\
 python3 -m sglang.launch_server \\
   --model-path ${repo} \\
   --context-length ${ctx}${tpFlag}${epFlag}${attnFlag}${specFlag} \\
-  --port 30000 --host 0.0.0.0`;
+  --port 30000 --host 127.0.0.1`;
   }
 
   if (engineId === "exl3") {
@@ -262,10 +264,10 @@ ${inf.is_vlm ? "mlx_vlm.server" : "mlx_lm.server"} \\
     const vFlag =
       cfg.scenario.offloadMode === "hybrid" ? "--lowvram" : (budget.vramTotal || 24) >= 32 ? "--highvram" : "--normalvram";
     const attnFlag = attnId === "sage_attn" || attnId === "radial_sparse" ? " --use-sage-attention" : "";
-    return `# ComfyUI 권장 실행 설정 (${row.model} · ${cfg.quant.label})
+    return `# ComfyUI 권장 실행 설정 (${safeModel} · ${safeQuantLabel})
 # 공식 레포: https://github.com/comfyanonymous/ComfyUI
 # HF 원본 레포: https://huggingface.co/${repo}
-python main.py ${vFlag}${attnFlag} --listen 0.0.0.0 --port 8188
+python main.py ${vFlag}${attnFlag} --listen 127.0.0.1 --port 8188
 
 # 워크플로우 핵심 노드 팁:
 # - DiT 로더: ${cfg.quant.label.includes("GGUF") ? "UnetLoaderGGUF (ComfyUI-GGUF)" : cfg.quant.label.includes("FP8") ? "UNETLoader (weight_dtype: fp8_e4m3fn)" : "UNETLoader (bf16 / nvfp4)"}
@@ -273,7 +275,7 @@ ${(inf.te_gb || 0) > 0 ? "# - 텍스트 인코더: CPU/RAM 순차 오프로드 �
 ${cfg.scenario.offloadMode === "hybrid" && isVid ? "# - 극한 메모리 절약: BlockSwap(15~20 blocks) + Tiled 3D VAE + TeaCache + 4~8스텝 Distill LoRA" : isVid ? "# - 고속 가속: SageAttention / Radial Sparse + TeaCache + 가속 LoRA(3번 탭)" : "# - Tiled VAE 활성화로 고해상도 OOM 방지"}`;
   }
 
-  return `# ${row.model} 로컬 실행
+  return `# ${safeModel} 로컬 실행
 huggingface-cli download ${repo} --local-dir ./models/${slug}`;
 }
 
@@ -321,7 +323,8 @@ export function buildWorkbenchCommands(
     };
   } else if (inf.role === "gen_3d" || inf.role === "vision_geo" || inf.role === "bio_science") {
     const repo = getRepoId(row);
-    const slug = row.slug || row.model.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const slug = sanitizeShellToken(row.slug || row.model, "model");
+    const safeModel = sanitizeShellComment(row.model);
     cmds[0] = {
       id: "python_hf",
       name:
@@ -330,7 +333,7 @@ export function buildWorkbenchCommands(
           : inf.role === "bio_science"
             ? "1순위: Python / Bio CLI"
             : "1순위: PyTorch / Transformers",
-      code: `# ${row.model} 공식 HF 체크포인트 다운로드 & 실행\nhuggingface-cli download ${repo} --local-dir ./models/${slug}\n# 상세 파이프라인은 모델 카드 참조: https://huggingface.co/${repo}`,
+      code: `# ${safeModel} 공식 HF 체크포인트 다운로드 & 실행\nhuggingface-cli download ${repo} --local-dir ./models/${slug}\n# 상세 파이프라인은 모델 카드 참조: https://huggingface.co/${repo}`,
     };
   }
   return cmds;
