@@ -63,6 +63,7 @@ export const RecommenderView: React.FC<Props> = ({
   };
 
   const stacks = useMemo(() => buildRecommendedStacks(allRows, hw, domSet, taxonomy), [allRows, hw, domSet, taxonomy]);
+  const runnableTotal = useMemo(() => allRows.filter((r) => r.inf?.runnable).length, [allRows]);
 
   const evalRows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -226,21 +227,27 @@ export const RecommenderView: React.FC<Props> = ({
               <h3 className="text-sm font-extrabold">{st.title}</h3>
               <p className="mb-3 text-xs text-[var(--muted)]">{st.desc}</p>
               <div className="space-y-1.5 text-xs">
-                {st.items.map(({ roleName, r, ev }) => (
-                  <div key={r.id} className="flex items-center justify-between gap-2 rounded-lg bg-[var(--surface2)] px-2.5 py-1.5">
-                    <div className="min-w-0">
-                      <div className="text-[10px] font-bold text-[var(--muted)]">{roleName}</div>
-                      <button
-                        type="button"
-                        onClick={() => onOpenWorkbench(r)}
-                        className="truncate text-left font-bold hover:text-[var(--accent)]"
-                      >
-                        {r.model}
-                      </button>
-                    </div>
-                    <span className="shrink-0 font-mono text-[11px] text-[var(--muted)]">{ev.quant.split(" ")[0]}</span>
+                {st.items.length === 0 ? (
+                  <div className="rounded-lg bg-[var(--surface2)] px-2.5 py-3 text-center text-[11px] text-[var(--muted)]">
+                    선택한 도메인 · PC 조건에 해당하는 추천 모델이 없습니다.
                   </div>
-                ))}
+                ) : (
+                  st.items.map(({ roleName, r, ev }) => (
+                    <div key={r.id} className="flex items-center justify-between gap-2 rounded-lg bg-[var(--surface2)] px-2.5 py-1.5">
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-bold text-[var(--muted)]">{roleName}</div>
+                        <button
+                          type="button"
+                          onClick={() => onOpenWorkbench(r)}
+                          className="truncate text-left font-bold hover:text-[var(--accent)]"
+                        >
+                          {r.model}
+                        </button>
+                      </div>
+                      <span className="shrink-0 font-mono text-[11px] text-[var(--muted)]">{ev.quant.split(" ")[0]}</span>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
             <div className="mt-3 flex items-center justify-between border-t border-[var(--border)] pt-2.5 text-xs">
@@ -249,8 +256,9 @@ export const RecommenderView: React.FC<Props> = ({
               </span>
               <button
                 type="button"
+                disabled={st.items.length === 0}
                 onClick={() => onSelectBatch(st.items.map((i) => i.r.id))}
-                className="rounded-lg bg-[var(--accent)] px-2.5 py-1 font-bold text-white"
+                className="rounded-lg bg-[var(--accent)] px-2.5 py-1 font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
               >
                 + 조합 일괄 담기
               </button>
@@ -268,7 +276,7 @@ export const RecommenderView: React.FC<Props> = ({
                 ["runnable", `구동 가능 (${evalRows.length})`],
                 ["full", "🟢 풀 VRAM"],
                 ["hybrid", "🟡 하이브리드"],
-                ["all", "전체 327종"],
+                ["all", `전체 ${runnableTotal}종`],
               ] as const
             ).map(([k, lbl]) => (
               <button

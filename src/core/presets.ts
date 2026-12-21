@@ -250,9 +250,52 @@ export function tbToTiB(tb: number): number {
 
 export function fmtGB(v: number | null | undefined, isDs = false): string {
   if (v === null || v === undefined || Number.isNaN(v)) return "-";
+  if (isDs && v > 0 && v < 0.001) return v.toFixed(5).replace(/0+$/, "").replace(/\.$/, "");
   if (isDs && v < 1) return v.toFixed(3);
   if (v >= 1000) return v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return v.toFixed(2);
+}
+
+export function sanitizeCsvCell(val: unknown): string {
+  let s = String(val ?? "").replace(/[\r\n]+/g, " ");
+  if (/^[=+\-@\t]/.test(s)) s = `'${s}`;
+  if (/[",]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+export function buildSelectedCsv(rows: CatalogRow[]): string {
+  const header = [
+    "시트",
+    "카테고리",
+    "모델명",
+    "모달리티",
+    "원본용량(GB)",
+    "원본용량(TiB)",
+    "원본정밀도",
+    "라이선스",
+    "HF링크",
+    "비고",
+  ];
+  const lines = [header.map(sanitizeCsvCell).join(",")];
+  for (const r of rows) {
+    lines.push(
+      [
+        r.sheetLabel || r.sheetKey || "",
+        r.cat,
+        r.model,
+        r.mod,
+        r.orig_gb,
+        fmtTiB(r.orig_gb),
+        r.prec,
+        r.lic,
+        r.link_url,
+        r.note,
+      ]
+        .map(sanitizeCsvCell)
+        .join(","),
+    );
+  }
+  return `\uFEFF${lines.join("\n")}\n`;
 }
 
 export function fmtTB(gb: number): string {

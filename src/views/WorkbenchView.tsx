@@ -384,7 +384,9 @@ export const WorkbenchView: React.FC<Props> = ({
                   <button
                     key={e.id}
                     type="button"
+                    disabled={!compat}
                     onClick={() => {
+                      if (!compat) return;
                       onChangeOverrides({ ...overrides, wbEngine: e.id });
                       setCmdIdx(0);
                     }}
@@ -393,9 +395,9 @@ export const WorkbenchView: React.FC<Props> = ({
                         ? "border-[var(--accent)] bg-[var(--accent)] text-white"
                         : compat
                           ? "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
-                          : "border-[var(--border)] opacity-45"
+                          : "cursor-not-allowed border-[var(--border)] opacity-40"
                     }`}
-                    title={e.tagline}
+                    title={compat ? e.tagline : `${e.tagline} (현재 양자화 또는 플랫폼 미지원)`}
                   >
                     {e.name} {compat ? "✓" : ""}
                   </button>

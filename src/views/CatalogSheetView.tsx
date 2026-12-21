@@ -99,6 +99,11 @@ export const CatalogSheetView: React.FC<Props> = ({
                   {r.link_txt} ↗
                 </a>
               </div>
+              {r.note && (
+                <div className="mt-0.5 max-w-md truncate text-[11px] text-[var(--muted)] opacity-85" title={r.note}>
+                  {r.note}
+                </div>
+              )}
             </div>
           );
         },
@@ -106,7 +111,15 @@ export const CatalogSheetView: React.FC<Props> = ({
       columnHelper.accessor((x) => x.row.orig_gb, {
         id: "orig_gb",
         header: "원본 GB",
-        cell: (info) => <span className="font-mono font-bold">{fmtGB(info.getValue(), isDs)}</span>,
+        cell: (info) => {
+          const val = info.getValue();
+          const tinyHint = isDs && val > 0 && val < 0.001 ? `≈ ${(val * 1000).toFixed(2)} MB (${Math.round(val * 1e6)} KB)` : undefined;
+          return (
+            <span className="font-mono font-bold" title={tinyHint}>
+              {fmtGB(val, isDs)}
+            </span>
+          );
+        },
       }),
       columnHelper.accessor((x) => x.row.prec, {
         id: "prec",

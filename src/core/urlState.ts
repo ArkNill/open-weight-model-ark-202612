@@ -7,8 +7,12 @@
  *   #/roadmap
  *   #/sheet/s1?sel=1_1,1_4
  */
-import { HW_PRESET_BY_ID, activePresetId } from "./presets";
-import type { CatalogRow, HwSpec, ScenarioId, SheetKey, TopView, WorkbenchOverrides, WorkbenchSubTab } from "./types";
+import { HW_PRESET_BY_ID, PLAT_BY_ID, activePresetId } from "./presets";
+import type { CatalogRow, HwSpec, ModeId, PlatformId, ScenarioId, SheetKey, TopView, WorkbenchOverrides, WorkbenchSubTab } from "./types";
+
+export const MAX_URL_SELECTED = 80;
+
+const VALID_MODES = new Set<ModeId>(["balanced", "speed", "quality"]);
 
 export interface DeepLinkState {
   view: TopView;
@@ -65,9 +69,29 @@ export function parseHashRoute(hashStr: string, rowsById: Record<string, Catalog
     out.hwPresetId = hwParam;
     out.hwPatch = { ...HW_PRESET_BY_ID[hwParam].hw };
   }
+  const platParam = qs.get("plat") as PlatformId | null;
+  if (platParam && PLAT_BY_ID[platParam]) {
+    out.hwPatch = { ...(out.hwPatch || {}), plat: platParam };
+  }
+  const vramParam = Number(qs.get("vram"));
+  if (Number.isFinite(vramParam) && vramParam >= 0 && vramParam <= 512) {
+    out.hwPatch = { ...(out.hwPatch || {}), vram: vramParam };
+  }
+  const gpusParam = Number(qs.get("gpus"));
+  if (Number.isFinite(gpusParam) && gpusParam >= 1 && gpusParam <= 16) {
+    out.hwPatch = { ...(out.hwPatch || {}), gpus: gpusParam };
+  }
+  const ramParam = Number(qs.get("ram"));
+  if (Number.isFinite(ramParam) && ramParam >= 8 && ramParam <= 4096) {
+    out.hwPatch = { ...(out.hwPatch || {}), ram: ramParam };
+  }
   const ctxParam = Number(qs.get("ctx"));
   if (Number.isFinite(ctxParam) && ctxParam >= 4096 && ctxParam <= 1048576) {
     out.hwPatch = { ...(out.hwPatch || {}), ctx: ctxParam };
+  }
+  const modeParam = qs.get("mode") as ModeId | null;
+  if (modeParam && VALID_MODES.has(modeParam)) {
+    out.hwPatch = { ...(out.hwPatch || {}), mode: modeParam };
   }
 
   const sub = qs.get("sub") as WorkbenchSubTab | null;
@@ -131,10 +155,22 @@ export function buildHashRoute(params: {
 
   if (params.hw) {
     const pid = activePresetId(params.hw);
-    if (pid) qs.set("hw", pid);
+    if (pid) {
+      qs.set("hw", pid);
+      const baseHw = HW_PRESET_BY_ID[pid].hw;
+      if (params.hw.ctx !== baseHw.ctx) qs.set("ctx", String(params.hw.ctx));
+      if (params.hw.mode !== baseHw.mode) qs.set("mode", params.hw.mode);
+    } else {
+      qs.set("plat", params.hw.plat);
+      qs.set("vram", String(params.hw.vram));
+      qs.set("gpus", String(params.hw.gpus));
+      qs.set("ram", String(params.hw.ram));
+      qs.set("ctx", String(params.hw.ctx));
+      qs.set("mode", params.hw.mode);
+    }
   }
   if (params.selectedIds?.length) {
-    qs.set("sel", params.selectedIds.slice(0, 80).join(","));
+    qs.set("sel", params.selectedIds.slice(0, MAX_URL_SELECTED).join(","));
   }
 
   const qStr = qs.toString();

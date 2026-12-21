@@ -14,8 +14,10 @@ import { buildBlueprintLayout } from "../blueprint";
 import { buildHashRoute, parseHashRoute } from "../urlState";
 import { buildCompareItems } from "../compare";
 import {
+  buildSelectedCsv,
   calcStorageBudget,
   DEFAULT_HW,
+  fmtGB,
   fmtTB,
   fmtTbAsTiB,
   fmtTiB,
@@ -217,6 +219,48 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
     expect(over.isOver).toBe(true);
     expect(over.isWarn).toBe(false);
     expect(over.remainingTb).toBeCloseTo(-1.0, 4);
+  });
+
+  it("enforces domain filters in stacks, blocks incompatible engines, formats tiny datasets, sanitizes CSV, and preserves custom URL state", () => {
+    // 1) Recommended stacks strictly obey selected domain filters
+    for (const dom of ["coding", "cyber"] as const) {
+      const filteredStacks = buildRecommendedStacks(allRows, DEFAULT_HW, new Set([dom]), taxonomy);
+      for (const st of filteredStacks) {
+        for (const item of st.items) {
+          expect(item.r.inf.domains || []).toContain(dom);
+        }
+      }
+    }
+
+    // 2) Incompatible Blackwell-only engine (basalt) cannot be forced on Ada
+    const gptOss = rowsById["1_38"] || runnableRows.find((r) => r.inf.role === "llm_moe")!;
+    const adaCfg = resolveWorkbenchConfig(
+      gptOss,
+      DEFAULT_HW, // plat: "ada"
+      { wbScenario: "my_rig", wbEngine: "basalt", wbQuantId: null, wbKv: null, wbSpec: null, wbAttn: "auto", wbPromptLen: 8192 },
+      taxonomy,
+    )!;
+    expect(adaCfg.engineId).not.toBe("basalt");
+    expect(adaCfg.engine.platforms).toContain("ada");
+    expect(adaCfg.quantCompatEngines).not.toContain("basalt");
+
+    // 3) Tiny positive datasets never display as "0.000", and CSV neutralizes formula injection
+    expect(fmtGB(0.00002, true)).toBe("0.00002");
+    expect(fmtGB(0.00045, true)).toBe("0.00045");
+    const csv = buildSelectedCsv([
+      { ...gptOss, model: "=HYPERLINK(\"http://evil\")", note: "+1+1" },
+    ]);
+    expect(csv).toContain("'=HYPERLINK");
+    expect(csv).toContain("'+1+1");
+
+    // 4) URL state preserves manual ctx & mode overrides on top of a preset
+    const customPresetHw = { ...HW_PRESET_BY_ID["rtx24"].hw, ctx: 131072, mode: "quality" as const };
+    const hash = buildHashRoute({ view: "rec", hw: customPresetHw, selectedIds: [gptOss.id] });
+    const parsed = parseHashRoute(hash, rowsById);
+    expect(parsed.hwPresetId).toBe("rtx24");
+    expect(parsed.hwPatch?.ctx).toBe(131072);
+    expect(parsed.hwPatch?.mode).toBe("quality");
+    expect(parsed.selectedIds).toEqual([gptOss.id]);
   });
 
   it("passes strict zero-privacy-leak & zero-hardware-probing gates (dot and bracket notation)", () => {

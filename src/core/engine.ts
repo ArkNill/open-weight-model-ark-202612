@@ -1204,9 +1204,11 @@ export function resolveWorkbenchConfig(
 
   const simBudget = getHwBudget(simHw);
   const needsOffload = simBudget.isCpuOnly || quantObj.wGb + (inf.mmproj_gb || 0) + 1.5 > simBudget.usableVram;
+  const platCompatEngines = quantCompatEngines.filter((eid) => Boolean(tax.engines[eid]?.platforms.includes(simHw.plat)));
+  const effectiveCompatEngines = platCompatEngines.length > 0 ? platCompatEngines : quantCompatEngines;
   let engineId = rawEngId;
-  if (!wbState.wbEngine && !quantCompatEngines.includes(engineId)) {
-    engineId = pickBestEngineForQuant(quantCompatEngines, simHw.plat, needsOffload, tax);
+  if (!effectiveCompatEngines.includes(engineId)) {
+    engineId = pickBestEngineForQuant(effectiveCompatEngines, simHw.plat, needsOffload, tax);
   }
   const engine = tax.engines[engineId] || tax.engines.llamacpp;
 
@@ -1236,7 +1238,7 @@ export function resolveWorkbenchConfig(
     engine,
     quant: quantObj,
     quantQuality: getQuantQualityInfo(quantObj.bpw, quantObj.fmt, inf.is_moe),
-    quantCompatEngines,
+    quantCompatEngines: effectiveCompatEngines,
     quantHf: getQuantHfSearchInfo(row, quantObj),
     quantWarn: getQuantHwWarning(quantObj, simHw),
     allCands,
@@ -1260,6 +1262,11 @@ export function buildRecommendedStacks(
   const runnable = allRows.filter((r) => r.inf?.runnable);
   const evals = runnable.map((r) => ({ r, ev: evaluateModel(r, hw, tax) }));
   const domActive = (id: string) => domSet.has("all") || domSet.has(id);
+  const matchesDomain = (r: CatalogRow) => {
+    if (domSet.has("all")) return true;
+    const rDoms = r.inf.domains || [];
+    return rDoms.some((d) => domSet.has(d));
+  };
 
   type Entry = { r: CatalogRow; ev: EvalResult };
   const pickSlot = (
@@ -1267,7 +1274,7 @@ export function buildRecommendedStacks(
     sortFn: (a: Entry, b: Entry) => number,
     usedIds: Set<string>,
   ) => {
-    const pool = evals.filter(({ r, ev }) => !usedIds.has(r.id) && filterFn(r, ev));
+    const pool = evals.filter(({ r, ev }) => !usedIds.has(r.id) && matchesDomain(r) && filterFn(r, ev));
     pool.sort(sortFn);
     return pool[0] || null;
   };

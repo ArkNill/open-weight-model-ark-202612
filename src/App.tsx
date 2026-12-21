@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { loadArkData } from "@core/dataLoader";
 import { countRunnableForHw } from "@core/engine";
-import { calcStorageBudget, DEFAULT_HW, fmtGB, fmtTB, fmtTbAsTiB, fmtTiB } from "@core/presets";
-import { buildHashRoute, parseHashRoute } from "@core/urlState";
+import { buildSelectedCsv, calcStorageBudget, DEFAULT_HW, fmtGB, fmtTB, fmtTbAsTiB, fmtTiB } from "@core/presets";
+import { buildHashRoute, MAX_URL_SELECTED, parseHashRoute } from "@core/urlState";
 import type {
   CatalogRow,
   CatalogV3,
@@ -209,11 +209,15 @@ export const App: React.FC = () => {
       wbSubTab,
       wbOverrides,
       compareSlugs: view === "compare" ? compareSlugs : undefined,
-      selectedIds: selected.size > 0 && view === "summary" ? [...selected] : undefined,
+      selectedIds: selected.size > 0 ? [...selected] : undefined,
     });
     const fullUrl = `${window.location.origin}${window.location.pathname}${hash}`;
+    const truncNote =
+      selected.size > MAX_URL_SELECTED
+        ? ` (URL 길이 제한으로 선택 항목은 최대 ${MAX_URL_SELECTED}종까지만 포함됩니다)`
+        : "";
     navigator.clipboard?.writeText(fullUrl).then(
-      () => notify("현재 상태 딥링크 URL을 복사했습니다!"),
+      () => notify(`현재 상태 딥링크 URL을 복사했습니다!${truncNote}`),
       () => notify("URL 복사에 실패했습니다."),
     );
   }, [view, hw, wbSlug, wbSubTab, wbOverrides, compareSlugs, selected, notify]);
@@ -231,6 +235,22 @@ export const App: React.FC = () => {
   const selRows = useMemo(() => allRows.filter((r) => selected.has(r.id)), [allRows, selected]);
   const selGb = useMemo(() => selRows.reduce((s, r) => s + r.orig_gb, 0), [selRows]);
   const storageBudget = useMemo(() => calcStorageBudget(selGb, targetTb), [selGb, targetTb]);
+
+  const exportSelectedCsv = useCallback(() => {
+    if (selRows.length === 0) {
+      notify("먼저 CSV로 내보낼 모델을 체크해 주세요.");
+      return;
+    }
+    const csv = buildSelectedCsv(selRows);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `open-weight-model-ark-selected-${selRows.length}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    notify(`선택 ${selRows.length}종을 CSV로 내보냈습니다.`);
+  }, [selRows, notify]);
 
   if (error) {
     return <div className="p-8 text-center text-sm text-[var(--err)]">데이터 로드 오류: {error}</div>;
@@ -460,6 +480,13 @@ export const App: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={exportSelectedCsv}
+              className="rounded-lg border border-[var(--border)] px-2.5 py-1 font-semibold hover:bg-[var(--surface2)]"
+            >
+              📄 선택 CSV
+            </button>
             <button
               type="button"
               onClick={() => setOnlySelected((v) => !v)}
