@@ -1,0 +1,22 @@
+# Open-Weight Model Ark (2026-12)
+
+> Static public archive & hardware-fit workbench: 434 items (327 runnable models; 50.92 TB / 50,921.73 GB original weights). 100% client-side, click-based PC selector (zero browser probing).
+
+License: MITNC-1.0 (LicenseRef-MITNC-1.0; see Section 2) — https://arknill.github.io/open-weight-model-ark-202612/LICENSE.txt (upstream weights/datasets keep their own licenses).
+Crawler Policy: https://arknill.github.io/open-weight-model-ark-202612/robots.txt (Anthropic crawlers disallowed). Speed numbers are Roofline estimates, not live benchmarks.
+
+## Endpoints
+- Web App: https://arknill.github.io/open-weight-model-ark-202612/
+- GitHub: https://github.com/ArkNill/open-weight-model-ark-202612
+- Compact JSONL (434 rows, LLM/agent default): https://arknill.github.io/open-weight-model-ark-202612/data/llms-catalog.jsonl
+- Full Catalog: https://arknill.github.io/open-weight-model-ark-202612/data/catalog.json
+- Index JSON: https://arknill.github.io/open-weight-model-ark-202612/data/catalog-index.json
+- Taxonomy (13 engines, 41 families, 43 hw): https://arknill.github.io/open-weight-model-ark-202612/data/taxonomy.json
+- Manifest & Hashes: https://arknill.github.io/open-weight-model-ark-202612/data/manifest.json
+- Catalog Schema: https://arknill.github.io/open-weight-model-ark-202612/schemas/catalog.schema.json
+- Taxonomy Schema: https://arknill.github.io/open-weight-model-ark-202612/schemas/taxonomy.schema.json
+
+## Key Fields (llms-catalog.jsonl)
+- `id` (join key), `slug` (`#/wb/<slug>`), `sheet` (`s1`-`s4`), `model`, `mod` (6 modalities)
+- `orig_gb` (decimal GB), `prec`, `lic` (upstream tag), `link_url`
+- `inf`: `{runnable, role}` + optional `params_b`, `active_b`, `max_ctx_k` (K tokens), `is_moe`

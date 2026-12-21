@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { computeSafePromptForOutput, estimateCompletionTime } from "@core/perf";
 import { fmtCtx, fmtNum, fmtSecMs } from "@core/presets";
 import type { CompareOutputTokens, PerfLlmResult } from "@core/types";
+import { useLocale } from "../i18n";
 
 interface Props {
   perf: PerfLlmResult;
@@ -22,6 +23,7 @@ export const CompletionMeter: React.FC<Props> = ({
   onChangeOutTokens,
   modelMaxK,
 }) => {
+  const { locale, t } = useLocale();
   const [internalOut, setInternalOut] = useState<CompareOutputTokens>(outTokens ?? 128);
   const isControlled = outTokens !== undefined && onChangeOutTokens !== undefined;
   const activeOut: CompareOutputTokens = isControlled ? outTokens : internalOut;
@@ -36,6 +38,7 @@ export const CompletionMeter: React.FC<Props> = ({
 
   const est = estimateCompletionTime(perf, activeOut, ctx);
   const isExactMultipleOf1024 = est.promptLen > 0 && est.promptLen % 1024 === 0;
+  const tokUnit = locale === "en" ? "tok" : "토큰";
 
   if (!est.fitsContext) {
     const exactSafe = computeSafePromptForOutput(ctx, modelMaxK || 128, activeOut);
@@ -44,9 +47,25 @@ export const CompletionMeter: React.FC<Props> = ({
       <div className="rounded-xl border border-[var(--warn)]/40 bg-[var(--surface2)] p-3 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
-            <span className="font-extrabold text-[var(--warn)]">⚠️ 출력 공간 부족 (문맥 초과)</span>
+            <span className="font-extrabold text-[var(--warn)]">
+              {locale === "en"
+                ? `⚠️ ${t("meterExceedsCtx", { n: est.overflowTokens.toLocaleString() })}`
+                : "⚠️ 출력 공간 부족 (문맥 초과)"}
+            </span>
             <p className="mt-0.5 text-2xs text-[var(--muted)] tabular-nums">
-              {isExactMultipleOf1024 ? (
+              {locale === "en" ? (
+                isExactMultipleOf1024 ? (
+                  <>
+                    Current prompt ({fmtCtx(est.promptLen)}) + output ({activeOut} tok) exceeds the scenario context
+                    limit ({fmtCtx(est.ctx)}) by {est.overflowTokens.toLocaleString()} tokens.
+                  </>
+                ) : (
+                  <>
+                    Prompt {est.promptLen.toLocaleString()} + output {activeOut} / limit {est.ctx.toLocaleString()} (+
+                    {est.overflowTokens.toLocaleString()} tok over)
+                  </>
+                )
+              ) : isExactMultipleOf1024 ? (
                 <>
                   현재 입력({fmtCtx(est.promptLen)}) + 출력({activeOut}토큰)이 시나리오 문맥 상한({fmtCtx(est.ctx)})을{" "}
                   {est.overflowTokens.toLocaleString()}토큰 초과합니다.
@@ -73,7 +92,7 @@ export const CompletionMeter: React.FC<Props> = ({
                       : "border-[var(--border)] bg-[var(--surface)]"
                   }`}
                 >
-                  {n}토큰
+                  {locale === "en" ? `${n} ${tokUnit}` : `${n}${tokUnit}`}
                 </button>
               ))}
             </div>
@@ -83,7 +102,9 @@ export const CompletionMeter: React.FC<Props> = ({
                 onClick={() => onSelectSafePrompt(exactSafe)}
                 className="rounded-lg bg-[var(--accent)] px-2.5 py-1 text-xs font-bold text-[var(--on-accent)] tabular-nums hover:opacity-90"
               >
-                답변 {activeOut} 확보 · 입력 {exactSafe.toLocaleString()}으로
+                {locale === "en"
+                  ? `Reserve ${activeOut} out · Set prompt ${exactSafe.toLocaleString()}`
+                  : `답변 ${activeOut} 확보 · 입력 ${exactSafe.toLocaleString()}으로`}
               </button>
             )}
             {onSelectSafePrompt && showSecondary2k && (
@@ -92,7 +113,7 @@ export const CompletionMeter: React.FC<Props> = ({
                 onClick={() => onSelectSafePrompt(2048)}
                 className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-semibold hover:border-[var(--accent)]"
               >
-                입력 2K로 보기
+                {locale === "en" ? "View at 2K prompt" : "입력 2K로 보기"}
               </button>
             )}
           </div>
@@ -103,17 +124,28 @@ export const CompletionMeter: React.FC<Props> = ({
 
   const ttftPct = est.totalSec > 0 ? (est.ttftSec / est.totalSec) * 100 : 50;
   const decPct = Math.max(0, 100 - ttftPct);
+  const totalLabel = fmtSecMs(est.totalSec, locale);
+  const rangeMinLabel = fmtSecMs(est.totalRange[0], locale);
+  const rangeMaxLabel = fmtSecMs(est.totalRange[1], locale);
+  const ttftLabel = fmtSecMs(est.ttftSec, locale);
+  const decLabel = fmtSecMs(est.decodeSec, locale);
 
   return (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-extrabold">⏱️ 체감 완료 시간 (TTFT + {activeOut}토큰 응답)</span>
+          <span className="font-extrabold">
+            {locale === "en"
+              ? `⏱️ ${t("meterTitle")} (TTFT + ${activeOut} tok)`
+              : `⏱️ ${t("meterTitle")} (TTFT + ${activeOut}토큰 응답)`}
+          </span>
           <span className="font-mono text-sm font-extrabold text-[var(--ok)] tabular-nums">
-            약 {fmtSecMs(est.totalSec)}
+            {locale === "en" ? `~${totalLabel}` : `약 ${totalLabel}`}
           </span>
           <span className="text-2xs text-[var(--muted)] tabular-nums">
-            (추정 범위 {fmtSecMs(est.totalRange[0])} ~ {fmtSecMs(est.totalRange[1])})
+            {locale === "en"
+              ? `(est. ${rangeMinLabel} – ${rangeMaxLabel})`
+              : `(추정 범위 ${rangeMinLabel} ~ ${rangeMaxLabel})`}
           </span>
         </div>
         <div className="flex items-center gap-1">
@@ -129,7 +161,7 @@ export const CompletionMeter: React.FC<Props> = ({
                   : "border-[var(--border)] bg-[var(--surface)]"
               }`}
             >
-              {n}토큰
+              {locale === "en" ? `${n} ${tokUnit}` : `${n}${tokUnit}`}
             </button>
           ))}
         </div>
@@ -139,15 +171,27 @@ export const CompletionMeter: React.FC<Props> = ({
       <div
         className="mt-2 flex h-3.5 w-full overflow-hidden rounded-full bg-[var(--surface)]"
         role="img"
-        aria-label={`첫 응답 대기 ${fmtSecMs(est.ttftSec)}, 이후 생성 ${fmtSecMs(est.decodeSec)}, 총 ${fmtSecMs(est.totalSec)}`}
+        aria-label={
+          locale === "en"
+            ? `First token wait ${ttftLabel}, decode ${decLabel}, total ${totalLabel}`
+            : `첫 응답 대기 ${ttftLabel}, 이후 생성 ${decLabel}, 총 ${totalLabel}`
+        }
       >
         <div
           style={{ width: `${ttftPct.toFixed(1)}%`, background: "var(--warn)" }}
-          title={`첫 토큰 대기(TTFT): ${fmtSecMs(est.ttftSec)} (${ttftPct.toFixed(0)}%)`}
+          title={
+            locale === "en"
+              ? `First token wait (TTFT): ${ttftLabel} (${ttftPct.toFixed(0)}%)`
+              : `첫 토큰 대기(TTFT): ${ttftLabel} (${ttftPct.toFixed(0)}%)`
+          }
         />
         <div
           style={{ width: `${decPct.toFixed(1)}%`, background: "var(--ok)" }}
-          title={`나머지 ${activeOut - 1}토큰 생성: ${fmtSecMs(est.decodeSec)} (${decPct.toFixed(0)}%)`}
+          title={
+            locale === "en"
+              ? `Remaining ${activeOut - 1} tokens decode: ${decLabel} (${decPct.toFixed(0)}%)`
+              : `나머지 ${activeOut - 1}토큰 생성: ${decLabel} (${decPct.toFixed(0)}%)`
+          }
         />
       </div>
 
@@ -155,16 +199,29 @@ export const CompletionMeter: React.FC<Props> = ({
         <div className="flex flex-wrap items-center gap-3">
           <span>
             <span className="mr-1 inline-block h-2 w-2 rounded-xs" style={{ background: "var(--warn)" }} />
-            첫 응답 대기(TTFT) <strong className="text-[var(--text)]">{fmtSecMs(est.ttftSec)}</strong> ({ttftPct.toFixed(0)}%)
+            {locale === "en" ? "First token (TTFT)" : "첫 응답 대기(TTFT)"}{" "}
+            <strong className="text-[var(--text)]">{ttftLabel}</strong> ({ttftPct.toFixed(0)}%)
           </span>
           <span>
             <span className="mr-1 inline-block h-2 w-2 rounded-xs" style={{ background: "var(--ok)" }} />
-            생성({activeOut - 1}토큰 · {fmtNum(perf.decodeTps)} tok/s){" "}
-            <strong className="text-[var(--text)]">{fmtSecMs(est.decodeSec)}</strong> ({decPct.toFixed(0)}%)
+            {locale === "en"
+              ? `Decode (${activeOut - 1} tok · ${fmtNum(perf.decodeTps)} tok/s)`
+              : `생성(${activeOut - 1}토큰 · ${fmtNum(perf.decodeTps)} tok/s)`}{" "}
+            <strong className="text-[var(--text)]">{decLabel}</strong> ({decPct.toFixed(0)}%)
           </span>
         </div>
         <span>
-          {isExactMultipleOf1024 ? (
+          {locale === "en" ? (
+            isExactMultipleOf1024 ? (
+              <>
+                Prompt {fmtCtx(est.promptLen)} · Ctx {fmtCtx(est.ctx)} · {engineName}
+              </>
+            ) : (
+              <>
+                Prompt {est.promptLen.toLocaleString()} + out {activeOut} / max {est.ctx.toLocaleString()} · {engineName}
+              </>
+            )
+          ) : isExactMultipleOf1024 ? (
             <>
               입력 {fmtCtx(est.promptLen)} · 문맥 {fmtCtx(est.ctx)} · {engineName}
             </>

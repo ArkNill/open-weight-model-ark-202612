@@ -7,12 +7,14 @@
  *   #/roadmap
  *   #/sheet/s1?sel=1_1,1_4
  */
+import { normalizeModFilter } from "./i18n";
 import { HW_PRESET_BY_ID, PLAT_BY_ID, activePresetId } from "./presets";
 import type {
   CatalogRow,
   CompareOutputTokens,
   ComparePromptLen,
   HwSpec,
+  Locale,
   ModeId,
   PlatformId,
   RecFitFilter,
@@ -161,7 +163,7 @@ export function parseHashRoute(hashStr: string, rowsById: Record<string, Catalog
 
   if (isCatalogRoute) {
     if (qs.get("q")) out.catalogQuery = qs.get("q") || undefined;
-    if (qs.get("mod")) out.catalogMod = qs.get("mod") || undefined;
+    if (qs.get("mod")) out.catalogMod = normalizeModFilter(qs.get("mod"));
     const rawArches = qs
       .getAll("arch")
       .flatMap((v) => v.split(","))
@@ -215,13 +217,15 @@ export function buildHashRoute(params: {
   let path = "/";
   const appendCatalogParams = () => {
     if (params.catalogQuery) qs.set("q", params.catalogQuery);
-    if (params.catalogMod && params.catalogMod !== "전체") qs.set("mod", params.catalogMod);
+    if (params.catalogMod && params.catalogMod !== "all" && params.catalogMod !== "전체") {
+      qs.set("mod", params.catalogMod);
+    }
     const arches = (params.catalogArches || [])
       .map((s) => s.trim())
-      .filter((s) => Boolean(s) && s !== "전체");
+      .filter((s) => Boolean(s) && s !== "all" && s !== "전체");
     if (arches.length > 0) {
       for (const a of Array.from(new Set(arches))) qs.append("arch", a);
-    } else if (params.catalogArch && params.catalogArch !== "전체") {
+    } else if (params.catalogArch && params.catalogArch !== "all" && params.catalogArch !== "전체") {
       qs.set("arch", params.catalogArch);
     }
   };
@@ -264,8 +268,12 @@ export function buildHashRoute(params: {
       if (params.hw.ctx !== baseHw.ctx) qs.set("ctx", String(params.hw.ctx));
       if (params.hw.mode !== baseHw.mode) qs.set("mode", params.hw.mode);
     } else {
+      const platInfo = PLAT_BY_ID[params.hw.plat];
+      const serVram = platInfo?.unified
+        ? Math.min(512, Math.round(params.hw.ram / Math.max(1, params.hw.gpus || 1)))
+        : params.hw.vram;
       qs.set("plat", params.hw.plat);
-      qs.set("vram", String(params.hw.vram));
+      qs.set("vram", String(serVram));
       qs.set("gpus", String(params.hw.gpus));
       qs.set("ram", String(params.hw.ram));
       qs.set("ctx", String(params.hw.ctx));
@@ -281,4 +289,15 @@ export function buildHashRoute(params: {
 
   const qStr = qs.toString();
   return qStr ? `#${path}?${qStr}` : `#${path}`;
+}
+
+/** Build full shareable URL preserving ?lang=en when locale is EN (omits query for default KO) */
+export function buildFullShareUrl(hash: string, locale: Locale = "ko"): string {
+  const normHash = hash.startsWith("#") ? hash : `#${hash}`;
+  const langQuery = locale === "en" ? "?lang=en" : "";
+  if (typeof window !== "undefined") {
+    const base = `${window.location.origin}${window.location.pathname}`;
+    return `${base}${langQuery}${normHash}`;
+  }
+  return `${langQuery}${normHash}`;
 }

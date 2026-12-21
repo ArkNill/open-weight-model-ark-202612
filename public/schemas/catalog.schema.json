@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arknill.github.io/open-weight-model-ark-202612/schemas/catalog.schema.json",
+  "title": "Open-Weight Model Ark Public Catalog v3",
+  "type": "object",
+  "required": ["schemaVersion", "generatedAt", "xlsxName", "stats", "sheets"],
+  "properties": {
+    "schemaVersion": { "type": "string", "const": "3.0.0" },
+    "generatedAt": { "type": "string" },
+    "xlsxName": { "type": "string", "pattern": "^OPEN-WEIGHT-MODEL-ARK-[0-9]{8}\\.xlsx$" },
+    "stats": {
+      "type": "object",
+      "required": ["totalItems", "runnableItems", "totalOrigGb", "sheetCounts", "modalityCounts"],
+      "properties": {
+        "totalItems": { "type": "integer", "minimum": 1 },
+        "runnableItems": { "type": "integer", "minimum": 1 },
+        "totalOrigGb": { "type": "number", "minimum": 0 },
+        "sheetCounts": { "type": "object" },
+        "modalityCounts": { "type": "object" }
+      }
+    },
+    "sheets": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": ["key", "name", "label", "icon", "desc", "rows"],
+        "properties": {
+          "key": { "type": "string", "enum": ["s1", "s2", "s3", "s4"] },
+          "name": { "type": "string" },
+          "label": { "type": "string" },
+          "icon": { "type": "string" },
+          "desc": { "type": "string" },
+          "rows": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/catalogRow" }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "fixedQuant": {
+      "type": "object",
+      "required": ["arch", "fmt", "gb", "label"],
+      "properties": {
+        "arch": { "type": "string" },
+        "fmt": { "type": "string" },
+        "gb": { "type": "number", "minimum": 0 },
+        "label": { "type": "string" }
+      }
+    },
+    "inferenceMeta": {
+      "type": "object",
+      "required": ["runnable", "role"],
+      "properties": {
+        "runnable": { "type": "boolean" },
+        "role": {
+          "type": "string",
+          "enum": [
+            "audio_asr", "audio_music", "audio_omni", "audio_s2s", "audio_sfx", "audio_tts", "audio_vc",
+            "bio_science", "dataset", "gen_3d", "helper", "img_dit",
+            "llm_dense", "llm_dllm", "llm_moe", "lora", "math_prover",
+            "rag_embed", "rag_rerank", "vid_avatar", "vid_dit", "vid_sr",
+            "vision_geo", "vla_robot", "vlm_gui", "vlm_ocr", "world_model"
+          ]
+        },
+        "domains": { "type": "array", "items": { "type": "string" } },
+        "params_b": { "type": "number", "minimum": 0 },
+        "active_b": { "type": "number", "minimum": 0 },
+        "bf16_eq_gb": { "type": "number", "minimum": 0 },
+        "native_gb": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+        "te_gb": { "type": "number", "minimum": 0 },
+        "mmproj_gb": { "type": "number", "minimum": 0 },
+        "is_moe": { "type": "boolean" },
+        "is_vlm": { "type": "boolean" },
+        "max_native": { "type": "string" },
+        "fixed_quant": { "anyOf": [{ "$ref": "#/$defs/fixedQuant" }, { "type": "null" }] },
+        "kv_mb": { "type": "integer", "minimum": 0 },
+        "tier": { "type": "integer", "minimum": 0 },
+        "note_hint": { "type": "string" },
+        "max_ctx_k": { "type": "integer", "minimum": 0 },
+        "bases": { "type": "array", "items": { "type": "string" } },
+        "base_hint": { "type": "string" }
+      }
+    },
+    "archRef": {
+      "type": "object",
+      "properties": {
+        "family": { "type": ["string", "null"] },
+        "layers": { "type": ["integer", "string"] },
+        "experts": { "type": "string" },
+        "ctxK": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "catalogRow": {
+      "type": "object",
+      "required": ["id", "slug", "no", "cat", "model", "mod", "sub", "link_txt", "link_url", "orig_gb", "prec", "p_grp", "lic", "note", "inf", "arch"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+        "no": { "type": "integer", "minimum": 1 },
+        "cat": { "type": "string" },
+        "model": { "type": "string", "minLength": 1 },
+        "mod": { "type": "string", "enum": ["3D/비전", "과학/바이오", "멀티모달", "음성", "이미지/영상", "텍스트"] },
+        "sub": { "type": "string" },
+        "link_txt": { "type": "string" },
+        "link_url": { "type": "string", "pattern": "^https://" },
+        "orig_gb": { "type": "number", "minimum": 0 },
+        "prec": { "type": "string" },
+        "p_grp": { "type": "string", "enum": ["bf16", "compound", "dataset", "native", "unreleased"] },
+        "lic": { "type": "string" },
+        "note": { "type": "string" },
+        "inf": { "$ref": "#/$defs/inferenceMeta" },
+        "arch": { "$ref": "#/$defs/archRef" }
+      }
+    }
+  }
+}

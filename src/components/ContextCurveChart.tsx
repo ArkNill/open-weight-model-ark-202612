@@ -2,14 +2,9 @@ import React, { useMemo, useState } from "react";
 import { NVME_SPILL_THRESHOLD_GB, computeNiceAxis, detectContextCliffs } from "@core/perf";
 import { fmtNum, fmtSecMs } from "@core/presets";
 import type { ContextCurvePoint } from "@core/types";
+import { useLocale } from "../i18n";
 
 type CurveMetric = "decode" | "ttft" | "mem";
-
-const METRIC_OPTS: { id: CurveMetric; label: string }[] = [
-  { id: "decode", label: "Decode (tok/s)" },
-  { id: "ttft", label: "TTFT 지연 (초)" },
-  { id: "mem", label: "메모리 적재 (GB)" },
-];
 
 function pointTotalMemGb(p: ContextCurvePoint): number {
   return Number((p.vramUsedGb + p.ramOffloadGb + p.ssdSpillGb).toFixed(2));
@@ -28,6 +23,7 @@ interface Props {
 }
 
 export const ContextCurveChart: React.FC<Props> = ({ points, activePromptLen, onSelectPromptLen }) => {
+  const { locale, t } = useLocale();
   const [metric, setMetric] = useState<CurveMetric>("decode");
   const cliffs = useMemo(() => detectContextCliffs(points), [points]);
   const maxVal = useMemo(
@@ -37,6 +33,12 @@ export const ContextCurveChart: React.FC<Props> = ({ points, activePromptLen, on
   const axis = useMemo(() => computeNiceAxis(maxVal, 4), [maxVal]);
 
   if (points.length < 2) return null;
+
+  const metricOpts: { id: CurveMetric; label: string }[] = [
+    { id: "decode", label: "Decode (tok/s)" },
+    { id: "ttft", label: locale === "en" ? "TTFT Latency (s)" : "TTFT 지연 (초)" },
+    { id: "mem", label: locale === "en" ? "Memory Load (GB)" : "메모리 적재 (GB)" },
+  ];
 
   const w = 680;
   const h = 215;
@@ -77,26 +79,45 @@ export const ContextCurveChart: React.FC<Props> = ({ points, activePromptLen, on
   };
 
   const fmtStepChipVal = (p: ContextCurvePoint) => {
-    if (metric === "ttft") return fmtSecMs(p.ttftSec);
+    if (metric === "ttft") return fmtSecMs(p.ttftSec, locale);
     if (metric === "mem") return `${fmtNum(pointTotalMemGb(p), 1)}G`;
     return `${fmtNum(p.decodeTps)}/s`;
   };
 
   const chartTitle =
     metric === "ttft"
-      ? "⏱️ 입력 단계별 첫 토큰 지연(TTFT) 곡선 (낮을수록 빠름)"
+      ? locale === "en"
+        ? "⏱️ First-Token Latency (TTFT) by Prompt Length (Lower is Faster)"
+        : "⏱️ 입력 단계별 첫 토큰 지연(TTFT) 곡선 (낮을수록 빠름)"
       : metric === "mem"
-        ? "🧱 입력 단계별 총 메모리 적재 곡선 (VRAM+RAM+NVMe GB)"
-        : "📈 입력 단계별 Decode 속도 & 오프로드 절벽 곡선 (Context-Cliff)";
+        ? locale === "en"
+          ? "🧱 Total Memory Load by Prompt Length (VRAM + RAM + NVMe GB)"
+          : "🧱 입력 단계별 총 메모리 적재 곡선 (VRAM+RAM+NVMe GB)"
+        : `📈 ${t("curveTitle")} (Context-Cliff)`;
 
   const chartAriaLabel =
     metric === "ttft"
-      ? "입력 단계별 TTFT 지연(초) 곡선"
+      ? locale === "en"
+        ? "TTFT latency curve by prompt length"
+        : "입력 단계별 TTFT 지연(초) 곡선"
       : metric === "mem"
-        ? "입력 단계별 메모리 적재(GB) 곡선"
-        : "입력 단계별 Decode 속도 곡선";
+        ? locale === "en"
+          ? "Memory load curve by prompt length"
+          : "입력 단계별 메모리 적재(GB) 곡선"
+        : locale === "en"
+          ? "Decode throughput curve by prompt length"
+          : "입력 단계별 Decode 속도 곡선";
 
-  const yUnitLabel = metric === "ttft" ? "초 (낮을수록 빠름)" : metric === "mem" ? "총 적재 (GB)" : "tok/s";
+  const yUnitLabel =
+    metric === "ttft"
+      ? locale === "en"
+        ? "sec (lower is faster)"
+        : "초 (낮을수록 빠름)"
+      : metric === "mem"
+        ? locale === "en"
+          ? "Total Load (GB)"
+          : "총 적재 (GB)"
+        : "tok/s";
   const lineColor = metric === "ttft" ? "var(--warn)" : "var(--accent)";
   const areaColor = metric === "ttft" ? "rgba(245, 158, 11, 0.13)" : "rgba(96, 165, 250, 0.14)";
 
@@ -106,16 +127,18 @@ export const ContextCurveChart: React.FC<Props> = ({ points, activePromptLen, on
         <div className="min-w-0">
           <h4 className="text-sm font-bold">{chartTitle}</h4>
           <p className="text-xs text-[var(--muted)]">
-            단계 포인트나 아래 버튼을 클릭하면 해당 입력 길이(Prompt Length)의 적재 막대와 체감 완료 시간이 즉시 연동됩니다.
+            {locale === "en"
+              ? "Click any point or step button below to sync the memory stack bar and completion meter for that prompt length."
+              : "단계 포인트나 아래 버튼을 클릭하면 해당 입력 길이(Prompt Length)의 적재 막대와 체감 완료 시간이 즉시 연동됩니다."}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div
             className="inline-flex flex-wrap rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-0.5 text-2xs"
             role="group"
-            aria-label="차트 지표 전환"
+            aria-label={locale === "en" ? "Switch chart metric" : "차트 지표 전환"}
           >
-            {METRIC_OPTS.map((opt) => (
+            {metricOpts.map((opt) => (
               <button
                 key={opt.id}
                 type="button"
@@ -133,13 +156,16 @@ export const ContextCurveChart: React.FC<Props> = ({ points, activePromptLen, on
           </div>
           <div className="flex flex-wrap items-center gap-2.5 text-2xs text-[var(--muted)]">
             <span className="inline-flex items-center gap-1">
-              <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: "var(--ok)" }} />풀 VRAM
+              <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: "var(--ok)" }} />
+              {locale === "en" ? t("fullVram") : "풀 VRAM"}
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: "var(--warn)" }} />RAM 오프로드
+              <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: "var(--warn)" }} />
+              {t("memRamOffload")}
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: "var(--err)" }} />NVMe 스필
+              <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: "var(--err)" }} />
+              {t("memNvmeSpill")}
             </span>
           </div>
         </div>
@@ -147,7 +173,9 @@ export const ContextCurveChart: React.FC<Props> = ({ points, activePromptLen, on
 
       {/* v3.3 One-Click Cliff Jump Bar */}
       <div className="mb-2.5 flex flex-wrap items-center gap-1.5 rounded-lg border border-[var(--border)]/70 bg-[var(--surface2)]/60 px-2.5 py-1.5 text-2xs">
-        <span className="font-bold text-[var(--muted)]">⚡ 절벽 점프:</span>
+        <span className="font-bold text-[var(--muted)]">
+          {locale === "en" ? "⚡ Cliff Jump:" : "⚡ 절벽 점프:"}
+        </span>
         {cliffs.lastFullVram ? (
           <button
             type="button"
@@ -158,11 +186,15 @@ export const ContextCurveChart: React.FC<Props> = ({ points, activePromptLen, on
                 : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--ok)]"
             }`}
           >
-            🟢 마지막 풀 VRAM ({cliffs.lastFullVram.label})
+            {locale === "en"
+              ? `🟢 Last Full VRAM (${cliffs.lastFullVram.label})`
+              : `🟢 마지막 풀 VRAM (${cliffs.lastFullVram.label})`}
           </button>
         ) : (
           <span className="rounded-md bg-[var(--surface)] px-2 py-0.5 text-[var(--muted)]">
-            2K부터 {cliffs.startsNvme ? "NVMe 스필" : "RAM 오프로드"} 시작
+            {locale === "en"
+              ? `${cliffs.startsNvme ? "NVMe spill" : "RAM offload"} starts from 2K`
+              : `2K부터 ${cliffs.startsNvme ? "NVMe 스필" : "RAM 오프로드"} 시작`}
           </span>
         )}
         {cliffs.firstRamCliff && (
@@ -175,7 +207,7 @@ export const ContextCurveChart: React.FC<Props> = ({ points, activePromptLen, on
                 : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--warn)]"
             }`}
           >
-            🟡 첫 RAM 절벽 ({cliffs.firstRamCliff.label}
+            {locale === "en" ? "🟡 First RAM Cliff" : "🟡 첫 RAM 절벽"} ({cliffs.firstRamCliff.label}
             {cliffs.ramDropPct !== null ? ` · -${cliffs.ramDropPct}%` : ""})
           </button>
         )}
@@ -189,12 +221,12 @@ export const ContextCurveChart: React.FC<Props> = ({ points, activePromptLen, on
                 : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--err)]"
             }`}
           >
-            🔴 첫 NVMe 절벽 ({cliffs.firstNvmeCliff.label}
+            {locale === "en" ? "🔴 First NVMe Cliff" : "🔴 첫 NVMe 절벽"} ({cliffs.firstNvmeCliff.label}
             {cliffs.nvmeDropPct !== null ? ` · -${cliffs.nvmeDropPct}%` : ""})
           </button>
         )}
         {!cliffs.firstRamCliff && !cliffs.firstNvmeCliff && cliffs.lastFullVram && (
-          <span className="font-semibold text-[var(--ok)]">전 구간 풀 VRAM 유지 (절벽 없음)</span>
+          <span className="font-semibold text-[var(--ok)]">{t("curveNoCliff")}</span>
         )}
       </div>
 
@@ -274,6 +306,11 @@ export const ContextCurveChart: React.FC<Props> = ({ points, activePromptLen, on
             const dotColor = p.ssdSpillGb > NVME_SPILL_THRESHOLD_GB ? "var(--err)" : p.isOffloaded ? "var(--warn)" : "var(--ok)";
             const lblAnchor = i === 0 ? "start" : i === points.length - 1 ? "end" : "middle";
             const lblX = i === 0 ? x + 4 : i === points.length - 1 ? x - 4 : x;
+            const ttftStr = fmtSecMs(p.ttftSec, locale);
+            const titleText =
+              locale === "en"
+                ? `${p.label} prompt · Decode ${fmtNum(p.decodeTps)} tok/s · TTFT ${ttftStr} · Total ${totalMem.toFixed(1)}G (VRAM ${p.vramUsedGb}G${p.ramOffloadGb > 0 ? ` + RAM ${p.ramOffloadGb}G` : ""}${p.ssdSpillGb > NVME_SPILL_THRESHOLD_GB ? ` + NVMe ${p.ssdSpillGb}G` : ""})`
+                : `${p.label} 입력 · Decode ${fmtNum(p.decodeTps)} tok/s · TTFT ${ttftStr} · 총 적재 ${totalMem.toFixed(1)}G (VRAM ${p.vramUsedGb}G${p.ramOffloadGb > 0 ? ` + RAM ${p.ramOffloadGb}G` : ""}${p.ssdSpillGb > NVME_SPILL_THRESHOLD_GB ? ` + NVMe ${p.ssdSpillGb}G` : ""})`;
             return (
               <g key={p.promptLen} className="cursor-pointer" onClick={() => onSelectPromptLen(p.promptLen)}>
                 {isSel && <circle cx={x} cy={y} r={9} fill={dotColor} opacity={0.25} />}
@@ -291,7 +328,7 @@ export const ContextCurveChart: React.FC<Props> = ({ points, activePromptLen, on
                 >
                   {p.label}
                 </text>
-                <title>{`${p.label} 입력 · Decode ${fmtNum(p.decodeTps)} tok/s · TTFT ${fmtSecMs(p.ttftSec)} · 총 적재 ${totalMem.toFixed(1)}G (VRAM ${p.vramUsedGb}G${p.ramOffloadGb > 0 ? ` + RAM ${p.ramOffloadGb}G` : ""}${p.ssdSpillGb > NVME_SPILL_THRESHOLD_GB ? ` + NVMe ${p.ssdSpillGb}G` : ""})`}</title>
+                <title>{titleText}</title>
               </g>
             );
           })}
@@ -300,7 +337,9 @@ export const ContextCurveChart: React.FC<Props> = ({ points, activePromptLen, on
 
       {/* Keyboard & Touch Accessible Step Selector Buttons */}
       <div className="mt-2 flex flex-wrap items-center gap-1 border-t border-[var(--border)] pt-2 text-2xs">
-        <span className="font-bold text-[var(--muted)]">입력 단계 선택:</span>
+        <span className="font-bold text-[var(--muted)]">
+          {locale === "en" ? "Prompt Step:" : "입력 단계 선택:"}
+        </span>
         {points.map((p) => {
           const isSel = p.promptLen === activePromptLen;
           return (

@@ -20,8 +20,9 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          "react-vendor": ["react", "react-dom"],
-          "table-vendor": ["@tanstack/react-table", "lucide-react", "zod"],
+          "react-vendor": ["react", "react-dom", "react-dom/client"],
+          "table-vendor": ["@tanstack/react-table"],
+          "zod-vendor": ["zod"],
         },
       },
     },

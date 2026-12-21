@@ -159,14 +159,14 @@ def render_table(rows: list[ContributorRow]) -> str:
     return "\n".join(lines)
 
 
-def upsert_contributor(
+def upsert_contributor_with_status(
     md_text: str,
     login: str,
     category: str,
     contribution: str,
     source_ref: str = "",
     date_str: str | None = None,
-) -> str:
+) -> tuple[str, bool]:
     if START_MARKER not in md_text or END_MARKER not in md_text:
         raise ValueError(f"Missing table markers ({START_MARKER} .. {END_MARKER})")
     s_idx = md_text.index(START_MARKER) + len(START_MARKER)
@@ -200,10 +200,14 @@ def upsert_contributor(
             break
 
     if found:
+        already_has_cat = clean_cat in found.categories
+        already_has_note = entry_note in found.notes
+        if already_has_cat and already_has_note:
+            return md_text, False
         found.login = clean_login
-        if clean_cat not in found.categories:
+        if not already_has_cat:
             found.categories.append(clean_cat)
-        if entry_note not in found.notes:
+        if not already_has_note:
             found.notes.append(entry_note)
         found.count += 1
         found.last_date = today
@@ -219,7 +223,29 @@ def upsert_contributor(
         )
 
     rendered = "\n" + render_table(rows) + "\n"
-    return md_text[:s_idx] + rendered + md_text[e_idx:]
+    new_md = md_text[:s_idx] + rendered + md_text[e_idx:]
+    if new_md == md_text:
+        return md_text, False
+    return new_md, True
+
+
+def upsert_contributor(
+    md_text: str,
+    login: str,
+    category: str,
+    contribution: str,
+    source_ref: str = "",
+    date_str: str | None = None,
+) -> str:
+    new_md, _ = upsert_contributor_with_status(
+        md_text,
+        login=login,
+        category=category,
+        contribution=contribution,
+        source_ref=source_ref,
+        date_str=date_str,
+    )
+    return new_md
 
 
 def write_github_output(path_str: str, kv: dict[str, str]) -> None:
@@ -254,7 +280,7 @@ def main() -> int:
 
         target = Path(args.file)
         old_md = target.read_text(encoding="utf-8")
-        new_md = upsert_contributor(
+        new_md, changed = upsert_contributor_with_status(
             old_md,
             login=login,
             category=args.category,
@@ -265,7 +291,7 @@ def main() -> int:
 
         if args.dry_run:
             print(new_md)
-        else:
+        elif changed:
             target.write_text(new_md, encoding="utf-8")
 
         clean_contrib = clean_inline_text(args.contribution, 100)
@@ -282,9 +308,11 @@ def main() -> int:
                     "category": clean_cat,
                     "contribution": clean_contrib,
                     "commit_title": commit_title,
+                    "changed": "true" if changed else "false",
                 },
             )
-        print(f"CREDIT OK: @{login} <{noreply_email}> | {clean_cat} | {clean_contrib}")
+        status_label = "CREDIT OK" if changed else "CREDIT UNCHANGED (idempotent)"
+        print(f"{status_label}: @{login} <{noreply_email}> | {clean_cat} | {clean_contrib}")
         return 0
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

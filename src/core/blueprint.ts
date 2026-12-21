@@ -1,5 +1,5 @@
 /* SVG Architecture Blueprint Pure Geometry & Stage Explanations (Zero HTML strings) */
-import type { ArchFamily, ArchStage } from "./types";
+import type { ArchFamily, ArchStage, Locale } from "./types";
 
 export interface StagePalette {
   fill: string;
@@ -130,7 +130,7 @@ export function buildBlueprintLayout(arch: ArchFamily | null): BlueprintLayout |
     let palette = basePal;
     let loopLabel: string | undefined;
     if (st.kind === "loop") {
-      const m = `${st.title} ${st.sub || ""}`.match(/(\d+)\s*[×x]|×\s*(\d+)|(\d+)\s*회/i);
+      const m = `${st.title} ${st.sub || ""}`.match(/(\d+)\s*[×x]|×\s*(\d+)|(\d+)\s*(?:회|times?)/i);
       const count = m ? m[1] || m[2] || m[3] : null;
       palette = { ...basePal, badge: count ? `${count}× LOOP` : "LOOP" };
       loopLabel = count ? `×${count} Loop Recurrence` : "Loop Recurrence";
@@ -157,7 +157,56 @@ export function buildBlueprintLayout(arch: ArchFamily | null): BlueprintLayout |
   return { totalW, totalH, gap, nodes };
 }
 
-export function stageImpactExplain(stage: ArchStage, arch: ArchFamily): { heading: string; body: string } {
+export function stageImpactExplain(
+  stage: ArchStage,
+  arch: ArchFamily,
+  locale: Locale = "ko",
+): { heading: string; body: string } {
+  if (locale === "en") {
+    switch (stage.kind) {
+      case "memory":
+        return {
+          heading: "Memory & Offload Impact",
+          body: `${stage.title} performs O(1) sparse row lookups per token, so placing it in host RAM or NVMe Direct I/O incurs a much gentler bandwidth penalty than dense weights.`,
+        };
+      case "mixer":
+        return {
+          heading: "KV Cache & Prefill Impact",
+          body: `Linear/SSM recurrent mixers (${stage.title}) maintain fixed-size state as context grows, achieving O(L) prefill and ultra-low KV footprint.`,
+        };
+      case "attn":
+        return {
+          heading: "Attention & Long-Range Recall",
+          body: `${stage.title} governs long-context recall and KV cache growth (${arch.attnComplexity} · ${arch.attentionBadge}).`,
+        };
+      case "loop":
+        return {
+          heading: "Recurrent Depth Amplification",
+          body: "Reuses physical weights across recurrent loop passes to gain deeper effective reasoning depth while keeping disk/VRAM compact. Pin the loop core in VRAM first.",
+        };
+      case "moe":
+        return {
+          heading: "MoE Routing & Offload Core",
+          body: "With a small active-to-total parameter ratio, keeping hot experts in VRAM ExpertCache while offloading cold experts to RAM (Strata / Basalt / Maya / ik_llama) works exceptionally well.",
+        };
+      case "dense":
+        return {
+          heading: "Dense Compute Block",
+          body: "All parameters activate every token. Full VRAM residency delivers peak efficiency; pairing NVFP4/FP8/EXL3/Q4 quantization with block drafting (DFlash2/DSpine) yields major speedups.",
+        };
+      case "head":
+        return {
+          heading: "Output & Speculative Decoding",
+          body: `${stage.sub} enables 1.4–3.0× decode speedups past the memory-bandwidth ceiling when paired with compatible drafters.`,
+        };
+      default:
+        return {
+          heading: "Input Pipeline",
+          body: `${stage.sub} — For VLM/multimodal models, the vision encoder (mmproj) typically requires an extra ~1–3 GB resident in VRAM.`,
+        };
+    }
+  }
+
   switch (stage.kind) {
     case "memory":
       return {

@@ -1,5 +1,6 @@
 /* Pure Domain Types for Open-Weight Model Ark v3 (Zero UI/DOM coupling) */
 
+export type Locale = "ko" | "en";
 export type SheetKey = "s1" | "s2" | "s3" | "s4";
 export type Modality = "3D/비전" | "과학/바이오" | "멀티모달" | "음성" | "이미지/영상" | "텍스트";
 export type PrecisionGroup = "bf16" | "compound" | "dataset" | "native" | "unreleased";
@@ -377,6 +378,8 @@ export interface EvalResult {
   ctxInfo?: CtxInfo;
   candTable?: CandTableRow[];
   speedNote: string;
+  speedCore?: string;
+  speedCapText?: string;
   tip: string;
   rankScore: number;
 }
@@ -437,6 +440,8 @@ export interface WorkbenchConfig {
   scenario: ScenarioSpec;
   engineId: string;
   engine: EngineSpec;
+  engineBlocked?: boolean;
+  engineBlockedReason?: string;
   quant: QuantCandidate;
   quantQuality: QuantQualityInfo;
   quantCompatEngines: string[];

@@ -49,5 +49,10 @@ jobs:
           pnpm exec vite build
           test -f dist/index.html
           test -f dist/robots.txt
+          test -f dist/llms.txt
+          test -f dist/LICENSE.txt
           test -f dist/data/catalog.json
           test -f dist/data/taxonomy.json
+          test -f dist/data/llms-catalog.jsonl
+          test -f dist/schemas/catalog.schema.json
+          test -f dist/schemas/taxonomy.schema.json

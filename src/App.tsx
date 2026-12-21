@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadArkData } from "@core/dataLoader";
 import { countRunnableForHw, evaluateAllRunnable } from "@core/engine";
+import { APP_VERSION, normalizeModFilter, tSheet } from "@core/i18n";
 import {
   HW_PRESET_BY_ID,
   PLAT_BY_ID,
@@ -16,7 +17,7 @@ import {
   fmtTiB,
   getHwBudget,
 } from "@core/presets";
-import { buildHashRoute, MAX_URL_SELECTED, parseHashRoute } from "@core/urlState";
+import { buildFullShareUrl, buildHashRoute, MAX_URL_SELECTED, parseHashRoute } from "@core/urlState";
 import type {
   CatalogRow,
   CatalogScope,
@@ -38,12 +39,14 @@ import { BasketDrawer } from "@components/BasketDrawer";
 import { CommandPalette } from "@components/CommandPalette";
 import { DisplaySettings } from "@components/DisplaySettings";
 import { safeGetTheme, safeSetTheme } from "./display/storage";
+import { useLocale } from "./i18n";
 import { SummaryView } from "@views/SummaryView";
-import { RecommenderView } from "@views/RecommenderView";
-import { WorkbenchView } from "@views/WorkbenchView";
-import { CompareView } from "@views/CompareView";
-import { RoadmapView } from "@views/RoadmapView";
-import { CatalogSheetView } from "@views/CatalogSheetView";
+
+const RecommenderView = lazy(() => import("@views/RecommenderView").then((m) => ({ default: m.RecommenderView })));
+const WorkbenchView = lazy(() => import("@views/WorkbenchView").then((m) => ({ default: m.WorkbenchView })));
+const CompareView = lazy(() => import("@views/CompareView").then((m) => ({ default: m.CompareView })));
+const RoadmapView = lazy(() => import("@views/RoadmapView").then((m) => ({ default: m.RoadmapView })));
+const CatalogSheetView = lazy(() => import("@views/CatalogSheetView").then((m) => ({ default: m.CatalogSheetView })));
 
 const STORAGE_SEL = "open_weight_ark_sel_v1";
 const STORAGE_HW = "open_weight_ark_hw_v1";
@@ -130,6 +133,7 @@ function loadSavedPlans(): SavedStoragePlan[] {
 }
 
 export const App: React.FC = () => {
+  const { locale, setLocale, t } = useLocale();
   const [data, setData] = useState<{ catalog: CatalogV3; taxonomy: TaxonomyV3 } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [theme, setTheme] = useState<"dark" | "light">(() => safeGetTheme(STORAGE_THEME));
@@ -164,7 +168,7 @@ export const App: React.FC = () => {
 
   // Catalog & Recommender cross-view filter handoffs + return focus row
   const [catalogQuery, setCatalogQuery] = useState<string>("");
-  const [catalogMod, setCatalogMod] = useState<string>("전체");
+  const [catalogMod, setCatalogMod] = useState<string>("all");
   const [catalogArches, setCatalogArches] = useState<string[]>([]);
   const [focusRowId, setFocusRowId] = useState<string | null>(null);
   const [recFit, setRecFit] = useState<RecFitFilter>("runnable");
@@ -201,7 +205,8 @@ export const App: React.FC = () => {
   }, [theme]);
 
   useEffect(() => {
-    loadArkData().then(setData).catch((e) => setError(String(e)));
+    loadArkData(locale).then(setData).catch((e) => setError(String(e)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Ctrl+K / Cmd+K global shortcut & Esc close for drawers
@@ -284,7 +289,7 @@ export const App: React.FC = () => {
       }
       if (parsed.view === "catalog" || SHEET_KEYS.has(parsed.view as SheetKey)) {
         setCatalogQuery(parsed.catalogQuery || "");
-        setCatalogMod(parsed.catalogMod || "전체");
+        setCatalogMod(normalizeModFilter(parsed.catalogMod));
         setCatalogArches(parsed.catalogArches || (parsed.catalogArch ? [parsed.catalogArch] : []));
       }
       if (histState?.focusRowId) {
@@ -339,11 +344,15 @@ export const App: React.FC = () => {
       comparePrompt: view === "compare" ? comparePrompt : undefined,
       compareOut: view === "compare" ? compareOut : undefined,
       catalogQuery: isCatalogView && catalogQuery ? catalogQuery : undefined,
-      catalogMod: isCatalogView && catalogMod !== "전체" ? catalogMod : undefined,
+      catalogMod: isCatalogView && catalogMod !== "all" && catalogMod !== "전체" ? catalogMod : undefined,
       catalogArches: isCatalogView && catalogArches.length > 0 ? catalogArches : undefined,
     });
     if (window.location.hash !== nextHash) {
-      window.history.replaceState(window.history.state, "", nextHash);
+      window.history.replaceState(
+        window.history.state,
+        "",
+        `${window.location.pathname}${window.location.search}${nextHash}`,
+      );
     }
   }, [
     allRows.length,
@@ -383,7 +392,11 @@ export const App: React.FC = () => {
     ) => {
       if (extra?.returnRowId) {
         // Stamp current history entry so browser Back restores focus to that exact row
-        window.history.replaceState({ ...(window.history.state || {}), focusRowId: extra.returnRowId }, "", window.location.hash);
+        window.history.replaceState(
+          { ...(window.history.state || {}), focusRowId: extra.returnRowId },
+          "",
+          `${window.location.pathname}${window.location.search}${window.location.hash}`,
+        );
         lastViewedRowIdRef.current = extra.returnRowId;
       }
       const nextIsCat = nextView === "catalog" || SHEET_KEYS.has(nextView as SheetKey);
@@ -398,11 +411,15 @@ export const App: React.FC = () => {
         comparePrompt: nextView === "compare" ? extra?.comparePrompt ?? comparePrompt : undefined,
         compareOut: nextView === "compare" ? extra?.compareOut ?? compareOut : undefined,
         catalogQuery: nextIsCat ? extra?.q : undefined,
-        catalogMod: nextIsCat && extra?.mod && extra.mod !== "전체" ? extra.mod : undefined,
+        catalogMod: nextIsCat && extra?.mod && extra.mod !== "all" && extra.mod !== "전체" ? extra.mod : undefined,
         catalogArches: nextIsCat && extra?.arches?.length ? extra.arches : undefined,
       });
       skipNextReplaceRef.current = true;
-      window.history.pushState({ focusRowId: extra?.returnRowId }, "", nextHash);
+      window.history.pushState(
+        { focusRowId: extra?.returnRowId },
+        "",
+        `${window.location.pathname}${window.location.search}${nextHash}`,
+      );
     },
     [hw, wbSlug, wbSubTab, wbOverrides, recFit, compareSlugs, comparePrompt, compareOut],
   );
@@ -435,17 +452,25 @@ export const App: React.FC = () => {
         }
         return next;
       });
-      notify(`'${rig.name}' PC 프로필을 로컬에 저장했습니다 (최대 3대).`);
+      notify(
+        locale === "en"
+          ? `Saved PC profile '${rig.name}' locally (max 3).`
+          : `'${rig.name}' PC 프로필을 로컬에 저장했습니다 (최대 3대).`,
+      );
     },
-    [hw, savedRigs.length, notify],
+    [hw, savedRigs.length, locale, notify],
   );
 
   const loadRig = useCallback(
     (rig: SavedHwRig) => {
       updateHw({ ...rig.hw });
-      notify(`'${rig.name}' PC 프로필로 전환했습니다.`);
+      notify(
+        locale === "en"
+          ? `Switched to PC profile '${rig.name}'.`
+          : `'${rig.name}' PC 프로필로 전환했습니다.`,
+      );
     },
-    [updateHw, notify],
+    [updateHw, locale, notify],
   );
 
   const deleteRig = useCallback(
@@ -459,9 +484,9 @@ export const App: React.FC = () => {
         }
         return next;
       });
-      notify("저장된 PC 프로필을 삭제했습니다.");
+      notify(locale === "en" ? "Deleted saved PC profile." : "저장된 PC 프로필을 삭제했습니다.");
     },
-    [notify],
+    [locale, notify],
   );
 
   const persistTargetTb = useCallback((val: number) => {
@@ -526,9 +551,13 @@ export const App: React.FC = () => {
           /* ignore */
         }
         const msg =
-          dup > 0
-            ? `${addedIds.length}종을 보관함에 추가했습니다 (중복 ${dup}종 제외).`
-            : `${addedIds.length}종을 보관함에 담았습니다.`;
+          locale === "en"
+            ? dup > 0
+              ? `Added ${addedIds.length} items to basket (${dup} already selected).`
+              : `Added ${addedIds.length} items to basket.`
+            : dup > 0
+              ? `${addedIds.length}종을 보관함에 추가했습니다 (중복 ${dup}종 제외).`
+              : `${addedIds.length}종을 보관함에 담았습니다.`;
         notify(msg, () => {
           setSelected((cur) => {
             const reverted = new Set(cur);
@@ -543,10 +572,10 @@ export const App: React.FC = () => {
           setToast(null);
         });
       } else {
-        notify("이미 모두 보관함에 담겨 있습니다.");
+        notify(locale === "en" ? "All items are already in the basket." : "이미 모두 보관함에 담겨 있습니다.");
       }
     },
-    [selected, notify],
+    [selected, locale, notify],
   );
 
   const removeBatch = useCallback(
@@ -561,21 +590,26 @@ export const App: React.FC = () => {
       } catch {
         /* ignore */
       }
-      notify(`${removedIds.length}종을 보관함에서 제외했습니다.`, () => {
-        setSelected((cur) => {
-          const restored = new Set(cur);
-          removedIds.forEach((id) => restored.add(id));
-          try {
-            localStorage.setItem(STORAGE_SEL, JSON.stringify([...restored]));
-          } catch {
-            /* ignore */
-          }
-          return restored;
-        });
-        setToast(null);
-      });
+      notify(
+        locale === "en"
+          ? `Removed ${removedIds.length} items from basket.`
+          : `${removedIds.length}종을 보관함에서 제외했습니다.`,
+        () => {
+          setSelected((cur) => {
+            const restored = new Set(cur);
+            removedIds.forEach((id) => restored.add(id));
+            try {
+              localStorage.setItem(STORAGE_SEL, JSON.stringify([...restored]));
+            } catch {
+              /* ignore */
+            }
+            return restored;
+          });
+          setToast(null);
+        },
+      );
     },
-    [selected, notify],
+    [selected, locale, notify],
   );
 
   const clearSelected = useCallback(() => {
@@ -587,17 +621,22 @@ export const App: React.FC = () => {
     } catch {
       /* ignore */
     }
-    notify(`보관함 ${snapshot.length}종을 비웠습니다.`, () => {
-      const restored = new Set(snapshot);
-      setSelected(restored);
-      try {
-        localStorage.setItem(STORAGE_SEL, JSON.stringify(snapshot));
-      } catch {
-        /* ignore */
-      }
-      setToast(null);
-    });
-  }, [selected, notify]);
+    notify(
+      locale === "en"
+        ? `Cleared ${snapshot.length} items from basket.`
+        : `보관함 ${snapshot.length}종을 비웠습니다.`,
+      () => {
+        const restored = new Set(snapshot);
+        setSelected(restored);
+        try {
+          localStorage.setItem(STORAGE_SEL, JSON.stringify(snapshot));
+        } catch {
+          /* ignore */
+        }
+        setToast(null);
+      },
+    );
+  }, [selected, locale, notify]);
 
   const saveStoragePlan = useCallback(
     (name: string) => {
@@ -619,9 +658,13 @@ export const App: React.FC = () => {
         }
         return next;
       });
-      notify(`보관안 '${name}' (${ids.length}종 · ${targetTb}TB)을 로컬에 저장했습니다.`);
+      notify(
+        locale === "en"
+          ? `Saved plan '${name}' (${ids.length} items · ${targetTb} TB) locally.`
+          : `보관안 '${name}' (${ids.length}종 · ${targetTb}TB)을 로컬에 저장했습니다.`,
+      );
     },
-    [selected, targetTb, notify],
+    [selected, targetTb, locale, notify],
   );
 
   const loadStoragePlanMode = useCallback(
@@ -638,9 +681,13 @@ export const App: React.FC = () => {
         /* ignore */
       }
       notify(
-        mode === "merge"
-          ? `보관안 '${plan.name}'을 현재 선택과 합쳤습니다 (총 ${nextIds.length}종).`
-          : `보관안 '${plan.name}' (${validIds.length}종 · ${plan.targetTb}TB)로 교체했습니다.`,
+        locale === "en"
+          ? mode === "merge"
+            ? `Merged plan '${plan.name}' (${nextIds.length} items total).`
+            : `Loaded plan '${plan.name}' (${validIds.length} items · ${plan.targetTb} TB).`
+          : mode === "merge"
+            ? `보관안 '${plan.name}'을 현재 선택과 합쳤습니다 (총 ${nextIds.length}종).`
+            : `보관안 '${plan.name}' (${validIds.length}종 · ${plan.targetTb}TB)로 교체했습니다.`,
         () => {
           setSelected(new Set(prevIds));
           if (mode === "replace") persistTargetTb(prevTb);
@@ -653,7 +700,7 @@ export const App: React.FC = () => {
         },
       );
     },
-    [selected, targetTb, rowsById, persistTargetTb, notify],
+    [selected, targetTb, rowsById, persistTargetTb, locale, notify],
   );
 
   const loadStoragePlan = useCallback(
@@ -675,9 +722,13 @@ export const App: React.FC = () => {
         /* ignore */
       }
       notify(
-        mode === "merge"
-          ? `JSON 보관안에서 합치기 완료 (총 ${nextIds.length}종).`
-          : `JSON 보관안 ${cleanValid.length}종 · ${nextTargetTb}TB를 복원했습니다.`,
+        locale === "en"
+          ? mode === "merge"
+            ? `Merged JSON plan (${nextIds.length} items total).`
+            : `Restored JSON plan (${cleanValid.length} items · ${nextTargetTb} TB).`
+          : mode === "merge"
+            ? `JSON 보관안에서 합치기 완료 (총 ${nextIds.length}종).`
+            : `JSON 보관안 ${cleanValid.length}종 · ${nextTargetTb}TB를 복원했습니다.`,
         () => {
           setSelected(new Set(prevIds));
           if (mode === "replace") persistTargetTb(prevTb);
@@ -690,7 +741,7 @@ export const App: React.FC = () => {
         },
       );
     },
-    [selected, targetTb, rowsById, persistTargetTb, notify],
+    [selected, targetTb, rowsById, persistTargetTb, locale, notify],
   );
 
   const deleteStoragePlan = useCallback((planId: string) => {
@@ -718,12 +769,17 @@ export const App: React.FC = () => {
       else if (SHEET_KEYS.has(nextView as SheetKey)) setLastCatalogScope(nextView as SheetKey);
 
       const nextQuery = opts?.query !== undefined ? opts.query : nextView === "catalog" || SHEET_KEYS.has(nextView as SheetKey) ? "" : catalogQuery;
-      const nextMod = opts?.mod !== undefined ? opts.mod : nextView === "catalog" || SHEET_KEYS.has(nextView as SheetKey) ? "전체" : catalogMod;
+      const nextMod =
+        opts?.mod !== undefined
+          ? normalizeModFilter(opts.mod)
+          : nextView === "catalog" || SHEET_KEYS.has(nextView as SheetKey)
+            ? "all"
+            : catalogMod;
       const nextArches =
         opts?.arches !== undefined
-          ? opts.arches.filter((a) => Boolean(a) && a !== "전체")
+          ? opts.arches.filter((a) => Boolean(a) && a !== "전체" && a !== "all")
           : opts?.arch !== undefined
-            ? opts.arch && opts.arch !== "전체"
+            ? opts.arch && opts.arch !== "전체" && opts.arch !== "all"
               ? [opts.arch]
               : []
             : nextView === "catalog" || SHEET_KEYS.has(nextView as SheetKey)
@@ -745,7 +801,7 @@ export const App: React.FC = () => {
 
       pushHistoryRoute(nextView, {
         q: nextQuery || undefined,
-        mod: nextMod !== "전체" ? nextMod : undefined,
+        mod: nextMod !== "all" ? nextMod : undefined,
         arches: nextArches.length > 0 ? nextArches : undefined,
         fit: opts?.fit,
         returnRowId: opts?.focusId,
@@ -806,18 +862,22 @@ export const App: React.FC = () => {
     (r: CatalogRow) => {
       setCompareSlugs((prev) => {
         if (prev.includes(r.slug)) {
-          notify(`'${r.model}'은 이미 VS 비교에 있습니다.`);
+          notify(locale === "en" ? `'${r.model}' is already in VS compare.` : `'${r.model}'은 이미 VS 비교에 있습니다.`);
           return prev;
         }
         if (prev.length >= 4) {
-          notify("VS 비교는 최대 4종까지 가능합니다.");
+          notify(locale === "en" ? "VS compare supports up to 4 models." : "VS 비교는 최대 4종까지 가능합니다.");
           return prev;
         }
-        notify(`'${r.model}'을 VS 비교에 추가했습니다 (${prev.length + 1}/4).`);
+        notify(
+          locale === "en"
+            ? `Added '${r.model}' to VS compare (${prev.length + 1}/4).`
+            : `'${r.model}'을 VS 비교에 추가했습니다 (${prev.length + 1}/4).`,
+        );
         return [...prev, r.slug];
       });
     },
-    [notify],
+    [locale, notify],
   );
 
   const addCompareWithOptions = useCallback(
@@ -834,15 +894,23 @@ export const App: React.FC = () => {
     (rows: CatalogRow[]) => {
       const runnable = rows.filter((r) => r.inf?.runnable).slice(0, 4);
       if (runnable.length === 0) {
-        notify("보관함에 VS 비교 가능한 구동 모델이 없습니다.");
+        notify(
+          locale === "en"
+            ? "No runnable models in basket for VS compare."
+            : "보관함에 VS 비교 가능한 구동 모델이 없습니다.",
+        );
         return;
       }
       setCompareSlugs(runnable.map((r) => r.slug));
       setBasketOpen(false);
       navigateView("compare");
-      notify(`보관함에서 ${runnable.length}종을 VS 비교로 불러왔습니다.`);
+      notify(
+        locale === "en"
+          ? `Loaded ${runnable.length} models from basket into VS compare.`
+          : `보관함에서 ${runnable.length}종을 VS 비교로 불러왔습니다.`,
+      );
     },
-    [navigateView, notify],
+    [navigateView, locale, notify],
   );
 
   const copyShareLink = useCallback(() => {
@@ -857,17 +925,26 @@ export const App: React.FC = () => {
       comparePrompt: view === "compare" ? comparePrompt : undefined,
       compareOut: view === "compare" ? compareOut : undefined,
       catalogQuery: isCatalogView && catalogQuery ? catalogQuery : undefined,
-      catalogMod: isCatalogView && catalogMod !== "전체" ? catalogMod : undefined,
+      catalogMod: isCatalogView && catalogMod !== "all" && catalogMod !== "전체" ? catalogMod : undefined,
       catalogArches: isCatalogView && catalogArches.length > 0 ? catalogArches : undefined,
     });
-    const fullUrl = `${window.location.origin}${window.location.pathname}${hash}`;
+    const fullUrl = buildFullShareUrl(hash, locale);
     if (!navigator.clipboard?.writeText) {
-      notify("클립보드 API를 지원하지 않아 주소창 URL을 직접 복사해 주세요.");
+      notify(
+        locale === "en"
+          ? "Clipboard API unavailable. Copy the URL directly from the address bar."
+          : "클립보드 API를 지원하지 않아 주소창 URL을 직접 복사해 주세요.",
+      );
       return;
     }
     navigator.clipboard.writeText(fullUrl).then(
-      () => notify("현재 화면·조건 딥링크 URL을 복사했습니다! (보관함 공유는 📦 보관함에서 별도 지원)"),
-      () => notify("URL 복사에 실패했습니다."),
+      () =>
+        notify(
+          locale === "en"
+            ? "Copied deep-link URL for current view & settings! (Use Basket for storage selection links)"
+            : "현재 화면·조건 딥링크 URL을 복사했습니다! (보관함 공유는 📦 보관함에서 별도 지원)",
+        ),
+      () => notify(locale === "en" ? "Failed to copy URL." : "URL 복사에 실패했습니다."),
     );
   }, [
     view,
@@ -884,16 +961,21 @@ export const App: React.FC = () => {
     catalogQuery,
     catalogMod,
     catalogArches,
+    locale,
     notify,
   ]);
 
   const copyBasketShareLink = useCallback(() => {
     if (selected.size === 0) {
-      notify("공유할 보관함 항목이 없습니다.");
+      notify(locale === "en" ? "No items in basket to share." : "공유할 보관함 항목이 없습니다.");
       return;
     }
     if (selected.size > MAX_URL_SELECTED) {
-      notify(`80종 초과(${selected.size}종)는 링크가 잘리므로 보관함의 '💾 JSON 저장'을 이용해 주세요.`);
+      notify(
+        locale === "en"
+          ? `Over ${MAX_URL_SELECTED} items (${selected.size}) exceed URL length. Use 'Save JSON' in Basket.`
+          : `80종 초과(${selected.size}종)는 링크가 잘리므로 보관함의 '💾 JSON 저장'을 이용해 주세요.`,
+      );
       return;
     }
     const hash = buildHashRoute({
@@ -902,21 +984,27 @@ export const App: React.FC = () => {
       selectedIds: [...selected],
       targetTb,
     });
-    const fullUrl = `${window.location.origin}${window.location.pathname}${hash}`;
+    const fullUrl = buildFullShareUrl(hash, locale);
     if (!navigator.clipboard?.writeText) {
-      notify("클립보드 API를 지원하지 않아 JSON 저장을 이용해 주세요.");
+      notify(locale === "en" ? "Clipboard API unavailable. Use Save JSON instead." : "클립보드 API를 지원하지 않아 JSON 저장을 이용해 주세요.");
       return;
     }
     navigator.clipboard.writeText(fullUrl).then(
-      () => notify(`보관함 ${selected.size}종 (목표 ${targetTb}TB) 공유 링크를 복사했습니다!`),
-      () => notify("보관함 링크 복사에 실패했습니다."),
+      () =>
+        notify(
+          locale === "en"
+            ? `Copied basket link for ${selected.size} items (Target ${targetTb} TB)!`
+            : `보관함 ${selected.size}종 (목표 ${targetTb}TB) 공유 링크를 복사했습니다!`,
+        ),
+      () => notify(locale === "en" ? "Failed to copy basket link." : "보관함 링크 복사에 실패했습니다."),
     );
-  }, [selected, hw, targetTb, notify]);
+  }, [selected, hw, targetTb, locale, notify]);
 
   const handleCatalogFiltersChange = useCallback(
     (state: { query: string; mod: string; arches: string[] }) => {
       setCatalogQuery((prev) => (prev === state.query ? prev : state.query));
-      setCatalogMod((prev) => (prev === state.mod ? prev : state.mod));
+      const normMod = normalizeModFilter(state.mod);
+      setCatalogMod((prev) => (prev === normMod ? prev : normMod));
       setCatalogArches((prev) =>
         prev.length === state.arches.length && prev.every((v, i) => v === state.arches[i]) ? prev : state.arches,
       );
@@ -926,8 +1014,8 @@ export const App: React.FC = () => {
 
   // Single-pass shared evaluation Map reused by Summary, Recommender, and Catalog
   const evalMap = useMemo(
-    () => (data ? evaluateAllRunnable(allRows, hw, data.taxonomy) : new Map()),
-    [data, allRows, hw],
+    () => (data ? evaluateAllRunnable(allRows, hw, data.taxonomy, locale) : new Map()),
+    [data, allRows, hw, locale],
   );
 
   const runnableCounts = useMemo(
@@ -946,7 +1034,7 @@ export const App: React.FC = () => {
 
   const exportSelectedCsv = useCallback(() => {
     if (selRows.length === 0) {
-      notify("먼저 CSV로 내보낼 모델을 체크해 주세요.");
+      notify(locale === "en" ? "Select at least one model to export CSV." : "먼저 CSV로 내보낼 모델을 체크해 주세요.");
       return;
     }
     const csv = buildSelectedCsv(selRows);
@@ -957,40 +1045,45 @@ export const App: React.FC = () => {
     a.download = `open-weight-model-ark-selected-${selRows.length}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    notify(`선택 ${selRows.length}종을 CSV로 내보냈습니다.`);
-  }, [selRows, notify]);
+    notify(
+      locale === "en"
+        ? `Exported ${selRows.length} selected items to CSV.`
+        : `선택 ${selRows.length}종을 CSV로 내보냈습니다.`,
+    );
+  }, [selRows, locale, notify]);
 
   if (error) {
-    return <div className="p-8 text-center text-sm text-[var(--err)]">데이터 로드 오류: {error}</div>;
+    return <div className="p-8 text-center text-sm text-[var(--err)]">{t("loadError", { msg: error })}</div>;
   }
   if (!data) {
-    return <div className="p-12 text-center text-sm text-[var(--muted)]">⏳ 434종 아카이브 &amp; 워크벤치 데이터 로딩 중...</div>;
+    return <div className="p-12 text-center text-sm text-[var(--muted)]">{t("loadingData")}</div>;
   }
 
   const sheetShort: Record<SheetKey, string> = {
-    s1: "1. 일반·MoE",
-    s2: "2. 무검열·보안",
-    s3: "3. LoRA",
-    s4: "4. 데이터셋",
+    s1: tSheet("s1", locale, "short"),
+    s2: tSheet("s2", locale, "short"),
+    s3: tSheet("s3", locale, "short"),
+    s4: tSheet("s4", locale, "short"),
   };
 
   // Wave 2: 6 Global Navigation Menus (with Catalog scope dropdown + 100% hash compat)
-  const navItems: { key: TopView; label: string; count: string; active: boolean }[] = [
-    { key: "summary", label: "📊 요약", count: `${allRows.length}`, active: view === "summary" },
-    { key: "rec", label: "🛠️ 내 PC 추천", count: `${runnableCounts.ok}`, active: view === "rec" },
-    { key: "workbench", label: "🔬 모델 분석", count: `${runnableCounts.total}`, active: view === "workbench" },
-    { key: "compare", label: "⚖️ VS", count: `${compareSlugs.length}/4`, active: view === "compare" },
+  const navItems: { id: string; key: TopView; label: string; count: string; active: boolean }[] = [
+    { id: "summary", key: "summary", label: t("navSummary"), count: `${allRows.length}`, active: view === "summary" },
+    { id: "rec", key: "rec", label: t("navRec"), count: `${runnableCounts.ok}`, active: view === "rec" },
+    { id: "workbench", key: "workbench", label: t("navWorkbench"), count: `${runnableCounts.total}`, active: view === "workbench" },
+    { id: "compare", key: "compare", label: t("navCompare"), count: `${compareSlugs.length}/4`, active: view === "compare" },
     {
+      id: "catalog",
       key: lastCatalogScope === "all" ? "catalog" : lastCatalogScope,
-      label: isCatalogView && activeCatalogScope !== "all" ? `📚 ${sheetShort[activeCatalogScope]}` : "📚 카탈로그",
+      label: isCatalogView && activeCatalogScope !== "all" ? `📚 ${sheetShort[activeCatalogScope]}` : t("navCatalog"),
       count: `${allRows.length}`,
       active: isCatalogView,
     },
-    { key: "roadmap", label: "🗺️ 로드맵", count: "5", active: view === "roadmap" },
+    { id: "roadmap", key: "roadmap", label: t("navRoadmap"), count: "5", active: view === "roadmap" },
   ];
 
   const curPid = activePresetId(hw);
-  const hwBudget = getHwBudget(hw);
+  const hwBudget = getHwBudget(hw, locale);
   const pcShortLabel = curPid
     ? HW_PRESET_BY_ID[curPid].label
     : hwBudget.isCpuOnly
@@ -1000,10 +1093,10 @@ export const App: React.FC = () => {
         : `${PLAT_BY_ID[hw.plat].short.split(" ")[0]} ${hw.gpus > 1 ? `${hw.gpus}×` : ""}${hw.vram}G`;
 
   const remainingLabel = storageBudget.isOver
-    ? `⛔ ${storageBudget.rawPct.toFixed(1)}% · ${Math.abs(storageBudget.remainingTb).toFixed(2)} TB 초과`
+    ? `⛔ ${storageBudget.rawPct.toFixed(1)}% · ${Math.abs(storageBudget.remainingTb).toFixed(2)} TB ${t("basketExceeded")}`
     : storageBudget.isWarn
-      ? `⚠️ ${storageBudget.rawPct.toFixed(1)}% · ${storageBudget.remainingTb.toFixed(2)} TB 남음`
-      : `${storageBudget.rawPct.toFixed(1)}% · ${storageBudget.remainingTb.toFixed(2)} TB 남음`;
+      ? `⚠️ ${storageBudget.rawPct.toFixed(1)}% · ${storageBudget.remainingTb.toFixed(2)} TB ${t("basketRemaining")}`
+      : `${storageBudget.rawPct.toFixed(1)}% · ${storageBudget.remainingTb.toFixed(2)} TB ${t("basketRemaining")}`;
 
   const pcCompactLabel = pcShortLabel.replace(/^RTX\s+(?=\d)/i, "");
 
@@ -1012,7 +1105,7 @@ export const App: React.FC = () => {
       <header className="border-b border-[var(--border)] bg-[var(--surface)]">
         <div className="ark-shell flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-2 sm:px-4">
           <h1 className="order-1 basis-full text-sm font-extrabold sm:basis-auto sm:text-base">
-            🗄️ 2026-12 오픈웨이트 AI 모델 방주 · 워크벤치 <span className="badge b-nat ml-1">v3.5</span>
+            🗄️ {t("appTitle")} <span className="badge b-nat ml-1">{APP_VERSION}</span>
           </h1>
           <div className="order-2">
             <DisplaySettings
@@ -1027,30 +1120,59 @@ export const App: React.FC = () => {
             />
           </div>
           <div className="order-3 ml-auto flex items-center gap-1.5">
+            <div
+              role="group"
+              aria-label={t("langToggleAria")}
+              className="inline-flex overflow-hidden rounded-lg border border-[var(--border)] text-xs font-bold"
+            >
+              <button
+                type="button"
+                onClick={() => setLocale("ko")}
+                aria-pressed={locale === "ko"}
+                className={`px-2 py-1 transition ${
+                  locale === "ko" ? "bg-[var(--accent)] text-[var(--on-accent)]" : "hover:bg-[var(--surface2)]"
+                }`}
+              >
+                KO
+              </button>
+              <button
+                type="button"
+                onClick={() => setLocale("en")}
+                aria-pressed={locale === "en"}
+                className={`border-l border-[var(--border)] px-2 py-1 transition ${
+                  locale === "en" ? "bg-[var(--accent)] text-[var(--on-accent)]" : "hover:bg-[var(--surface2)]"
+                }`}
+              >
+                EN
+              </button>
+            </div>
             <button
               type="button"
               onClick={copyShareLink}
               className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs font-semibold hover:bg-[var(--surface2)]"
             >
-              🔗 공유
+              {t("shareBtn")}
             </button>
             <button
               type="button"
-              onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+              onClick={() => setTheme((tMode) => (tMode === "dark" ? "light" : "dark"))}
               className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs font-semibold hover:bg-[var(--surface2)]"
             >
-              {theme === "dark" ? "☀️ 라이트" : "🌙 다크"}
+              {theme === "dark" ? t("themeLight") : t("themeDark")}
             </button>
           </div>
           <p className="order-4 basis-full flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-[var(--muted)] sm:text-xs tabular-nums">
-            <span className="whitespace-nowrap">{data.catalog.stats.totalItems}종</span>
+            <span className="whitespace-nowrap">{t("headerItemsCount", { n: data.catalog.stats.totalItems })}</span>
             <span aria-hidden="true">·</span>
             <span className="whitespace-nowrap sm:hidden">{fmtTB(data.catalog.stats.totalOrigGb)} TB</span>
             <span className="hidden whitespace-nowrap sm:inline">
               {fmtGB(data.catalog.stats.totalOrigGb)} GB ({fmtTB(data.catalog.stats.totalOrigGb)} TB · OS ≈ {fmtTiB(data.catalog.stats.totalOrigGb)} TiB)
             </span>
             <span aria-hidden="true">·</span>
-            <span className="whitespace-nowrap">100% 클릭식<span className="hidden sm:inline"> · 정적 SPA</span></span>
+            <span className="whitespace-nowrap">
+              {t("headerClickOnly")}
+              <span className="hidden sm:inline"> · {t("headerStaticSpa")}</span>
+            </span>
           </p>
         </div>
       </header>
@@ -1074,7 +1196,8 @@ export const App: React.FC = () => {
                   title={`선택 보관함 열기/닫기 (${selRows.length}종 · ${fmtTB(selGb)}/${targetTb}TB)`}
                 >
                   <span className="truncate">
-                    {storageBudget.isOver ? "⛔" : storageBudget.isWarn ? "⚠️" : "✅"} {selRows.length}종 ·{" "}
+                    {storageBudget.isOver ? "⛔" : storageBudget.isWarn ? "⚠️" : "✅"}{" "}
+                    {t("headerItemsCount", { n: selRows.length })} ·{" "}
                     {selGb > 0 && selGb < 1 ? fmtCompactSize(selGb) : `${Number(fmtTB(selGb)).toFixed(1)}T`}
                   </span>
                 </button>
@@ -1082,7 +1205,7 @@ export const App: React.FC = () => {
                   type="button"
                   onClick={() => navigateView("rec")}
                   className="min-w-0 shrink truncate rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2 py-1.5 text-2xs font-semibold text-[var(--muted)]"
-                  title={`PC 설정: ${hwBudget.effectiveGpuLabel}`}
+                  title={`${t("myPcPrefix")}: ${hwBudget.effectiveGpuLabel}`}
                 >
                   🖥️ {pcCompactLabel}
                 </button>
@@ -1095,7 +1218,7 @@ export const App: React.FC = () => {
                     setDisplayOpen(false);
                   }}
                   className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 text-xs font-bold"
-                  aria-label="빠른 검색"
+                  aria-label={t("searchTriggerShort")}
                 >
                   🔍
                 </button>
@@ -1112,9 +1235,9 @@ export const App: React.FC = () => {
                       : "border-[var(--border)] bg-[var(--surface2)]"
                   }`}
                   aria-expanded={mobileMenuOpen}
-                  aria-label="메뉴 열기"
+                  aria-label={t("menuBtn")}
                 >
-                  {mobileMenuOpen ? "✕ 닫기" : "☰ 메뉴"}
+                  {mobileMenuOpen ? `✕ ${t("close")}` : t("menuBtn")}
                 </button>
               </div>
             </div>
@@ -1123,20 +1246,20 @@ export const App: React.FC = () => {
             {mobileMenuOpen && (
               <div className="mt-2 space-y-2 border-t border-[var(--border)] pt-2">
                 <nav className="grid grid-cols-2 gap-1.5">
-                  {navItems.map((t) => (
+                  {navItems.map((nav) => (
                     <button
-                      key={t.label}
+                      key={nav.id}
                       type="button"
-                      onClick={() => navigateView(t.key)}
-                      aria-current={t.active ? "page" : undefined}
+                      onClick={() => navigateView(nav.key)}
+                      aria-current={nav.active ? "page" : undefined}
                       className={`flex items-center justify-between rounded-lg border px-2.5 py-2 text-xs font-bold ${
-                        t.active
+                        nav.active
                           ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                           : "border-[var(--border)] bg-[var(--surface2)]"
                       }`}
                     >
-                      <span className="truncate">{t.label}</span>
-                      <span className="rounded-full bg-black/15 px-1.5 text-3xs">{t.count}</span>
+                      <span className="truncate">{nav.label}</span>
+                      <span className="rounded-full bg-black/15 px-1.5 text-3xs">{nav.count}</span>
                     </button>
                   ))}
                 </nav>
@@ -1151,7 +1274,7 @@ export const App: React.FC = () => {
                           : "border-[var(--border)] bg-[var(--surface2)]"
                       }`}
                     >
-                      전체 ({allRows.length})
+                      {t("all")} ({allRows.length})
                     </button>
                     {data.catalog.sheets.map((s) => (
                       <button
@@ -1176,7 +1299,7 @@ export const App: React.FC = () => {
                     }}
                     className="rounded-md border border-[var(--accent)]/60 bg-[var(--accent-soft)] px-2.5 py-1 font-bold text-[var(--accent)]"
                   >
-                    Aa 화면 최적화
+                    Aa {t("displayBtn")}
                   </button>
                 </div>
               </div>
@@ -1199,10 +1322,11 @@ export const App: React.FC = () => {
                     basketOpen ? "bg-[var(--surface)] ring-1 ring-[var(--accent)]" : ""
                   }`}
                   aria-expanded={basketOpen}
-                  title={`10진법 HDD 스펙 기준: ${fmtGB(selGb)} GB (${fmtTB(selGb)} TB · OS ≈ ${fmtTiB(selGb)} TiB). 클릭해 보관함 플래너 열기.`}
+                  title={`Decimal HDD spec: ${fmtGB(selGb)} GB (${fmtTB(selGb)} TB · OS ≈ ${fmtTiB(selGb)} TiB)`}
                 >
                   <span>
-                    ✅ {selRows.length}종 · {selGb > 0 && selGb < 1 ? fmtCompactSize(selGb) : `${fmtTB(selGb)} TB`}
+                    ✅ {t("headerItemsCount", { n: selRows.length })} ·{" "}
+                    {selGb > 0 && selGb < 1 ? fmtCompactSize(selGb) : `${fmtTB(selGb)} TB`}
                   </span>
                   <span className="hidden font-normal text-[var(--muted)] xl:inline">(OS ≈ {fmtTiB(selGb)} TiB)</span>
                   <span className="text-3xs text-[var(--muted)]">{basketOpen ? "▴" : "▾"}</span>
@@ -1210,9 +1334,13 @@ export const App: React.FC = () => {
 
                 <label
                   className="flex items-center gap-1 text-[var(--muted)] tabular-nums"
-                  title="HDD 제품 스펙(10진법 TB, 1~500). 24TB 하드는 Windows에서 약 21.83 TiB로 표시되지만 모델 폴더도 동일 비율로 작게 표시됩니다."
+                  title={
+                    locale === "en"
+                      ? "Target HDD capacity in decimal TB (1–500). A 24 TB drive shows ~21.83 TiB in Windows/OS, and model folders scale identically."
+                      : "HDD 제품 스펙(10진법 TB, 1~500). 24TB 하드는 Windows에서 약 21.83 TiB로 표시되지만 모델 폴더도 동일 비율로 작게 표시됩니다."
+                  }
                 >
-                  <span>목표</span>
+                  <span>{locale === "en" ? "Target" : "목표"}</span>
                   <input
                     type="number"
                     min={1}
@@ -1224,7 +1352,7 @@ export const App: React.FC = () => {
                       if (e.key === "Enter") commitTargetInput();
                     }}
                     className="w-[4.8em] min-w-[4.5em] rounded border border-[var(--border)] bg-[var(--surface)] px-1 py-0.5 text-center font-mono text-[var(--text)]"
-                    aria-label="목표 HDD 용량 TB (10진법)"
+                    aria-label={t("basketTargetTb")}
                   />
                   <span>TB</span>
                   <span className="hidden text-2xs opacity-85 xl:inline">(≈ {fmtTbAsTiB(targetTb)} TiB)</span>
@@ -1263,9 +1391,10 @@ export const App: React.FC = () => {
                   type="button"
                   onClick={() => navigateView("rec")}
                   className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 font-semibold hover:border-[var(--accent)] tabular-nums"
-                  title={`기준 PC: ${hwBudget.effectiveGpuLabel} · 구동 가능 ${runnableCounts.ok}/${runnableCounts.total}종 (클릭해 수정·비교)`}
+                  title={`${t("myPcPrefix")}: ${hwBudget.effectiveGpuLabel} · ${t("runnable")} ${runnableCounts.ok}/${runnableCounts.total}`}
                 >
-                  🖥️ {pcShortLabel} <span className="text-[var(--accent)]">· {runnableCounts.ok}종</span>
+                  🖥️ {pcShortLabel}{" "}
+                  <span className="text-[var(--accent)]">· {t("headerItemsCount", { n: runnableCounts.ok })}</span>
                 </button>
                 <button
                   type="button"
@@ -1274,33 +1403,34 @@ export const App: React.FC = () => {
                     setDisplayOpen(false);
                   }}
                   className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 font-semibold hover:border-[var(--accent)]"
-                  title="통합 빠른 검색 (Ctrl+K)"
+                  title={`${t("searchTrigger")} (Ctrl+K)`}
                 >
-                  🔍 검색 <kbd className="ml-0.5 hidden rounded border border-[var(--border)] px-1 text-3xs lg:inline">Ctrl+K</kbd>
+                  {t("searchTriggerShort")}{" "}
+                  <kbd className="ml-0.5 hidden rounded border border-[var(--border)] px-1 text-3xs lg:inline">Ctrl+K</kbd>
                 </button>
               </div>
             </div>
 
             {/* Row 2: 6 Global Navigation Menus + Direct Catalog Sheet Quick Picker */}
-            <nav className="relative flex flex-wrap items-center justify-between gap-2" aria-label="주 탐색 메뉴">
+            <nav className="relative flex flex-wrap items-center justify-between gap-2" aria-label={locale === "en" ? "Main navigation" : "주 탐색 메뉴"}>
               <div className="flex flex-wrap items-center gap-1">
-                {navItems.map((t) => {
-                  const isCatTab = t.label.startsWith("📚");
+                {navItems.map((nav) => {
+                  const isCatTab = nav.id === "catalog";
                   if (!isCatTab) {
                     return (
                       <button
-                        key={t.label}
+                        key={nav.id}
                         type="button"
-                        onClick={() => navigateView(t.key)}
-                        aria-current={t.active ? "page" : undefined}
+                        onClick={() => navigateView(nav.key)}
+                        aria-current={nav.active ? "page" : undefined}
                         className={`flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold transition tabular-nums ${
-                          t.active
+                          nav.active
                             ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                             : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
                         }`}
                       >
-                        <span>{t.label}</span>
-                        <span className="rounded-full bg-black/15 px-1.5 text-3xs">{t.count}</span>
+                        <span>{nav.label}</span>
+                        <span className="rounded-full bg-black/15 px-1.5 text-3xs">{nav.count}</span>
                       </button>
                     );
                   }
@@ -1308,16 +1438,16 @@ export const App: React.FC = () => {
                     <div key="catalog-split" className="relative inline-flex items-center">
                       <button
                         type="button"
-                        onClick={() => navigateView(t.key)}
-                        aria-current={t.active ? "page" : undefined}
+                        onClick={() => navigateView(nav.key)}
+                        aria-current={nav.active ? "page" : undefined}
                         className={`flex items-center gap-1 rounded-l-lg border border-r-0 px-2.5 py-1 text-xs font-bold transition tabular-nums ${
-                          t.active
+                          nav.active
                             ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                             : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
                         }`}
                       >
-                        <span>{t.label}</span>
-                        <span className="rounded-full bg-black/15 px-1.5 text-3xs">{t.count}</span>
+                        <span>{nav.label}</span>
+                        <span className="rounded-full bg-black/15 px-1.5 text-3xs">{nav.count}</span>
                       </button>
                       <button
                         type="button"
@@ -1327,9 +1457,9 @@ export const App: React.FC = () => {
                           setDisplayOpen(false);
                         }}
                         aria-expanded={catalogMenuOpen}
-                        aria-label="카탈로그 시트 바로가기 열기"
+                        aria-label={locale === "en" ? "Open catalog sheet picker" : "카탈로그 시트 바로가기 열기"}
                         className={`rounded-r-lg border px-1.5 py-1 text-xs font-bold transition ${
-                          t.active
+                          nav.active
                             ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)] opacity-90"
                             : "border-[var(--border)] bg-[var(--surface2)] hover:border-[var(--accent)]"
                         }`}
@@ -1338,7 +1468,7 @@ export const App: React.FC = () => {
                       </button>
 
                       {catalogMenuOpen && (
-                        <div className="absolute left-0 top-full z-40 mt-1 w-56 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-xl">
+                        <div className="absolute left-0 top-full z-40 mt-1 w-60 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-xl">
                           <button
                             type="button"
                             onClick={() => navigateView("catalog")}
@@ -1348,7 +1478,7 @@ export const App: React.FC = () => {
                                 : "hover:bg-[var(--surface2)]"
                             }`}
                           >
-                            <span>🌐 전체 통합 카탈로그</span>
+                            <span>{t("navAllSheets")}</span>
                             <span className="font-mono text-2xs">{allRows.length}</span>
                           </button>
                           <div className="my-1 border-t border-[var(--border)]" />
@@ -1391,7 +1521,7 @@ export const App: React.FC = () => {
                     onClick={clearSelected}
                     className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-0.5 font-semibold text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-40"
                   >
-                    비우기
+                    {t("basketClearBtn")}
                   </button>
                 )}
               </div>
@@ -1432,148 +1562,163 @@ export const App: React.FC = () => {
       </div>
 
       <main className="ark-shell px-4 py-4">
-        {view === "summary" && (
-          <SummaryView
-            catalog={data.catalog}
-            allRows={allRows}
-            hw={hw}
-            hwSource={hwSource}
-            evalMap={evalMap}
-            selected={selected}
-            selGb={selGb}
-            targetTb={targetTb}
-            runnableCounts={runnableCounts}
-            taxonomy={data.taxonomy}
-            onNavigate={(v, opts) => navigateView(v, opts)}
-            onOpenInCatalog={(row) => navigateView(row.sheetKey || "catalog", { query: row.model, focusId: row.id })}
-            onToggleSelect={toggleSelect}
-            onSelectBatch={selectBatch}
-            onOpenWorkbench={(r) => openWorkbench(r)}
-            onAddCompare={addCompare}
-          />
-        )}
-        {view === "rec" && (
-          <RecommenderView
-            allRows={allRows}
-            hw={hw}
-            hwSource={hwSource}
-            taxonomy={data.taxonomy}
-            evalMap={evalMap}
-            selected={selected}
-            selGb={selGb}
-            targetTb={targetTb}
-            initialFitFilter={recFit}
-            focusRowId={focusRowId}
-            savedRigs={savedRigs}
-            onSaveRig={saveRig}
-            onLoadRig={loadRig}
-            onDeleteRig={deleteRig}
-            onFitFilterChange={setRecFit}
-            onClearFocusRow={() => setFocusRowId(null)}
-            onChangeHw={updateHw}
-            onToggleSelect={toggleSelect}
-            onSelectBatch={selectBatch}
-            onOpenWorkbench={openWorkbench}
-            onAddCompare={addCompare}
-            onNotify={(m) => notify(m)}
-          />
-        )}
-        {view === "workbench" && activeWbRow && (
-          <WorkbenchView
-            allRows={allRows}
-            row={activeWbRow}
-            hw={hw}
-            taxonomy={data.taxonomy}
-            subTab={wbSubTab}
-            overrides={wbOverrides}
-            selected={selected}
-            previewHw={previewHw}
-            previewLabel={previewLabel}
-            onExitPreviewHw={() => {
-              setPreviewHw(null);
-              setPreviewLabel(null);
-              notify("저장된 원래 PC 조건으로 복귀했습니다.");
-            }}
-            onApplyPreviewHw={() => {
-              if (!previewHw) return;
-              updateHw(previewHw);
-              setPreviewHw(null);
-              setPreviewLabel(null);
-              notify("미리보기 PC를 내 기본 PC로 적용했습니다.");
-            }}
-            onSelectModel={(r) => openWorkbench(r, previewHw ? { previewHw, previewLabel: previewLabel || undefined } : undefined)}
-            onChangeHw={(next) => {
-              setPreviewHw(null);
-              setPreviewLabel(null);
-              updateHw(next);
-            }}
-            onChangeSubTab={setWbSubTab}
-            onChangeOverrides={setWbOverrides}
-            onToggleSelect={toggleSelect}
-            onAddCompare={addCompare}
-            onAddCompareWithOptions={addCompareWithOptions}
-            onOpenInCatalog={(r) => navigateView(r.sheetKey || "catalog", { query: r.model, focusId: r.id })}
-            onExploreArchFamily={(famId) => navigateView("catalog", { arches: [famId] })}
-            onGoHwSetup={() => navigateView("rec")}
-            onCopyShareLink={copyShareLink}
-            onNotify={(m) => notify(m)}
-          />
-        )}
-        {view === "compare" && (
-          <CompareView
-            allRows={allRows}
-            compareSlugs={compareSlugs}
-            hw={hw}
-            taxonomy={data.taxonomy}
-            comparePrompt={comparePrompt}
-            onChangeComparePrompt={setComparePrompt}
-            compareOut={compareOut}
-            onChangeCompareOut={setCompareOut}
-            onChangeHw={updateHw}
-            onChangeCompareSlugs={setCompareSlugs}
-            onOpenWorkbench={openWorkbench}
-            onCopyShareLink={copyShareLink}
-          />
-        )}
-        {view === "roadmap" && (
-          <RoadmapView
-            allRows={allRows}
-            taxonomy={data.taxonomy}
-            hw={hw}
-            activeWbRow={activeWbRow}
-            onOpenWorkbench={(r) => openWorkbench(r)}
-            onExploreArchFamily={(famId) => navigateView("catalog", { arches: [famId] })}
-            onExploreArchFamilies={(famIds) => navigateView("catalog", { arches: famIds })}
-            onJumpWorkbenchEngine={(r, engineId) => openWorkbench(r, { engineId, subTab: "scenarios" })}
-          />
-        )}
-        {isCatalogView && (
-          <CatalogSheetView
-            key={activeCatalogScope}
-            scope={activeCatalogScope}
-            sheets={data.catalog.sheets}
-            allRows={allRows}
-            hw={hw}
-            taxonomy={data.taxonomy}
-            evalMap={evalMap}
-            selected={selected}
-            selGb={selGb}
-            targetTb={targetTb}
-            initialQuery={catalogQuery}
-            initialModFilter={catalogMod}
-            initialArchFilter={catalogArches.length === 1 ? catalogArches[0] : "전체"}
-            initialArchFilters={catalogArches}
-            focusRowId={focusRowId}
-            onFiltersChange={handleCatalogFiltersChange}
-            onClearFocusRow={() => setFocusRowId(null)}
-            onChangeScope={(nextScope) => navigateView(nextScope === "all" ? "catalog" : nextScope)}
-            onToggleSelect={toggleSelect}
-            onSelectBatch={selectBatch}
-            onOpenWorkbench={(r) => openWorkbench(r)}
-            onAddCompare={addCompare}
-            onNotify={(m) => notify(m)}
-          />
-        )}
+        <Suspense fallback={<div className="p-10 text-center text-sm text-[var(--muted)]">{t("loadingData")}</div>}>
+          {view === "summary" && (
+            <SummaryView
+              catalog={data.catalog}
+              allRows={allRows}
+              hw={hw}
+              hwSource={hwSource}
+              evalMap={evalMap}
+              selected={selected}
+              selGb={selGb}
+              targetTb={targetTb}
+              runnableCounts={runnableCounts}
+              taxonomy={data.taxonomy}
+              onNavigate={(v, opts) => navigateView(v, opts)}
+              onOpenInCatalog={(row) => navigateView(row.sheetKey || "catalog", { query: row.model, focusId: row.id })}
+              onToggleSelect={toggleSelect}
+              onSelectBatch={selectBatch}
+              onOpenWorkbench={(r) => openWorkbench(r)}
+              onAddCompare={addCompare}
+            />
+          )}
+          {view === "rec" && (
+            <RecommenderView
+              allRows={allRows}
+              hw={hw}
+              hwSource={hwSource}
+              taxonomy={data.taxonomy}
+              evalMap={evalMap}
+              selected={selected}
+              selGb={selGb}
+              targetTb={targetTb}
+              initialFitFilter={recFit}
+              focusRowId={focusRowId}
+              savedRigs={savedRigs}
+              onSaveRig={saveRig}
+              onLoadRig={loadRig}
+              onDeleteRig={deleteRig}
+              onFitFilterChange={setRecFit}
+              onClearFocusRow={() => setFocusRowId(null)}
+              onChangeHw={updateHw}
+              onToggleSelect={toggleSelect}
+              onSelectBatch={selectBatch}
+              onOpenWorkbench={openWorkbench}
+              onAddCompare={addCompare}
+              onNotify={(m) => notify(m)}
+            />
+          )}
+          {view === "workbench" && activeWbRow && (
+            <WorkbenchView
+              allRows={allRows}
+              row={activeWbRow}
+              hw={hw}
+              taxonomy={data.taxonomy}
+              subTab={wbSubTab}
+              overrides={wbOverrides}
+              selected={selected}
+              previewHw={previewHw}
+              previewLabel={previewLabel}
+              onSetPreviewHw={(preview) => {
+                setPreviewHw(preview?.hw ?? null);
+                setPreviewLabel(preview?.label ?? null);
+              }}
+              onExitPreviewHw={() => {
+                setPreviewHw(null);
+                setPreviewLabel(null);
+                notify(
+                  locale === "en"
+                    ? "Restored your saved PC spec."
+                    : "저장된 원래 PC 조건으로 복귀했습니다.",
+                );
+              }}
+              onApplyPreviewHw={() => {
+                if (!previewHw) return;
+                updateHw(previewHw);
+                setPreviewHw(null);
+                setPreviewLabel(null);
+                notify(
+                  locale === "en"
+                    ? "Applied preview PC as your default PC."
+                    : "미리보기 PC를 내 기본 PC로 적용했습니다.",
+                );
+              }}
+              onSelectModel={(r) => openWorkbench(r, previewHw ? { previewHw, previewLabel: previewLabel || undefined } : undefined)}
+              onChangeHw={(next) => {
+                setPreviewHw(null);
+                setPreviewLabel(null);
+                updateHw(next);
+              }}
+              onChangeSubTab={setWbSubTab}
+              onChangeOverrides={setWbOverrides}
+              onToggleSelect={toggleSelect}
+              onAddCompare={addCompare}
+              onAddCompareWithOptions={addCompareWithOptions}
+              onOpenInCatalog={(r) => navigateView(r.sheetKey || "catalog", { query: r.model, focusId: r.id })}
+              onExploreArchFamily={(famId) => navigateView("catalog", { arches: [famId] })}
+              onGoHwSetup={() => navigateView("rec")}
+              onCopyShareLink={copyShareLink}
+              onNotify={(m) => notify(m)}
+            />
+          )}
+          {view === "compare" && (
+            <CompareView
+              allRows={allRows}
+              compareSlugs={compareSlugs}
+              hw={hw}
+              taxonomy={data.taxonomy}
+              comparePrompt={comparePrompt}
+              onChangeComparePrompt={setComparePrompt}
+              compareOut={compareOut}
+              onChangeCompareOut={setCompareOut}
+              onChangeHw={updateHw}
+              onChangeCompareSlugs={setCompareSlugs}
+              onOpenWorkbench={openWorkbench}
+              onCopyShareLink={copyShareLink}
+              onNotify={(m) => notify(m)}
+            />
+          )}
+          {view === "roadmap" && (
+            <RoadmapView
+              allRows={allRows}
+              taxonomy={data.taxonomy}
+              hw={hw}
+              activeWbRow={activeWbRow}
+              onOpenWorkbench={(r) => openWorkbench(r)}
+              onExploreArchFamily={(famId) => navigateView("catalog", { arches: [famId] })}
+              onExploreArchFamilies={(famIds) => navigateView("catalog", { arches: famIds })}
+              onJumpWorkbenchEngine={(r, engineId) => openWorkbench(r, { engineId, subTab: "scenarios" })}
+            />
+          )}
+          {isCatalogView && (
+            <CatalogSheetView
+              key={activeCatalogScope}
+              scope={activeCatalogScope}
+              sheets={data.catalog.sheets}
+              allRows={allRows}
+              hw={hw}
+              taxonomy={data.taxonomy}
+              evalMap={evalMap}
+              selected={selected}
+              selGb={selGb}
+              targetTb={targetTb}
+              initialQuery={catalogQuery}
+              initialModFilter={catalogMod}
+              initialArchFilter={catalogArches.length === 1 ? catalogArches[0] : "all"}
+              initialArchFilters={catalogArches}
+              focusRowId={focusRowId}
+              onFiltersChange={handleCatalogFiltersChange}
+              onClearFocusRow={() => setFocusRowId(null)}
+              onChangeScope={(nextScope) => navigateView(nextScope === "all" ? "catalog" : nextScope)}
+              onToggleSelect={toggleSelect}
+              onSelectBatch={selectBatch}
+              onOpenWorkbench={(r) => openWorkbench(r)}
+              onAddCompare={addCompare}
+              onNotify={(m) => notify(m)}
+            />
+          )}
+        </Suspense>
       </main>
 
       <CommandPalette
@@ -1595,7 +1740,11 @@ export const App: React.FC = () => {
           const p = HW_PRESET_BY_ID[pid];
           if (p) {
             updateHw({ ...p.hw });
-            notify(`기준 PC를 '${p.label}'로 전환했습니다.`);
+            notify(
+              locale === "en"
+                ? `Switched active PC to '${p.label}'.`
+                : `기준 PC를 '${p.label}'로 전환했습니다.`,
+            );
           }
         }}
         onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
@@ -1614,7 +1763,7 @@ export const App: React.FC = () => {
               onClick={toast.undo}
               className="rounded-md bg-[var(--accent)] px-2 py-0.5 text-2xs font-extrabold text-[var(--on-accent)] hover:opacity-90"
             >
-              실행 취소
+              {locale === "en" ? "Undo" : "실행 취소"}
             </button>
           )}
         </div>

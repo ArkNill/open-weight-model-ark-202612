@@ -22,8 +22,26 @@ import {
   estimateCompletionTime,
   estimatePerformance,
 } from "../perf";
-import { buildWorkbenchCommands } from "../commands";
-import { buildBlueprintLayout, STAGE_COLORS } from "../blueprint";
+import { buildSingleEngineCmd, buildWorkbenchCommands } from "../commands";
+import { buildBlueprintLayout, STAGE_COLORS, stageImpactExplain } from "../blueprint";
+import {
+  APP_VERSION,
+  MODALITY_KEYS,
+  normalizeModFilter,
+  tDomain,
+  tMod,
+  tPgrp,
+  tRole,
+  tSheet,
+} from "../i18n";
+import {
+  buildBasketLlmMd,
+  buildCompareLlmMd,
+  buildRecLlmMd,
+  buildWorkbenchLlmMd,
+} from "../llmExport";
+import { ko } from "../../i18n/ko";
+import { en } from "../../i18n/en";
 import {
   DEFAULT_DISPLAY_PREFS,
   DISPLAY_DENSITY_OPTIONS,
@@ -41,7 +59,7 @@ import {
   resolvePretendardStylesheetHref,
   serializeDisplayPrefs,
 } from "../displayPrefs";
-import { buildHashRoute, parseHashRoute } from "../urlState";
+import { buildFullShareUrl, buildHashRoute, parseHashRoute } from "../urlState";
 import {
   buildCompareItems,
   canCompareSpeed,
@@ -72,6 +90,7 @@ import {
   getGatedKind,
   getHfLinkLabel,
   getHwBudget,
+  getRamOptionsWithCurrent,
   HW_PRESET_BY_ID,
   HW_PRESETS,
   isHfSearchUrl,
@@ -80,6 +99,7 @@ import {
   parseSelectionImportJson,
   PLATFORMS,
   RAM_OPTS,
+  scaleUmaClusterRam,
 } from "../presets";
 import { scanForbiddenApis, scanForbiddenAssetRequests, scanPublicLeaks } from "../privacyGuard";
 import type { CatalogRow, CatalogV3, TaxonomyV3 } from "../types";
@@ -916,13 +936,16 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
   });
 
   it("passes strict zero-privacy-leak, zero-hardware-probing & zero-3rd-party-asset gates", () => {
-    // Positive detection checks for dot & bracket hardware/display probing + external CSS/HTML CDN
+    // Positive detection checks for dot & bracket hardware/display/locale probing + external CSS/HTML CDN
     expect(scanForbiddenApis("navigator.gpu")).toContain("navigator-gpu");
     expect(scanForbiddenApis('navigator["gpu"]')).toContain("navigator-gpu");
     expect(scanForbiddenApis("navigator['deviceMemory']")).toContain("navigator-device-memory");
     expect(scanForbiddenApis('navigator["hardwareConcurrency"]')).toContain("navigator-hw-concurrency");
     expect(scanForbiddenApis("window.screen.width")).toContain("window-screen-metrics");
     expect(scanForbiddenApis("window.devicePixelRatio")).toContain("device-pixel-ratio");
+    expect(scanForbiddenApis("navigator.language")).toContain("navigator-language");
+    expect(scanForbiddenApis("navigator.languages")).toContain("navigator-language");
+    expect(scanForbiddenApis('navigator["language"]')).toContain("navigator-language");
     // Tailwind class min-h-screen must NOT trigger false positive
     expect(scanForbiddenApis('<div className="min-h-screen"></div>')).toEqual([]);
     expect(scanForbiddenAssetRequests('@import url("https://cdn.example.com/font.css");')).toContain("css-external-import");
@@ -939,16 +962,20 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
         return re.test(ent.name) ? [full] : [];
       });
 
-    for (const fp of walkFiles(dataDir, /\.json$/)) {
+    for (const fp of walkFiles(dataDir, /\.json(l)?$/)) {
       const raw = fs.readFileSync(fp, "utf-8");
       expect(scanPublicLeaks(raw), `Leak detected in ${fp}`).toEqual([]);
+    }
+    for (const rel of ["llms.txt", "public/llms.txt"]) {
+      const raw = fs.readFileSync(path.join(APP_ROOT, rel), "utf-8");
+      expect(scanPublicLeaks(raw), `Leak detected in ${rel}`).toEqual([]);
     }
 
     const srcDir = path.join(APP_ROOT, "src");
     for (const fp of walkFiles(srcDir, /\.(ts|tsx|css)$/)) {
       if (fp.endsWith("privacyGuard.ts") || fp.endsWith("core.test.ts")) continue;
       const txt = fs.readFileSync(fp, "utf-8");
-      expect(scanForbiddenApis(txt), `Forbidden hardware/display probing API in ${fp}`).toEqual([]);
+      expect(scanForbiddenApis(txt), `Forbidden hardware/display/locale probing API in ${fp}`).toEqual([]);
       expect(scanForbiddenAssetRequests(txt), `Forbidden external asset URL in ${fp}`).toEqual([]);
       expect(scanPublicLeaks(txt), `Forbidden public leak pattern in ${fp}`).toEqual([]);
     }
@@ -957,5 +984,209 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
     expect(scanForbiddenApis(indexHtml), "Forbidden API in index.html").toEqual([]);
     expect(scanForbiddenAssetRequests(indexHtml), "Forbidden external asset in index.html").toEqual([]);
     expect(scanPublicLeaks(indexHtml), "Forbidden public leak in index.html").toEqual([]);
+  });
+
+  it("enforces v3.7 Phase 1 P0/P1 fixes (CPU matrix, blocked fallback, VS delta/RTF, CLI loopback & MXFP4, UMA scaling)", () => {
+    // P0 #1: CPU-only never reports Full VRAM for non-LLM/non-Media (RAG/Audio/3D/Vision/Bio)
+    const cpu128 = HW_PRESET_BY_ID["cpu128"].hw;
+    const nonLlmNonMedia = runnableRows.filter(
+      (r) => !isLlmRole(r.inf.role) && !["img_dit", "vid_dit", "vid_avatar", "vid_sr", "world_model"].includes(r.inf.role),
+    );
+    expect(nonLlmNonMedia.length).toBeGreaterThanOrEqual(50);
+    for (const r of nonLlmNonMedia) {
+      const mat = buildQuantMatrix(r, cpu128, {}, taxonomy);
+      for (const row of mat) {
+        expect(row.fitStatus, `CPU full-VRAM bug on ${r.id} ${row.cand.id}`).not.toBe("full");
+      }
+    }
+
+    // P0 #2: Incompatible platform/format blocks cleanly without silently falling back to unsupported engines
+    const nvfp4Only = rowsById["2_26"] || rowsById["2_35"];
+    expect(nvfp4Only).toBeDefined();
+    if (nvfp4Only) {
+      const blockedCfg = resolveWorkbenchConfig(
+        nvfp4Only,
+        cpu128,
+        { wbScenario: "my_rig", wbEngine: null, wbQuantId: null, wbKv: null, wbSpec: null, wbAttn: "auto", wbPromptLen: 8192 },
+        taxonomy,
+      )!;
+      expect(blockedCfg.engineBlocked).toBe(true);
+      expect(blockedCfg.quantCompatEngines).toEqual([]);
+      const blockedPerf = estimatePerformance(nvfp4Only, blockedCfg, taxonomy);
+      expect(blockedPerf.kind).toBe("unsupported");
+      const blockedCmds = buildWorkbenchCommands(nvfp4Only, blockedCfg, blockedPerf, taxonomy);
+      expect(blockedCmds.length).toBe(1);
+      expect(blockedCmds[0].code).not.toContain("basalt serve");
+      expect(blockedCmds[0].code).not.toContain("strata serve");
+    }
+
+    // P0 #3: VS compare blocks img_dit vs vid_dit and audio delta uses ΔRTF without misleading ×
+    const imgRow = runnableRows.find((r) => r.inf.role === "img_dit")!;
+    const vidRow = runnableRows.find((r) => r.inf.role === "vid_dit")!;
+    const rtx5090 = HW_PRESET_BY_ID["rtx5090"].hw;
+    const mixedMedia = buildCompareItems([imgRow, vidRow], rtx5090, taxonomy);
+    expect(canCompareSpeed(mixedMedia[0], mixedMedia[1])).toBe(false);
+    expect(computeCompareDelta(mixedMedia[0], mixedMedia[1])?.tone).toBe("muted");
+
+    const asrRow = runnableRows.find((r) => r.inf.role === "audio_asr")!;
+    const ttsRow = runnableRows.find((r) => r.inf.role === "audio_tts")!;
+    const mixedAudio = buildCompareItems([asrRow, ttsRow], rtx5090, taxonomy);
+    expect(canCompareSpeed(mixedAudio[0], mixedAudio[1])).toBe(false);
+
+    const ttsRows = runnableRows.filter((r) => r.inf.role === "audio_tts");
+    const slowTts = ttsRows.reduce((a, b) => ((a.inf.params_b || 0) >= (b.inf.params_b || 0) ? a : b));
+    const fastTts = ttsRows.reduce((a, b) => ((a.inf.params_b || 99) <= (b.inf.params_b || 99) ? a : b));
+    const sameTts = buildCompareItems([slowTts, fastTts], rtx5090, taxonomy);
+    const ttsDelta = computeCompareDelta(sameTts[0], sameTts[1]);
+    if (ttsDelta) {
+      expect(ttsDelta.text).toContain("ΔRTF");
+      expect(ttsDelta.text).not.toContain("×");
+    }
+
+    // P0 #4: All server CLI engines bind loopback 127.0.0.1 and MXFP4 native model doesn't emit wrong modelopt_fp4
+    const gemma31 = runnableRows.find((r) => r.slug === "gemma-4-31b-instruct")!;
+    const bwCfg = resolveWorkbenchConfig(
+      gemma31,
+      rtx5090,
+      { wbScenario: "my_rig", wbEngine: "vllm", wbQuantId: "nvfp4", wbKv: "FP8", wbSpec: "none", wbAttn: "auto", wbPromptLen: 8192 },
+      taxonomy,
+    )!;
+    for (const eid of ["maya", "infernix", "tensorfold", "colibri", "vllm", "sglang", "llamacpp", "ik_llama", "strata", "basalt"]) {
+      const cmd = buildSingleEngineCmd(eid, gemma31, { ...bwCfg, engineId: eid }, null, taxonomy);
+      expect(cmd, `Missing 127.0.0.1 in ${eid}`).toContain("127.0.0.1");
+    }
+    const mac128 = HW_PRESET_BY_ID["mac128"].hw;
+    const mlxCfg = resolveWorkbenchConfig(
+      gemma31,
+      mac128,
+      { wbScenario: "my_rig", wbEngine: "mlx", wbQuantId: "mlx4", wbKv: null, wbSpec: "none", wbAttn: "auto", wbPromptLen: 8192 },
+      taxonomy,
+    )!;
+    expect(buildSingleEngineCmd("mlx", gemma31, mlxCfg, null, taxonomy)).toContain("127.0.0.1");
+
+    const ragRow = runnableRows.find((r) => r.inf.role === "rag_embed")!;
+    const ragCfg = resolveWorkbenchConfig(
+      ragRow,
+      rtx5090,
+      { wbScenario: "my_rig", wbEngine: null, wbQuantId: null, wbKv: null, wbSpec: null, wbAttn: "auto", wbPromptLen: 2048 },
+      taxonomy,
+    )!;
+    const ragCmd = buildWorkbenchCommands(ragRow, ragCfg, null, taxonomy)[0].code;
+    expect(ragCmd).toContain("--hostname 127.0.0.1");
+    expect(ragCmd).toContain("--host 127.0.0.1");
+
+    const gptOss = rowsById["1_38"]!;
+    const gptCfg = resolveWorkbenchConfig(
+      gptOss,
+      rtx5090,
+      { wbScenario: "my_rig", wbEngine: "vllm", wbQuantId: "mxfp4", wbKv: null, wbSpec: null, wbAttn: "auto", wbPromptLen: 8192 },
+      taxonomy,
+    )!;
+    const gptVllm = buildSingleEngineCmd("vllm", gptOss, gptCfg, null, taxonomy);
+    expect(gptVllm).not.toContain("modelopt_fp4");
+
+    // P1: UMA cluster scaling (36G x 2 = 72G, per-node vram <= 512) & ambiguous 128G UMA without profile returns null
+    const mac36 = HW_PRESET_BY_ID["mac36"].hw;
+    const scaled72 = scaleUmaClusterRam(mac36, 2);
+    expect(scaled72).toEqual({ ram: 72, vram: 36 });
+    expect(getRamOptionsWithCurrent(72)).toContain(72);
+    expect(activePresetId({ plat: "nvidia_uma", vram: 128, gpus: 1, ram: 128, ctx: 65536, mode: "balanced" })).toBeNull();
+  });
+
+  it("verifies v3.7 Phase 2 LLM static artifacts & 4-view llmExport Markdown builders", () => {
+    const rootLlms = fs.readFileSync(path.join(APP_ROOT, "llms.txt"), "utf-8");
+    const pubLlms = fs.readFileSync(path.join(APP_ROOT, "public/llms.txt"), "utf-8");
+    expect(rootLlms).toBe(pubLlms);
+    expect(Buffer.byteLength(rootLlms, "utf-8")).toBeLessThan(2048);
+    expect(rootLlms).toContain("MITNC-1.0");
+    expect(rootLlms).toContain("llms-catalog.jsonl");
+
+    const jsonlLines = fs
+      .readFileSync(path.join(APP_ROOT, "public/data/llms-catalog.jsonl"), "utf-8")
+      .trim()
+      .split("\n");
+    expect(jsonlLines.length).toBe(catalog.stats.totalItems);
+    const firstObj = JSON.parse(jsonlLines[0]);
+    expect(firstObj).toHaveProperty("id");
+    expect(firstObj).toHaveProperty("slug");
+    expect(firstObj).toHaveProperty("model");
+    expect(firstObj).toHaveProperty("link_url");
+    expect(firstObj).toHaveProperty("inf.runnable");
+
+    const rtx5090 = HW_PRESET_BY_ID["rtx5090"].hw;
+    const evalMap = evaluateAllRunnable(allRows, rtx5090, taxonomy, "en");
+    const gemma31 = runnableRows.find((r) => r.slug === "gemma-4-31b-instruct")!;
+    const ds41 = runnableRows.find((r) => r.slug === "deepseek-v4-1-flash-1214")!;
+    const wbCfg = resolveWorkbenchConfig(
+      gemma31,
+      rtx5090,
+      { wbScenario: "my_rig", wbEngine: null, wbQuantId: null, wbKv: null, wbSpec: null, wbAttn: "auto", wbPromptLen: 8192 },
+      taxonomy,
+      "en",
+    )!;
+    const wbPerf = estimatePerformance(gemma31, wbCfg, taxonomy, "en");
+    const wbCmd = buildWorkbenchCommands(gemma31, wbCfg, wbPerf, taxonomy, "en")[0] || null;
+    const cmpItems = buildCompareItems([gemma31, ds41], rtx5090, taxonomy, 2048, 128, "en");
+    const selGb = gemma31.orig_gb + ds41.orig_gb;
+    const budget = calcStorageBudget(selGb, 12);
+
+    const mds = [
+      buildRecLlmMd({ hw: rtx5090, fitFilter: "runnable", sortBy: "rank", rows: [gemma31, ds41], evalMap, locale: "en" }),
+      buildWorkbenchLlmMd({ row: gemma31, hw: rtx5090, cfg: wbCfg, perf: wbPerf, cmd: wbCmd, taxonomy, locale: "en" }),
+      buildCompareLlmMd({ items: cmpItems, hw: rtx5090, promptLen: 2048, outputTokens: 128, locale: "en" }),
+      buildBasketLlmMd({ rows: [gemma31, ds41], selGb, targetTb: 12, budget, locale: "en" }),
+    ];
+    for (const md of mds) {
+      expect(md).toContain("MITNC-1.0");
+      expect(md).toContain("LICENSE.txt");
+      expect(md.length).toBeLessThan(8000);
+      expect(scanPublicLeaks(md)).toEqual([]);
+    }
+  });
+
+  it("verifies v3.7 Phase 3 KO/EN Tier 1 i18n parity, URL normalization, and EN core invariants", () => {
+    expect(APP_VERSION).toBe("v3.7");
+    expect(Object.keys(en).sort()).toEqual(Object.keys(ko).sort());
+    for (const [k, v] of Object.entries(en)) {
+      expect(v.trim().length, `Empty EN key: ${k}`).toBeGreaterThan(0);
+    }
+
+    // Core vocabulary & modality normalization round-trips
+    for (const m of MODALITY_KEYS) {
+      expect(tMod(m, "ko")).toBe(m);
+      expect(tMod(m, "en")).not.toBe(m);
+      expect(normalizeModFilter(m)).toBe(m);
+    }
+    expect(normalizeModFilter("전체")).toBe("all");
+    expect(normalizeModFilter("all")).toBe("all");
+    expect(normalizeModFilter("text")).toBe("텍스트");
+    expect(tRole("llm_moe", "en")).toContain("MoE");
+    expect(tDomain("coding", "en")).toContain("Coding");
+    expect(tSheet("s1", "en")).toContain("General");
+    expect(tPgrp("native", "en")).toContain("Native");
+
+    // EN search alias matching & URL share link with ?lang=en
+    const textRow = runnableRows.find((r) => r.mod === "텍스트")!;
+    expect(matchRowSearch(textRow, "text")).toBeGreaterThan(0);
+    expect(fmtSecMs(65.4, "en")).toBe("1m 5s");
+    expect(buildFullShareUrl("#/rec?hw=rtx5090", "en")).toContain("?lang=en#/rec?hw=rtx5090");
+    expect(buildFullShareUrl("#/rec?hw=rtx5090", "ko")).not.toContain("?lang=");
+
+    // EN core evaluation produces identical numerical/status decisions with English labels
+    const rtx5090 = HW_PRESET_BY_ID["rtx5090"].hw;
+    const gemma31 = runnableRows.find((r) => r.slug === "gemma-4-31b-instruct")!;
+    const evKo = evaluateModel(gemma31, rtx5090, taxonomy, "ko");
+    const evEn = evaluateModel(gemma31, rtx5090, taxonomy, "en");
+    expect(evEn.status).toBe(evKo.status);
+    expect(evEn.quantId).toBe(evKo.quantId);
+    expect(evEn.vramNeed).toBe(evKo.vramNeed);
+    expect(evEn.speedCore).toBeTruthy();
+
+    const fam = taxonomy.archFamilies[gemma31.arch.family!];
+    if (fam && fam.stages[0]) {
+      const expEn = stageImpactExplain(fam.stages[0], fam, "en");
+      expect(expEn.heading.length).toBeGreaterThan(0);
+      expect(/[가-힣]/.test(expEn.heading)).toBe(false);
+    }
   });
 });

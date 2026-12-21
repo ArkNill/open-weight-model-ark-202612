@@ -11,6 +11,8 @@ import {
   replaceCompareSlot,
   type CompareItem,
 } from "@core/compare";
+import { tPresetGroup } from "@core/i18n";
+import { buildCompareLlmMd } from "@core/llmExport";
 import { NVME_SPILL_THRESHOLD_GB } from "@core/perf";
 import {
   HW_PRESETS,
@@ -29,10 +31,13 @@ import type {
   CompareOutputTokens,
   ComparePromptLen,
   HwSpec,
+  Locale,
   TaxonomyV3,
 } from "@core/types";
 import { ModBadge, PrecBadge } from "@components/Badges";
+import { CopyLlmButton } from "@components/CopyLlmButton";
 import { MemoryStackBar } from "@components/MemoryStackBar";
+import { useLocale } from "../i18n";
 
 interface Props {
   allRows: CatalogRow[];
@@ -50,6 +55,7 @@ interface Props {
     opts?: { promptLen?: number; outputTokens?: CompareOutputTokens },
   ) => void;
   onCopyShareLink: () => void;
+  onNotify?: (msg: string) => void;
 }
 
 function renderSpeedSummary(
@@ -57,9 +63,11 @@ function renderSpeedSummary(
   idx: number,
   baseItem: CompareItem | null,
   activeOut: CompareOutputTokens,
+  locale: Locale,
 ): React.ReactNode {
+  const isEn = locale === "en";
   const { perf, completion } = item;
-  const delta = idx > 0 && baseItem ? computeCompareDelta(baseItem, item) : null;
+  const delta = idx > 0 && baseItem ? computeCompareDelta(baseItem, item, locale) : null;
   const deltaCls =
     delta?.tone === "ok"
       ? "text-[var(--ok)]"
@@ -75,18 +83,24 @@ function renderSpeedSummary(
       <div className="space-y-0.5">
         {completion?.fitsContext ? (
           <div className={`font-bold ${isExtremeFallback ? "text-[var(--warn)]" : "text-[var(--ok)]"}`}>
-            ⏱️ {activeOut}토큰 약 {fmtSecMs(completion.totalSec)}
+            {isEn
+              ? `⏱️ ~${fmtSecMs(completion.totalSec, locale)} (${activeOut} tok)`
+              : `⏱️ ${activeOut}토큰 약 ${fmtSecMs(completion.totalSec, locale)}`}
             {isExtremeFallback && (
-              <span className="ml-1 font-sans text-3xs font-semibold">(극한 컷 추정)</span>
+              <span className="ml-1 font-sans text-3xs font-semibold">
+                {isEn ? "(Extreme Est.)" : "(극한 컷 추정)"}
+              </span>
             )}
           </div>
         ) : (
-          <div className="font-sans font-bold text-[var(--warn)]">⚠️ 문맥 초과 (입력 축소 필요)</div>
+          <div className="font-sans font-bold text-[var(--warn)]">
+            {isEn ? "⚠️ Context overflow (shorten prompt)" : "⚠️ 문맥 초과 (입력 축소 필요)"}
+          </div>
         )}
         <div className="flex flex-wrap items-center gap-x-1.5 text-2xs text-[var(--muted)]">
           <span className="whitespace-nowrap">Decode {fmtNum(perf.decodeTps)} tok/s</span>
           <span aria-hidden="true">·</span>
-          <span className="whitespace-nowrap">TTFT {fmtSecMs(perf.ttftSec)}</span>
+          <span className="whitespace-nowrap">TTFT {fmtSecMs(perf.ttftSec, locale)}</span>
         </div>
         {delta && <div className={`font-sans text-2xs font-bold ${deltaCls}`}>{delta.text}</div>}
       </div>
@@ -97,7 +111,9 @@ function renderSpeedSummary(
     return (
       <div className="space-y-0.5">
         <div>
-          ⏱️ {fmtSecMs(perf.totalSec)} ({perf.steps}스텝)
+          {isEn
+            ? `⏱️ ${fmtSecMs(perf.totalSec, locale)} (${perf.steps} steps)`
+            : `⏱️ ${fmtSecMs(perf.totalSec, locale)} (${perf.steps}스텝)`}
         </div>
         {delta && <div className={`font-sans text-2xs font-bold ${deltaCls}`}>{delta.text}</div>}
       </div>
@@ -107,7 +123,9 @@ function renderSpeedSummary(
   if (perf?.kind === "rag") {
     return (
       <div className="space-y-0.5">
-        <div>⚡ {fmtNum(perf.docsPerSec, 0)} 청크/초</div>
+        <div>
+          {isEn ? `⚡ ${fmtNum(perf.docsPerSec, 0)} chunks/s` : `⚡ ${fmtNum(perf.docsPerSec, 0)} 청크/초`}
+        </div>
         {delta && <div className={`font-sans text-2xs font-bold ${deltaCls}`}>{delta.text}</div>}
       </div>
     );
@@ -116,14 +134,18 @@ function renderSpeedSummary(
   if (perf?.kind === "audio") {
     return (
       <div className="space-y-0.5">
-        <div>🎙️ RTF {perf.rtf.toFixed(2)}×</div>
+        <div>🎙️ RTF {perf.rtf.toFixed(2)}</div>
         {delta && <div className={`font-sans text-2xs font-bold ${deltaCls}`}>{delta.text}</div>}
       </div>
     );
   }
 
   if (perf?.kind === "unsupported") {
-    return <span className="font-sans text-2xs text-[var(--muted)]">ℹ️ 미지원 ({perf.roleLabel})</span>;
+    return (
+      <span className="font-sans text-2xs text-[var(--muted)]">
+        {isEn ? `ℹ️ Unsupported (${perf.roleLabel})` : `ℹ️ 미지원 (${perf.roleLabel})`}
+      </span>
+    );
   }
 
   return "-";
@@ -142,7 +164,10 @@ export const CompareView: React.FC<Props> = ({
   onChangeCompareSlugs,
   onOpenWorkbench,
   onCopyShareLink,
+  onNotify,
 }) => {
+  const { locale, t } = useLocale();
+  const isEn = locale === "en";
   const [pickSlug, setPickSlug] = useState("");
   const [localPrompt, setLocalPrompt] = useState<ComparePromptLen>(2048);
   const [localOut, setLocalOut] = useState<CompareOutputTokens>(128);
@@ -172,10 +197,10 @@ export const CompareView: React.FC<Props> = ({
   );
 
   const items = useMemo(
-    () => buildCompareItems(activeRows, hw, taxonomy, activePrompt, activeOut),
-    [activeRows, hw, taxonomy, activePrompt, activeOut],
+    () => buildCompareItems(activeRows, hw, taxonomy, activePrompt, activeOut, locale),
+    [activeRows, hw, taxonomy, activePrompt, activeOut, locale],
   );
-  const budget = getHwBudget(hw);
+  const budget = getHwBudget(hw, locale);
   const curPid = activePresetId(hw);
   const baseItem = items[0] || null;
 
@@ -229,18 +254,34 @@ export const CompareView: React.FC<Props> = ({
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
-              <h2 className="text-base font-extrabold">⚖️ 모델 나란히 비교 ({activeRows.length}/4종)</h2>
-              <p className="break-keep text-xs text-[var(--muted)]">
-                비교 전제: <strong>같은 PC ({budget.effectiveGpuLabel}) · 모델별 자동 추천</strong> ·{" "}
-                <span className="whitespace-nowrap">
-                  입력 {fmtCtx(activePrompt)} / 출력 {activeOut}토큰
+              <h2 className="flex flex-wrap items-center gap-1.5 text-base font-extrabold">
+                <span>{t("cmpTitle")}</span>
+                <span className="rounded-full bg-[var(--surface2)] px-2 py-0.5 text-2xs font-bold text-[var(--muted)] tabular-nums">
+                  {activeRows.length}/4
                 </span>
+              </h2>
+              <p className="break-keep text-xs text-[var(--muted)]">
+                {isEn ? (
+                  <>
+                    Premise: <strong>Same PC ({budget.effectiveGpuLabel}) · Auto-tuned per model</strong> ·{" "}
+                    <span className="whitespace-nowrap">
+                      Prompt {fmtCtx(activePrompt)} / Output {activeOut} tok
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    비교 전제: <strong>같은 PC ({budget.effectiveGpuLabel}) · 모델별 자동 추천</strong> ·{" "}
+                    <span className="whitespace-nowrap">
+                      입력 {fmtCtx(activePrompt)} / 출력 {activeOut}토큰
+                    </span>
+                  </>
+                )}
               </p>
             </div>
             {onChangeHw && (
               <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 text-2xs">
                 <label htmlFor="compare-pc-preset" className="whitespace-nowrap font-bold text-[var(--muted)]">
-                  🖥️ PC 빠른 전환:
+                  {isEn ? "🖥️ Quick PC Switch:" : "🖥️ PC 빠른 전환:"}
                 </label>
                 <select
                   id="compare-pc-preset"
@@ -251,9 +292,11 @@ export const CompareView: React.FC<Props> = ({
                   }}
                   className="min-w-0 max-w-full rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 text-xs font-semibold text-[var(--text)]"
                 >
-                  <option value="">커스텀 ({budget.effectiveGpuLabel})</option>
+                  <option value="">
+                    {isEn ? `Custom (${budget.effectiveGpuLabel})` : `커스텀 (${budget.effectiveGpuLabel})`}
+                  </option>
                   {PRESET_GROUPS.map((grp) => (
-                    <optgroup key={grp.id} label={grp.label}>
+                    <optgroup key={grp.id} label={tPresetGroup(grp.id, locale)}>
                       {HW_PRESETS.filter((p) => p.grp === grp.id).map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.label} ({p.sub})
@@ -268,7 +311,7 @@ export const CompareView: React.FC<Props> = ({
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 border-t border-[var(--border)]/60 pt-2.5">
             <div
               role="group"
-              aria-label="비교 기준 입력 길이"
+              aria-label={t("promptLen")}
               className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-0.5 text-2xs"
             >
               {COMPARE_PROMPT_OPTIONS.map((pLen) => (
@@ -283,13 +326,13 @@ export const CompareView: React.FC<Props> = ({
                       : "text-[var(--muted)] hover:text-[var(--text)]"
                   }`}
                 >
-                  입력 {fmtCtx(pLen)}
+                  {isEn ? `In ${fmtCtx(pLen)}` : `입력 ${fmtCtx(pLen)}`}
                 </button>
               ))}
             </div>
             <div
               role="group"
-              aria-label="비교 기준 출력 토큰"
+              aria-label={t("outputTokens")}
               className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-0.5 text-2xs"
             >
               {COMPARE_OUTPUT_OPTIONS.map((oLen) => (
@@ -304,18 +347,25 @@ export const CompareView: React.FC<Props> = ({
                       : "text-[var(--muted)] hover:text-[var(--text)]"
                   }`}
                 >
-                  출력 {oLen}
+                  {isEn ? `Out ${oLen}` : `출력 ${oLen}`}
                 </button>
               ))}
             </div>
             <select
               value={pickSlug}
               disabled={isFullSlots}
+              aria-label={t("cmpAddModel")}
               onChange={(e) => setPickSlug(e.target.value)}
               className="min-w-0 max-w-full rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 text-xs disabled:opacity-50"
             >
               <option value="">
-                {isFullSlots ? "최대 4종 도달 (열 헤더에서 바로 교체)" : "+ 비교 모델 추가 (최대 4종)"}
+                {isFullSlots
+                  ? isEn
+                    ? "Max 4 reached (swap from column headers)"
+                    : "최대 4종 도달 (열 헤더에서 바로 교체)"
+                  : isEn
+                    ? `+ ${t("cmpAddModel")} (max 4)`
+                    : `+ ${t("cmpAddModel")} (최대 4종)`}
               </option>
               {runnable.map((r) => (
                 <option key={r.id} value={r.slug}>
@@ -329,7 +379,7 @@ export const CompareView: React.FC<Props> = ({
               disabled={!pickSlug || isFullSlots}
               className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-bold text-[var(--on-accent)] disabled:opacity-40"
             >
-              추가
+              {isEn ? "Add" : "추가"}
             </button>
             {activeRows.length === 0 ? (
               <button
@@ -337,7 +387,7 @@ export const CompareView: React.FC<Props> = ({
                 onClick={loadExamples}
                 className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-1.5 text-xs font-semibold hover:border-[var(--accent)]"
               >
-                ✨ 예시 3종 불러오기
+                {isEn ? "✨ Load 3 Examples" : "✨ 예시 3종 불러오기"}
               </button>
             ) : (
               <>
@@ -346,9 +396,13 @@ export const CompareView: React.FC<Props> = ({
                     type="button"
                     onClick={() => onChangeCompareSlugs(clearCompareOpponents(activeSlugs))}
                     className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 text-xs font-semibold hover:border-[var(--accent)]"
-                    title="1번 기준 모델을 고정한 채 비교 상대(1~3)만 비웁니다"
+                    title={
+                      isEn
+                        ? "Keep #1 Base pinned and clear opponent slots (1–3)"
+                        : "1번 기준 모델을 고정한 채 비교 상대(1~3)만 비웁니다"
+                    }
                   >
-                    상대만 비우기
+                    {t("cmpClearOpponents")}
                   </button>
                 )}
                 <button
@@ -356,7 +410,7 @@ export const CompareView: React.FC<Props> = ({
                   onClick={() => onChangeCompareSlugs([])}
                   className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--surface2)]"
                 >
-                  전체 비우기
+                  {t("basketClearBtn")}
                 </button>
               </>
             )}
@@ -365,8 +419,22 @@ export const CompareView: React.FC<Props> = ({
               onClick={onCopyShareLink}
               className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--surface2)]"
             >
-              🔗 비교 링크 복사
+              {isEn ? "🔗 Copy VS Link" : "🔗 비교 링크 복사"}
             </button>
+            <CopyLlmButton
+              size="xs"
+              disabled={items.length === 0}
+              buildMarkdown={() =>
+                buildCompareLlmMd({
+                  items,
+                  hw,
+                  promptLen: activePrompt,
+                  outputTokens: activeOut,
+                  locale,
+                })
+              }
+              onNotify={onNotify}
+            />
           </div>
         </div>
 
@@ -374,7 +442,9 @@ export const CompareView: React.FC<Props> = ({
         {hasLlmOverflow && (
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--warn)]/40 bg-[var(--b-warn-bg)] px-3 py-2 text-xs text-[var(--b-warn-fg)]">
             <span className="break-keep font-bold tabular-nums">
-              ⚠️ 현재 조건(입력 {fmtCtx(activePrompt)} + 출력 {activeOut}) 기준 LLM {llmCount}종 중 {fitCount}종 응답 가능
+              {isEn
+                ? `⚠️ Under current I/O (Prompt ${fmtCtx(activePrompt)} + Output ${activeOut} tok), ${fitCount} of ${llmCount} LLMs fit context`
+                : `⚠️ 현재 조건(입력 ${fmtCtx(activePrompt)} + 출력 ${activeOut}) 기준 LLM ${llmCount}종 중 ${fitCount}종 응답 가능`}
             </span>
             {commonPrompt !== null && commonPrompt !== activePrompt && (
               <button
@@ -382,7 +452,9 @@ export const CompareView: React.FC<Props> = ({
                 onClick={() => handleChangePrompt(commonPrompt)}
                 className="rounded-md bg-[var(--accent)] px-2.5 py-1 text-2xs font-bold text-[var(--on-accent)] hover:opacity-90"
               >
-                모두 들어가는 입력 {fmtCtx(commonPrompt)} 맞추기
+                {isEn
+                  ? `${t("cmpCommonPrompt")} (${fmtCtx(commonPrompt)})`
+                  : `모두 들어가는 입력 ${fmtCtx(commonPrompt)} 맞추기`}
               </button>
             )}
           </div>
@@ -390,10 +462,16 @@ export const CompareView: React.FC<Props> = ({
 
         {activeRows.length > 1 && (
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)]/60 pt-2 text-2xs text-[var(--muted)]">
-            <span>📌 1번 기준 모델을 고정하고 비교 1~3 열에서 ◀/▶ 또는 드롭다운으로 상대를 바로 전환할 수 있습니다.</span>
+            <span>
+              {isEn
+                ? "📌 Pin #1 Base model and swap opponents in columns 1–3 via ◀/▶ or dropdowns."
+                : "📌 1번 기준 모델을 고정하고 비교 1~3 열에서 ◀/▶ 또는 드롭다운으로 상대를 바로 전환할 수 있습니다."}
+            </span>
             {mobileMode === "table" && (
               <span className="font-semibold text-[var(--accent)] sm:hidden">
-                ← 좌우로 스크롤해 비교 1~{activeRows.length - 1} 보기 →
+                {isEn
+                  ? `← Scroll horizontally to view VS 1–${activeRows.length - 1} →`
+                  : `← 좌우로 스크롤해 비교 1~${activeRows.length - 1} 보기 →`}
               </span>
             )}
           </div>
@@ -402,7 +480,9 @@ export const CompareView: React.FC<Props> = ({
         {/* Mobile Pair View Toggle (sm:hidden) */}
         {items.length >= 2 && (
           <div className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--border)]/60 pt-2 sm:hidden">
-            <span className="text-2xs font-semibold text-[var(--muted)]">모바일 비교 레이아웃</span>
+            <span className="text-2xs font-semibold text-[var(--muted)]">
+              {isEn ? "Mobile Layout" : "모바일 비교 레이아웃"}
+            </span>
             <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-0.5 text-2xs">
               <button
                 type="button"
@@ -414,7 +494,7 @@ export const CompareView: React.FC<Props> = ({
                     : "text-[var(--muted)]"
                 }`}
               >
-                전체 표
+                {isEn ? "Full Table" : "전체 표"}
               </button>
               <button
                 type="button"
@@ -426,7 +506,7 @@ export const CompareView: React.FC<Props> = ({
                     : "text-[var(--muted)]"
                 }`}
               >
-                기준+1쌍 보기
+                {isEn ? "Base + 1 Pair" : "기준+1쌍 보기"}
               </button>
             </div>
           </div>
@@ -435,16 +515,26 @@ export const CompareView: React.FC<Props> = ({
 
       {items.length === 0 ? (
         <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-8 text-center text-xs text-[var(--muted)]">
-          <p className="text-sm font-bold text-[var(--text)]">비교 중인 모델이 없습니다 (0/4)</p>
+          <p className="text-sm font-bold text-[var(--text)]">
+            {isEn ? "No models in comparison (0/4)" : "비교 중인 모델이 없습니다 (0/4)"}
+          </p>
           <p className="mt-1">
-            위 선택창에서 모델을 추가하거나 다른 탭의 <strong>⚖️</strong> 버튼으로 최대 4종까지 담을 수 있습니다.
+            {isEn ? (
+              <>
+                {t("cmpNeedMore")} Add models above or click <strong>⚖️</strong> in other tabs (up to 4).
+              </>
+            ) : (
+              <>
+                {t("cmpNeedMore")} 위 선택창에서 모델을 추가하거나 다른 탭의 <strong>⚖️</strong> 버튼으로 최대 4종까지 담을 수 있습니다.
+              </>
+            )}
           </p>
           <button
             type="button"
             onClick={loadExamples}
             className="mt-4 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-bold text-[var(--on-accent)] hover:opacity-90"
           >
-            ✨ 대표 프론티어 MoE 예시 3종 불러오기
+            {isEn ? "✨ Load 3 Frontier MoE Examples" : "✨ 대표 프론티어 MoE 예시 3종 불러오기"}
           </button>
         </div>
       ) : (
@@ -453,7 +543,9 @@ export const CompareView: React.FC<Props> = ({
           {mobileMode === "pair" && items.length >= 2 && baseItem && pairOpponent && (
             <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] sm:hidden">
               <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--border)] bg-[var(--surface2)] p-2.5">
-                <span className="text-2xs font-bold text-[var(--muted)]">상대 선택:</span>
+                <span className="text-2xs font-bold text-[var(--muted)]">
+                  {isEn ? "Opponent:" : "상대 선택:"}
+                </span>
                 {items.slice(1).map((opp, idx) => {
                   const targetIdx = idx + 1;
                   const active = safePairIdx === targetIdx;
@@ -470,7 +562,7 @@ export const CompareView: React.FC<Props> = ({
                           : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--accent)]"
                       }`}
                     >
-                      비교 {targetIdx}
+                      {isEn ? `VS ${targetIdx}` : `비교 ${targetIdx}`}
                     </button>
                   );
                 })}
@@ -488,17 +580,19 @@ export const CompareView: React.FC<Props> = ({
                         <div className="flex flex-wrap items-center justify-between gap-1">
                           {colIdx === 0 ? (
                             <span className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-3xs font-bold text-[var(--accent)]">
-                              📌 기준
+                              📌 {t("cmpBaseBadge")}
                             </span>
                           ) : (
                             <div className="flex flex-wrap items-center gap-1">
-                              <span className="text-3xs font-bold text-[var(--muted)]">비교 {colIdx}</span>
+                              <span className="text-3xs font-bold text-[var(--muted)]">
+                                {isEn ? `VS ${colIdx}` : `비교 ${colIdx}`}
+                              </span>
                               <button
                                 type="button"
                                 onClick={() => onChangeCompareSlugs(pinCompareBase(activeSlugs, item.row.slug))}
                                 className="rounded border border-[var(--border)] bg-[var(--surface)] px-1 py-0.5 text-3xs font-semibold text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
                               >
-                                기준 지정
+                                {t("cmpPinBase")}
                               </button>
                             </div>
                           )}
@@ -514,7 +608,7 @@ export const CompareView: React.FC<Props> = ({
                         onClick={() => openWbWithIo(item.row)}
                         className="w-full rounded-md bg-[var(--accent)] px-2 py-1 text-2xs font-semibold text-[var(--on-accent)]"
                       >
-                        🔬 워크벤치 열기
+                        {isEn ? "🔬 Open Workbench" : "🔬 워크벤치 열기"}
                       </button>
                     </div>
                   ))}
@@ -522,7 +616,7 @@ export const CompareView: React.FC<Props> = ({
 
                 {/* Fit */}
                 <div className="p-2.5">
-                  <div className="mb-1 text-3xs font-bold text-[var(--muted)]">현재 PC 적합도</div>
+                  <div className="mb-1 text-3xs font-bold text-[var(--muted)]">{t("cmpMetricFit")}</div>
                   <div className="grid grid-cols-2 gap-2">
                     <div className="min-w-0 break-keep text-xs font-bold">{baseItem.ev.badge}</div>
                     <div className="min-w-0 break-keep text-xs font-bold">{pairOpponent.ev.badge}</div>
@@ -532,21 +626,25 @@ export const CompareView: React.FC<Props> = ({
                 {/* Speed / Completion */}
                 <div className="p-2.5">
                   <div className="mb-1 text-3xs font-bold text-[var(--muted)]">
-                    체감 완료 ({activeOut}토큰) / 속도
+                    {isEn
+                      ? `${t("cmpMetricComplete")} (${activeOut} tok) / Speed`
+                      : `${t("cmpMetricComplete")} (${activeOut}토큰) / 속도`}
                   </div>
                   <div className="grid grid-cols-2 gap-2 font-mono text-2xs">
                     <div className="min-w-0 break-words">
-                      {renderSpeedSummary(baseItem, 0, baseItem, activeOut)}
+                      {renderSpeedSummary(baseItem, 0, baseItem, activeOut, locale)}
                     </div>
                     <div className="min-w-0 break-words">
-                      {renderSpeedSummary(pairOpponent, safePairIdx, baseItem, activeOut)}
+                      {renderSpeedSummary(pairOpponent, safePairIdx, baseItem, activeOut, locale)}
                     </div>
                   </div>
                 </div>
 
                 {/* Memory Stack */}
                 <div className="p-2.5">
-                  <div className="mb-1 text-3xs font-bold text-[var(--muted)]">적재 구성 (VRAM·RAM·NVMe)</div>
+                  <div className="mb-1 text-3xs font-bold text-[var(--muted)]">
+                    {t("cmpMetricMem")} (VRAM·RAM·NVMe)
+                  </div>
                   <div className="grid grid-cols-2 gap-2">
                     {[baseItem, pairOpponent].map((it) => (
                       <div key={it.row.id} className="min-w-0">
@@ -567,7 +665,7 @@ export const CompareView: React.FC<Props> = ({
 
                 {/* Quant & Engine */}
                 <div className="p-2.5">
-                  <div className="mb-1 text-3xs font-bold text-[var(--muted)]">추천 양자화 · 엔진</div>
+                  <div className="mb-1 text-3xs font-bold text-[var(--muted)]">{t("cmpMetricQuant")}</div>
                   <div className="grid grid-cols-2 gap-2 text-2xs">
                     {[baseItem, pairOpponent].map(({ row, ev, cfg }) => (
                       <div key={row.id} className="min-w-0 break-words">
@@ -580,14 +678,16 @@ export const CompareView: React.FC<Props> = ({
 
                 {/* Original GB */}
                 <div className="p-2.5">
-                  <div className="mb-1 text-3xs font-bold text-[var(--muted)]">원본 용량</div>
+                  <div className="mb-1 text-3xs font-bold text-[var(--muted)]">{t("originalSize")}</div>
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     {[baseItem, pairOpponent].map(({ row }) => (
                       <div key={row.id} className="min-w-0">
                         <div className="font-mono font-bold">{fmtGB(row.orig_gb)} GB</div>
                         <div className="text-3xs text-[var(--muted)]">
                           {row.inf.is_moe
-                            ? `${row.inf.params_b}B (활성 ${row.inf.active_b}B)`
+                            ? isEn
+                              ? `${row.inf.params_b}B (${row.inf.active_b}B active)`
+                              : `${row.inf.params_b}B (활성 ${row.inf.active_b}B)`
                             : `${row.inf.params_b || "-"}B`}
                         </div>
                       </div>
@@ -597,7 +697,9 @@ export const CompareView: React.FC<Props> = ({
 
                 {/* License */}
                 <div className="p-2.5">
-                  <div className="mb-1 text-3xs font-bold text-[var(--muted)]">라이선스 / 약관</div>
+                  <div className="mb-1 text-3xs font-bold text-[var(--muted)]">
+                    {isEn ? "License / Terms" : "라이선스 / 약관"}
+                  </div>
                   <div className="grid grid-cols-2 gap-2 text-2xs">
                     <div className="min-w-0 break-words">{baseItem.row.lic}</div>
                     <div className="min-w-0 break-words">{pairOpponent.row.lic}</div>
@@ -616,7 +718,9 @@ export const CompareView: React.FC<Props> = ({
             <table className="ark-table w-full border-collapse text-left text-xs lg:table-fixed">
               <thead>
                 <tr className="border-b border-[var(--border)] bg-[var(--surface2)]">
-                  <th className="w-32 p-3 font-bold text-[var(--muted)] lg:w-36">비교 항목</th>
+                  <th className="w-32 p-3 font-bold text-[var(--muted)] lg:w-36">
+                    {isEn ? "Metric" : "비교 항목"}
+                  </th>
                   {items.map(({ row }, colIdx) => {
                     const slotLocked = colIdx === 0 && pinBaseLocked;
                     return (
@@ -634,22 +738,32 @@ export const CompareView: React.FC<Props> = ({
                                       ? "bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent)]/40"
                                       : "bg-[var(--surface)] text-[var(--muted)]"
                                   }`}
-                                  title="기준 모델 고정 토글 (고정 시 상대만 비우기 가능)"
+                                  title={
+                                    isEn
+                                      ? `${t("cmpLockBase")} (when locked, clear opponents without removing Base)`
+                                      : `${t("cmpLockBase")} 토글 (고정 시 상대만 비우기 가능)`
+                                  }
                                 >
-                                  {pinBaseLocked ? "📌 기준 고정" : "기준 모델"}
+                                  {pinBaseLocked
+                                    ? isEn
+                                      ? "📌 Base Locked"
+                                      : "📌 기준 고정"
+                                    : t("cmpBaseBadge")}
                                 </button>
                               ) : (
                                 <>
                                   <span className="inline-block text-3xs font-semibold text-[var(--muted)]">
-                                    비교 {colIdx}
+                                    {isEn ? `VS ${colIdx}` : `비교 ${colIdx}`}
                                   </span>
                                   <button
                                     type="button"
                                     onClick={() => onChangeCompareSlugs(pinCompareBase(activeSlugs, row.slug))}
                                     className="rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-3xs font-semibold text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
-                                    title="이 모델을 1번 기준 모델로 승격"
+                                    title={
+                                      isEn ? "Promote this model to #1 Base slot" : "이 모델을 1번 기준 모델로 승격"
+                                    }
                                   >
-                                    기준 지정
+                                    {t("cmpPinBase")}
                                   </button>
                                 </>
                               )}
@@ -661,11 +775,15 @@ export const CompareView: React.FC<Props> = ({
                             disabled={colIdx === 0 && pinBaseLocked && items.length > 1}
                             onClick={() => removeModel(row.slug)}
                             className="rounded px-1.5 py-0.5 text-2xs text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--err)] disabled:opacity-30"
-                            aria-label={`${row.model} 비교에서 제거`}
+                            aria-label={isEn ? `Remove ${row.model} from comparison` : `${row.model} 비교에서 제거`}
                             title={
                               colIdx === 0 && pinBaseLocked && items.length > 1
-                                ? "기준 고정 해제 후 제거 가능"
-                                : "비교에서 제거"
+                                ? isEn
+                                  ? "Unlock base slot to remove"
+                                  : "기준 고정 해제 후 제거 가능"
+                                : isEn
+                                  ? "Remove from comparison"
+                                  : "비교에서 제거"
                             }
                           >
                             ✕
@@ -684,8 +802,18 @@ export const CompareView: React.FC<Props> = ({
                               onChangeCompareSlugs(cycleCompareSlot(activeSlugs, colIdx, runnable, -1, pinBaseLocked))
                             }
                             className="shrink-0 rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-3xs font-bold hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-35"
-                            aria-label={`슬롯 ${colIdx + 1} 이전 모델로 전환`}
-                            title={slotLocked ? "기준 고정 해제 후 교체 가능" : "동일 역할군 이전 모델로 전환"}
+                            aria-label={
+                              isEn ? `Switch slot ${colIdx + 1} to previous model` : `슬롯 ${colIdx + 1} 이전 모델로 전환`
+                            }
+                            title={
+                              slotLocked
+                                ? isEn
+                                  ? "Unlock base slot to swap"
+                                  : "기준 고정 해제 후 교체 가능"
+                                : isEn
+                                  ? "Previous model in same role"
+                                  : "동일 역할군 이전 모델로 전환"
+                            }
                           >
                             ◀
                           </button>
@@ -697,8 +825,18 @@ export const CompareView: React.FC<Props> = ({
                                 replaceCompareSlot(activeSlugs, colIdx, e.target.value, pinBaseLocked),
                               )
                             }
-                            aria-label={`슬롯 ${colIdx + 1} 모델 빠른 교체`}
-                            title={slotLocked ? "기준 고정 해제 후 교체 가능" : "비교 모델 빠르게 교체"}
+                            aria-label={
+                              isEn ? `Quick swap model in slot ${colIdx + 1}` : `슬롯 ${colIdx + 1} 모델 빠른 교체`
+                            }
+                            title={
+                              slotLocked
+                                ? isEn
+                                  ? "Unlock base slot to swap"
+                                  : "기준 고정 해제 후 교체 가능"
+                                : isEn
+                                  ? "Quickly swap comparison model"
+                                  : "비교 모델 빠르게 교체"
+                            }
                             className="w-0 min-w-0 flex-1 truncate rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-3xs font-normal disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             {runnable.map((cand) => (
@@ -708,7 +846,11 @@ export const CompareView: React.FC<Props> = ({
                                 disabled={pinBaseLocked && colIdx > 0 && cand.slug === activeSlugs[0]}
                               >
                                 {cand.model}
-                                {pinBaseLocked && colIdx > 0 && cand.slug === activeSlugs[0] ? " (기준 고정)" : ""}
+                                {pinBaseLocked && colIdx > 0 && cand.slug === activeSlugs[0]
+                                  ? isEn
+                                    ? " (Base Locked)"
+                                    : " (기준 고정)"
+                                  : ""}
                               </option>
                             ))}
                           </select>
@@ -719,8 +861,18 @@ export const CompareView: React.FC<Props> = ({
                               onChangeCompareSlugs(cycleCompareSlot(activeSlugs, colIdx, runnable, 1, pinBaseLocked))
                             }
                             className="shrink-0 rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-3xs font-bold hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-35"
-                            aria-label={`슬롯 ${colIdx + 1} 다음 모델로 전환`}
-                            title={slotLocked ? "기준 고정 해제 후 교체 가능" : "동일 역할군 다음 모델로 전환"}
+                            aria-label={
+                              isEn ? `Switch slot ${colIdx + 1} to next model` : `슬롯 ${colIdx + 1} 다음 모델로 전환`
+                            }
+                            title={
+                              slotLocked
+                                ? isEn
+                                  ? "Unlock base slot to swap"
+                                  : "기준 고정 해제 후 교체 가능"
+                                : isEn
+                                  ? "Next model in same role"
+                                  : "동일 역할군 다음 모델로 전환"
+                            }
                           >
                             ▶
                           </button>
@@ -730,7 +882,7 @@ export const CompareView: React.FC<Props> = ({
                           onClick={() => openWbWithIo(row)}
                           className="mt-2 rounded-md bg-[var(--accent)] px-2 py-1 text-2xs font-semibold text-[var(--on-accent)]"
                         >
-                          🔬 워크벤치 열기
+                          {isEn ? "🔬 Open Workbench" : "🔬 워크벤치 열기"}
                         </button>
                       </th>
                     );
@@ -740,7 +892,7 @@ export const CompareView: React.FC<Props> = ({
               <tbody className="divide-y divide-[var(--border)] tabular-nums">
                 {/* Top 3 Answer-First Rows: Fit -> Completion Time/Speed -> Memory Stack */}
                 <tr>
-                  <td className="p-3 font-semibold text-[var(--muted)]">현재 PC 적합도</td>
+                  <td className="p-3 font-semibold text-[var(--muted)]">{t("cmpMetricFit")}</td>
                   {items.map(({ row, ev }) => (
                     <td key={row.id} className="p-3 font-bold">
                       {ev.badge}
@@ -748,15 +900,21 @@ export const CompareView: React.FC<Props> = ({
                   ))}
                 </tr>
                 <tr>
-                  <td className="p-3 font-semibold text-[var(--muted)]">체감 완료 ({activeOut}토큰) / 속도</td>
+                  <td className="p-3 font-semibold text-[var(--muted)]">
+                    {isEn
+                      ? `${t("cmpMetricComplete")} (${activeOut} tok) / Speed`
+                      : `${t("cmpMetricComplete")} (${activeOut}토큰) / 속도`}
+                  </td>
                   {items.map((item, idx) => (
                     <td key={item.row.id} className="p-3 font-mono">
-                      {renderSpeedSummary(item, idx, baseItem, activeOut)}
+                      {renderSpeedSummary(item, idx, baseItem, activeOut, locale)}
                     </td>
                   ))}
                 </tr>
                 <tr>
-                  <td className="p-3 font-semibold text-[var(--muted)]">적재 구성 (VRAM·RAM·NVMe)</td>
+                  <td className="p-3 font-semibold text-[var(--muted)]">
+                    {t("cmpMetricMem")} (VRAM·RAM·NVMe)
+                  </td>
                   {items.map(({ row, perf, cfg }) => (
                     <td key={row.id} className="h-px p-3 align-top">
                       {perf && cfg ? (
@@ -768,7 +926,7 @@ export const CompareView: React.FC<Props> = ({
                   ))}
                 </tr>
                 <tr>
-                  <td className="p-3 font-semibold text-[var(--muted)]">추천 양자화 · 엔진</td>
+                  <td className="p-3 font-semibold text-[var(--muted)]">{t("cmpMetricQuant")}</td>
                   {items.map(({ row, ev, cfg }) => (
                     <td key={row.id} className="p-3">
                       <div className="font-semibold">{cfg?.quant.label || ev.quant}</div>
@@ -777,7 +935,7 @@ export const CompareView: React.FC<Props> = ({
                   ))}
                 </tr>
                 <tr>
-                  <td className="p-3 font-semibold text-[var(--muted)]">원본 용량</td>
+                  <td className="p-3 font-semibold text-[var(--muted)]">{t("originalSize")}</td>
                   {items.map(({ row }) => (
                     <td key={row.id} className="p-3 font-mono font-bold">
                       {fmtGB(row.orig_gb)} GB
@@ -785,31 +943,47 @@ export const CompareView: React.FC<Props> = ({
                   ))}
                 </tr>
                 <tr>
-                  <td className="p-3 font-semibold text-[var(--muted)]">파라미터 / 활성</td>
+                  <td className="p-3 font-semibold text-[var(--muted)]">
+                    {isEn ? "Params / Active" : "파라미터 / 활성"}
+                  </td>
                   {items.map(({ row }) => (
                     <td key={row.id} className="p-3">
                       {row.inf.is_moe
-                        ? `${row.inf.params_b}B (활성 ${row.inf.active_b}B MoE)`
+                        ? isEn
+                          ? `${row.inf.params_b}B (${row.inf.active_b}B active MoE)`
+                          : `${row.inf.params_b}B (활성 ${row.inf.active_b}B MoE)`
                         : `${row.inf.params_b || "-"}B`}
                     </td>
                   ))}
                 </tr>
                 <tr>
                   <td className="break-keep p-3 font-semibold text-[var(--muted)]">
-                    최대 문맥
-                    <br />
-                    (모델 / 실사용)
+                    {isEn ? (
+                      <>
+                        Max Context
+                        <br />
+                        (Model / Usable)
+                      </>
+                    ) : (
+                      <>
+                        최대 문맥
+                        <br />
+                        (모델 / 실사용)
+                      </>
+                    )}
                   </td>
                   {items.map(({ row, ev }) => (
                     <td key={row.id} className="p-3">
-                      모델 {row.inf.max_ctx_k ? fmtCtxK(row.inf.max_ctx_k) : "-"}
+                      {isEn ? "Model" : "모델"} {row.inf.max_ctx_k ? fmtCtxK(row.inf.max_ctx_k) : "-"}
                       {ev.ctxInfo && (
                         <div className="text-[var(--muted)]">
                           {ev.status === "over" &&
                           ev.ctxInfo.maxFp16K === 0 &&
                           ev.ctxInfo.maxQ8K === 0 &&
                           ev.ctxInfo.maxQ4K === 0
-                            ? "표준 설정 메모리 부족 (극한 컷 별도 확인)"
+                            ? isEn
+                              ? "Insufficient memory under standard settings (check Extreme Cut)"
+                              : "표준 설정 메모리 부족 (극한 컷 별도 확인)"
                             : `FP16 ${fmtCtxK(ev.ctxInfo.maxFp16K)} · Q8 ${fmtCtxK(ev.ctxInfo.maxQ8K)} · Q4 ${fmtCtxK(ev.ctxInfo.maxQ4K)}`}
                         </div>
                       )}
@@ -817,7 +991,9 @@ export const CompareView: React.FC<Props> = ({
                   ))}
                 </tr>
                 <tr>
-                  <td className="p-3 font-semibold text-[var(--muted)]">아키텍처 / 어텐션</td>
+                  <td className="p-3 font-semibold text-[var(--muted)]">
+                    {isEn ? "Architecture / Attention" : "아키텍처 / 어텐션"}
+                  </td>
                   {items.map(({ row, arch }) => (
                     <td key={row.id} className="p-3">
                       <div className="font-semibold">{arch?.attentionBadge || "-"}</div>
@@ -826,7 +1002,9 @@ export const CompareView: React.FC<Props> = ({
                   ))}
                 </tr>
                 <tr>
-                  <td className="p-3 font-semibold text-[var(--muted)]">라이선스 / 약관</td>
+                  <td className="p-3 font-semibold text-[var(--muted)]">
+                    {isEn ? "License / Terms" : "라이선스 / 약관"}
+                  </td>
                   {items.map(({ row }) => (
                     <td key={row.id} className="p-3">
                       {row.lic}

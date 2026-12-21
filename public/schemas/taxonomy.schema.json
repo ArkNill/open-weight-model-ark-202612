@@ -1,0 +1,318 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arknill.github.io/open-weight-model-ark-202612/schemas/taxonomy.schema.json",
+  "title": "Open-Weight Model Ark Taxonomy v3",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "generatedAt",
+    "engines",
+    "specDecoders",
+    "attentionKernels",
+    "archFamilies",
+    "roadmap",
+    "hwRoofline"
+  ],
+  "properties": {
+    "schemaVersion": { "type": "string", "const": "3.0.0" },
+    "generatedAt": { "type": "string", "minLength": 1 },
+    "engines": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": { "$ref": "#/$defs/engineSpec" }
+    },
+    "specDecoders": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": { "$ref": "#/$defs/specDecoder" }
+    },
+    "attentionKernels": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": { "$ref": "#/$defs/attentionKernel" }
+    },
+    "archFamilies": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": { "$ref": "#/$defs/archFamily" }
+    },
+    "roadmap": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/roadmapTrack" }
+    },
+    "hwRoofline": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": { "$ref": "#/$defs/hwRooflineProfile" }
+    }
+  },
+  "$defs": {
+    "platformId": {
+      "type": "string",
+      "enum": ["blackwell", "ada", "ampere", "nvidia_uma", "apple", "amd_gpu", "amd_apu", "cpu"]
+    },
+    "engineSpec": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "group",
+        "groupLabel",
+        "url",
+        "tagline",
+        "platforms",
+        "formats",
+        "minBpw",
+        "supportsOffload",
+        "supportsNvme",
+        "expertCache",
+        "specMethods",
+        "attnKernels",
+        "kvTypes",
+        "caveat"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "group": { "type": "string", "minLength": 1 },
+        "groupLabel": { "type": "string", "minLength": 1 },
+        "url": { "type": "string", "pattern": "^https://" },
+        "tagline": { "type": "string", "minLength": 1 },
+        "platforms": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/platformId" }
+        },
+        "formats": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "minBpw": { "type": "number", "minimum": 0 },
+        "supportsOffload": { "type": "boolean" },
+        "supportsNvme": { "type": "boolean" },
+        "expertCache": { "type": "boolean" },
+        "specMethods": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "attnKernels": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "kvTypes": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "caveat": { "type": "string" }
+      }
+    },
+    "specDecoder": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "short",
+        "malRange",
+        "speedupGpu",
+        "speedupHybrid",
+        "vramAddGb",
+        "paperUrl",
+        "desc",
+        "caveat"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "short": { "type": "string", "minLength": 1 },
+        "malRange": { "type": "string" },
+        "speedupGpu": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "number", "exclusiveMinimum": 0 }
+        },
+        "speedupHybrid": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "number", "exclusiveMinimum": 0 }
+        },
+        "vramAddGb": { "type": "number", "minimum": 0 },
+        "paperUrl": { "type": "string", "pattern": "^(|https://.*)$" },
+        "desc": { "type": "string" },
+        "caveat": { "type": "string" }
+      }
+    },
+    "attentionKernel": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "short",
+        "platforms",
+        "prefillMult",
+        "decodeMult",
+        "desc",
+        "caveat"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "short": { "type": "string", "minLength": 1 },
+        "platforms": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/platformId" }
+        },
+        "prefillMult": { "type": "number", "exclusiveMinimum": 0 },
+        "decodeMult": { "type": "number", "exclusiveMinimum": 0 },
+        "desc": { "type": "string" },
+        "caveat": { "type": "string" }
+      }
+    },
+    "archStage": {
+      "type": "object",
+      "required": ["kind", "title", "sub"],
+      "properties": {
+        "kind": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "sub": { "type": "string" }
+      }
+    },
+    "archDoc": {
+      "type": "object",
+      "required": ["label", "url"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1 },
+        "url": { "type": "string", "pattern": "^https://" }
+      }
+    },
+    "archFamily": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "shortTag",
+        "era",
+        "attentionType",
+        "attentionBadge",
+        "ffnType",
+        "kvScaling",
+        "attnComplexity",
+        "hybridRatio",
+        "specialModules",
+        "summary",
+        "kvNote",
+        "perfNote",
+        "specSupport",
+        "recommendedSpec",
+        "attnKernels",
+        "recommendedAttn",
+        "customEngines",
+        "stages",
+        "docs"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "shortTag": { "type": "string", "minLength": 1 },
+        "era": { "type": "string" },
+        "attentionType": { "type": "string" },
+        "attentionBadge": { "type": "string" },
+        "ffnType": { "type": "string" },
+        "kvScaling": { "type": "string" },
+        "attnComplexity": { "type": "string" },
+        "hybridRatio": { "type": "string" },
+        "specialModules": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "summary": { "type": "string" },
+        "kvNote": { "type": "string" },
+        "perfNote": { "type": "string" },
+        "specSupport": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "recommendedSpec": { "type": "string", "minLength": 1 },
+        "attnKernels": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "recommendedAttn": { "type": "string", "minLength": 1 },
+        "customEngines": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "stages": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/archStage" }
+        },
+        "docs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/archDoc" }
+        }
+      }
+    },
+    "roadmapNode": {
+      "type": "object",
+      "required": ["era", "title", "desc", "families", "sampleModels"],
+      "properties": {
+        "era": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "desc": { "type": "string" },
+        "families": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "sampleModels": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "roadmapTrack": {
+      "type": "object",
+      "required": ["id", "title", "sub", "nodes"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "sub": { "type": "string" },
+        "nodes": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/roadmapNode" }
+        }
+      }
+    },
+    "hwRooflineProfile": {
+      "type": "object",
+      "required": [
+        "vramBw",
+        "fp16Tf",
+        "fp8Tf",
+        "fp4Tf",
+        "ramBw",
+        "pcieBw",
+        "nvmeBw",
+        "chipLabel"
+      ],
+      "properties": {
+        "vramBw": { "type": "number", "minimum": 0 },
+        "fp16Tf": { "type": "number", "minimum": 0 },
+        "fp8Tf": { "type": "number", "minimum": 0 },
+        "fp4Tf": { "type": "number", "minimum": 0 },
+        "ramBw": { "type": "number", "minimum": 0 },
+        "pcieBw": { "type": "number", "minimum": 0 },
+        "nvmeBw": { "type": "number", "minimum": 0 },
+        "chipLabel": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

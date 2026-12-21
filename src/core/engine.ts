@@ -1,4 +1,5 @@
 /* Core Evaluation Engine, 4-Tier Scenario Solver, Quant Matrix & Stack Recommender (Pure TS) */
+import { tPlatform } from "./i18n";
 import { estimatePerformance } from "./perf";
 import {
   fmtCtxK,
@@ -25,6 +26,7 @@ import type {
   HwDiffResult,
   HwSpec,
   InferenceMeta,
+  Locale,
   PlatformId,
   QuantCandidate,
   QuantHfInfo,
@@ -58,7 +60,13 @@ export function snapCtxK(k: number): number {
   return Math.max(0, Math.floor(k));
 }
 
-export function buildLlmCandidates(inf: InferenceMeta, hw: HwSpec, includeExtreme = false): QuantCandidate[] {
+export function buildLlmCandidates(
+  inf: InferenceMeta,
+  hw: HwSpec,
+  includeExtreme = false,
+  locale: Locale = "ko",
+): QuantCandidate[] {
+  const isEn = locale === "en";
   const bf16 = inf.bf16_eq_gb || 16;
   const maxN = inf.max_native || "bf16";
   const natGb = inf.native_gb ?? null;
@@ -80,7 +88,11 @@ export function buildLlmCandidates(inf: InferenceMeta, hw: HwSpec, includeExtrem
         bpw: Number(estBpw.toFixed(2)),
         qRank: 3,
         extreme: estBpw < 3.0,
-        archNote: archBlocked ? "Blackwell 네이티브 NVFP4 전용(비-Blackwell은 에뮬레이션/공식 BF16 권장)" : "",
+        archNote: archBlocked
+          ? isEn
+            ? "Blackwell native NVFP4 only (emulation or official BF16 recommended on non-Blackwell)"
+            : "Blackwell 네이티브 NVFP4 전용(비-Blackwell은 에뮬레이션/공식 BF16 권장)"
+          : "",
         archPenalty: archBlocked && (plat === "apple" || plat === "amd_gpu" || plat === "amd_apu" || plat === "cpu"),
       },
     ];
@@ -103,12 +115,20 @@ export function buildLlmCandidates(inf: InferenceMeta, hw: HwSpec, includeExtrem
   };
 
   if (maxN === "bf16" || maxN === "fp32") {
-    add("bf16", "BF16 / FP16 (무손실)", 1.0, "safetensors", 16.0, 10);
+    add("bf16", isEn ? "BF16 / FP16 (Lossless)" : "BF16 / FP16 (무손실)", 1.0, "safetensors", 16.0, 10);
   }
   if ((isBlackwellClass(plat) || plat === "ada") && (maxN === "bf16" || maxN === "fp8")) {
-    add("fp8", "FP8 (네이티브 가속)", 0.52, "fp8", 8.3, 9, natGb && maxN === "fp8" ? natGb : null);
+    add(
+      "fp8",
+      isEn ? "FP8 (Native Accel)" : "FP8 (네이티브 가속)",
+      0.52,
+      "fp8",
+      8.3,
+      9,
+      natGb && maxN === "fp8" ? natGb : null,
+    );
   } else if (maxN === "fp8" && natGb) {
-    add("fp8_nat", "공식 FP8/I8 원본", natGb / bf16, "fp8", 8.3, 8.5, natGb);
+    add("fp8_nat", isEn ? "Official FP8/I8 Native" : "공식 FP8/I8 원본", natGb / bf16, "fp8", 8.3, 8.5, natGb);
   }
 
   if (plat === "apple") {
@@ -116,21 +136,26 @@ export function buildLlmCandidates(inf: InferenceMeta, hw: HwSpec, includeExtrem
     if (maxN !== "mxfp4" && maxN !== "nvfp4") add("mlx6", "MLX 6-bit", 0.42, "mlx", 6.5, 8.6);
     if (maxN !== "mxfp4" && maxN !== "nvfp4") add("mlx5", "MLX 5-bit", 0.35, "mlx", 5.4, 7.8);
     add("mlx4", "MLX 4-bit", 0.295, "mlx", 4.5, 7.3, natGb && maxN === "mxfp4" ? natGb : null);
-    if (includeExtreme && isMidOrLarge) add("mlx3", "MLX 3-bit / 2-bit (극한)", 0.21, "mlx", 3.1, 4.2, null, true);
+    if (includeExtreme && isMidOrLarge) {
+      add("mlx3", isEn ? "MLX 3-bit / 2-bit (Extreme)" : "MLX 3-bit / 2-bit (극한)", 0.21, "mlx", 3.1, 4.2, null, true);
+    }
   }
 
-  if (isBlackwellClass(plat) && (maxN === "bf16" || maxN === "fp8" || maxN === "mxfp4")) {
-    add(
-      "nvfp4",
-      maxN === "mxfp4" ? "MXFP4 / NVFP4 (네이티브)" : "NVFP4 (Blackwell 가속)",
-      0.29,
-      "nvfp4",
-      4.5,
-      7.8,
-      natGb && maxN === "mxfp4" ? natGb : null,
-    );
-  } else if (maxN === "mxfp4" && natGb) {
-    add("mxfp4_gguf", "MXFP4 / GGUF Q4 (공식)", natGb / bf16, "gguf", 4.5, 7.4, natGb);
+  if (maxN === "mxfp4") {
+    // Official native MXFP4 checkpoint (distinct from NVFP4 modelopt_fp4 & GGUF derivatives)
+    if (plat !== "cpu" && plat !== "amd_apu") {
+      add(
+        "mxfp4",
+        isEn ? "MXFP4 (Official Native)" : "MXFP4 (공식 네이티브)",
+        natGb ? natGb / bf16 : 0.29,
+        "mxfp4",
+        4.5,
+        isBlackwellClass(plat) ? 7.9 : 7.5,
+        natGb,
+      );
+    }
+  } else if (isBlackwellClass(plat) && (maxN === "bf16" || maxN === "fp8")) {
+    add("nvfp4", isEn ? "NVFP4 (Blackwell Accel)" : "NVFP4 (Blackwell 가속)", 0.29, "nvfp4", 4.5, 7.8, null);
   }
 
   if (maxN !== "mxfp4" && maxN !== "nvfp4") {
@@ -165,16 +190,34 @@ export function buildLlmCandidates(inf: InferenceMeta, hw: HwSpec, includeExtrem
   if (isMidOrLarge || includeExtreme) {
     add("q3", "GGUF UD-Q3_K_XL", 0.23, "gguf", 3.55, 4.8, natGb ? Math.min(natGb * 0.88, bf16 * 0.23) : null);
     if (includeExtreme && isCudaPlat(plat)) {
-      add("exl3_low", "EXL3 2.75bpw (초압축)", 0.19, "exl", 2.75, 4.0, null, true);
+      add("exl3_low", isEn ? "EXL3 2.75bpw (Ultra-Low)" : "EXL3 2.75bpw (초압축)", 0.19, "exl", 2.75, 4.0, null, true);
     }
   }
   if (isLargeMoe || includeExtreme) {
     add("q2", "GGUF UD-Q2_K_XL / Strata Q2_0", 0.175, "gguf", 2.65, 3.6, natGb ? Math.min(natGb * 0.72, bf16 * 0.175) : null, true);
   }
   if (includeExtreme && (inf.is_moe || paramsB >= 24)) {
-    add("iq2_xxs", "Strata S_K / GGUF IQ2_XXS (극한)", 0.145, "gguf", 2.15, 2.5, natGb ? Math.min(natGb * 0.58, bf16 * 0.145) : null, true);
+    add(
+      "iq2_xxs",
+      isEn ? "Strata S_K / GGUF IQ2_XXS (Extreme)" : "Strata S_K / GGUF IQ2_XXS (극한)",
+      0.145,
+      "gguf",
+      2.15,
+      2.5,
+      natGb ? Math.min(natGb * 0.58, bf16 * 0.145) : null,
+      true,
+    );
     if (inf.is_moe && paramsB >= 100) {
-      add("iq1_s", "ik_llama IQ1_S / S_K 1.75bpw (생존 컷)", 0.118, "gguf", 1.75, 1.8, natGb ? Math.min(natGb * 0.48, bf16 * 0.118) : null, true);
+      add(
+        "iq1_s",
+        isEn ? "ik_llama IQ1_S / S_K 1.75bpw (Survival)" : "ik_llama IQ1_S / S_K 1.75bpw (생존 컷)",
+        0.118,
+        "gguf",
+        1.75,
+        1.8,
+        natGb ? Math.min(natGb * 0.48, bf16 * 0.118) : null,
+        true,
+      );
     }
   }
 
@@ -189,7 +232,9 @@ export function pickLlmEngines(
   isHybrid: boolean,
   row: CatalogRow | null,
   tax: TaxonomyV3,
+  locale: Locale = "ko",
 ): EnginePick {
+  const isEn = locale === "en";
   const plat = hw.plat;
   const gpus = hw.gpus;
   const fmt = cand.fmt;
@@ -199,9 +244,25 @@ export function pickLlmEngines(
 
   if (plat === "nvidia_uma") {
     const isWinSpark = Boolean(hw.profile && hw.profile.startsWith("rtx_spark"));
+    if (fmt === "mxfp4") {
+      return {
+        primary: gpus > 1
+          ? isEn ? "vLLM (Distributed MXFP4)" : "vLLM (분산 MXFP4)"
+          : isWinSpark
+            ? "vLLM (WSL2·MXFP4)"
+            : "vLLM (CUDA·MXFP4)",
+        primaryId: "vllm",
+        secondary: isWinSpark ? "SGLang (WSL2) / llama.cpp (CUDA)" : "SGLang / llama.cpp",
+        gui: isWinSpark ? "LM Studio / Open WebUI" : "Open WebUI + vLLM",
+      };
+    }
     if (fmt === "nvfp4" || fmt === "nvfp4_only") {
       return {
-        primary: gpus > 1 ? "vLLM (분산 NVFP4)" : isWinSpark ? "vLLM (WSL2·NVFP4)" : "vLLM (CUDA·NVFP4)",
+        primary: gpus > 1
+          ? isEn ? "vLLM (Distributed NVFP4)" : "vLLM (분산 NVFP4)"
+          : isWinSpark
+            ? "vLLM (WSL2·NVFP4)"
+            : "vLLM (CUDA·NVFP4)",
         primaryId: "vllm",
         secondary: isWinSpark ? "llama.cpp (CUDA) / SGLang (WSL2)" : "SGLang / TensorRT-LLM / llama.cpp",
         gui: isWinSpark ? "LM Studio / Open WebUI" : "Open WebUI + vLLM",
@@ -209,7 +270,11 @@ export function pickLlmEngines(
     }
     if (fmt === "fp8" || fmt === "safetensors" || fmt === "awq" || fmt === "safetensors_fixed") {
       return {
-        primary: gpus > 1 ? "vLLM (멀티노드 분산)" : isWinSpark ? "vLLM (WSL2·CUDA)" : "vLLM (CUDA·UMA)",
+        primary: gpus > 1
+          ? isEn ? "vLLM (Multi-Node)" : "vLLM (멀티노드 분산)"
+          : isWinSpark
+            ? "vLLM (WSL2·CUDA)"
+            : "vLLM (CUDA·UMA)",
         primaryId: "vllm",
         secondary: inf.is_moe ? "SGLang / llama.cpp (CUDA)" : "llama.cpp (CUDA) / SGLang",
         gui: isWinSpark ? "LM Studio / Open WebUI" : "Open WebUI + vLLM",
@@ -232,16 +297,20 @@ export function pickLlmEngines(
   }
 
   if (plat === "apple") {
-    if (fmt === "mlx") {
+    if (fmt === "mlx" || fmt === "mxfp4") {
       return {
-        primary: gpus > 1 ? `${inf.is_vlm ? "mlx-vlm" : "mlx-lm"} (TB5 ${gpus}노드 JACCL)` : inf.is_vlm ? "mlx-vlm" : "mlx-lm",
+        primary: gpus > 1
+          ? `${inf.is_vlm ? "mlx-vlm" : "mlx-lm"} (TB5 ${gpus}${isEn ? "-node" : "노드"} JACCL)`
+          : inf.is_vlm
+            ? "mlx-vlm"
+            : "mlx-lm",
         primaryId: "mlx",
         secondary: gpus > 1 ? "exo / llama.cpp (RPC)" : has("tensorfold") ? "TensorFold (Metal)" : "llama.cpp (Metal)",
         gui: gpus > 1 ? "exo / Open WebUI" : "LM Studio / Ollama",
       };
     }
     return {
-      primary: gpus > 1 ? `llama.cpp (TB5 ${gpus}노드 RPC)` : "llama.cpp (Metal)",
+      primary: gpus > 1 ? `llama.cpp (TB5 ${gpus}${isEn ? "-node" : "노드"} RPC)` : "llama.cpp (Metal)",
       primaryId: "llamacpp",
       secondary: gpus > 1 ? "mlx-lm (JACCL) / exo" : "LM Studio / Ollama",
       gui: "LM Studio / Ollama",
@@ -261,8 +330,13 @@ export function pickLlmEngines(
     if (isHybrid && inf.is_moe && has("strata")) {
       return { primary: "Strata (hip-halo/Vulkan)", primaryId: "strata", secondary: "llama.cpp (Vulkan) / Colibri", gui: "Strata Local API" };
     }
-    if (!isHybrid && (fmt === "safetensors" || fmt === "fp8")) {
-      return { primary: "vLLM (ROCm)", primaryId: "vllm", secondary: "llama.cpp (Vulkan/ROCm)", gui: "Open WebUI + vLLM" };
+    if (!isHybrid && plat === "amd_gpu" && (fmt === "safetensors" || fmt === "fp8" || fmt === "mxfp4")) {
+      return {
+        primary: fmt === "mxfp4" ? "vLLM (ROCm·MXFP4)" : "vLLM (ROCm)",
+        primaryId: "vllm",
+        secondary: "llama.cpp (Vulkan/ROCm)",
+        gui: "Open WebUI + vLLM",
+      };
     }
     return {
       primary: has("strata") && inf.is_moe ? "Strata / llama.cpp (Vulkan)" : "llama.cpp (Vulkan/ROCm)",
@@ -290,9 +364,22 @@ export function pickLlmEngines(
       }
       return { primary: "ik_llama.cpp (-ot MoE)", primaryId: "ik_llama", secondary: "llama.cpp (-ot MoE)", gui: "LM Studio (GPU+RAM)" };
     }
-    return { primary: "llama.cpp (부분 오프로드)", primaryId: "llamacpp", secondary: "KoboldCpp / Ollama", gui: "LM Studio" };
+    return {
+      primary: isEn ? "llama.cpp (Partial Offload)" : "llama.cpp (부분 오프로드)",
+      primaryId: "llamacpp",
+      secondary: "KoboldCpp / Ollama",
+      gui: "LM Studio",
+    };
   }
 
+  if (fmt === "mxfp4") {
+    return {
+      primary: gpus > 1 ? (isEn ? "vLLM (TP MXFP4)" : "vLLM (TP 멀티GPU · MXFP4)") : "vLLM (MXFP4)",
+      primaryId: "vllm",
+      secondary: "SGLang / llama.cpp",
+      gui: "vLLM OpenAI API",
+    };
+  }
   if (fmt === "nvfp4" || fmt === "nvfp4_only") {
     if (plat === "blackwell" && gpus === 1 && has("basalt")) {
       return { primary: "Basalt / vLLM (NVFP4)", primaryId: "basalt", secondary: has("infernix") ? "Infernix / TensorFold" : "vLLM / SGLang", gui: "Basalt / vLLM API" };
@@ -301,7 +388,7 @@ export function pickLlmEngines(
   }
   if (fmt === "fp8" || fmt === "safetensors" || fmt === "awq" || fmt === "safetensors_fixed") {
     return {
-      primary: gpus > 1 ? "vLLM (TP 멀티GPU)" : "vLLM",
+      primary: gpus > 1 ? (isEn ? "vLLM (TP Multi-GPU)" : "vLLM (TP 멀티GPU)") : "vLLM",
       primaryId: "vllm",
       secondary: inf.is_moe ? "SGLang" : "llama.cpp (CUDA)",
       gui: "Open WebUI + vLLM",
@@ -323,8 +410,16 @@ export function pickLlmEngines(
   };
 }
 
-function evaluateLlm(row: CatalogRow, inf: InferenceMeta, hw: HwSpec, budget: HwBudget, tax: TaxonomyV3): EvalResult {
-  const cands = buildLlmCandidates(inf, hw, false);
+function evaluateLlm(
+  row: CatalogRow,
+  inf: InferenceMeta,
+  hw: HwSpec,
+  budget: HwBudget,
+  tax: TaxonomyV3,
+  locale: Locale = "ko",
+): EvalResult {
+  const isEn = locale === "en";
+  const cands = buildLlmCandidates(inf, hw, false, locale);
   const modelMaxK = inf.max_ctx_k || 128;
   const reqCtxK = Math.min(Math.round(hw.ctx / 1024), modelMaxK);
   const kvBasePer1k = inf.kv_mb || 96;
@@ -440,7 +535,11 @@ function evaluateLlm(row: CatalogRow, inf: InferenceMeta, hw: HwSpec, budget: Hw
     maxFp16K: hit.maxFp16K,
     maxQ8K: hit.maxQ8K,
     maxQ4K: hit.maxQ4K,
-    memPoolLabel: isHyb ? "VRAM+RAM 합산" : budget.isUnified ? "통합메모리 GPU 할당" : "VRAM",
+    memPoolLabel: isHyb
+      ? isEn ? "VRAM + RAM Combined" : "VRAM+RAM 합산"
+      : budget.isUnified
+        ? isEn ? "Unified Memory GPU Alloc" : "통합메모리 GPU 할당"
+        : "VRAM",
   });
 
   const buildCandTable = (): CandTableRow[] =>
@@ -460,64 +559,116 @@ function evaluateLlm(row: CatalogRow, inf: InferenceMeta, hw: HwSpec, budget: Hw
   if (fullFits.length > 0 && !preferHybridQuality) {
     let chosen = fullFits[0];
     if (hw.mode === "speed" && fullFits.length > 1) {
-      const fast = fullFits.find((x) => x.c.fmt === "nvfp4" || x.c.fmt === "fp8" || x.c.fmt === "mlx" || x.c.fmt === "exl");
+      const fast = fullFits.find(
+        (x) =>
+          x.c.fmt === "nvfp4" ||
+          x.c.fmt === "mxfp4" ||
+          x.c.fmt === "fp8" ||
+          x.c.fmt === "mlx" ||
+          x.c.fmt === "exl",
+      );
       if (fast && fast.c.qRank >= 6.8) chosen = fast;
     }
-    const eng = pickLlmEngines(inf, hw, chosen.c, false, row, tax);
-    const headroom = `최대 ${fmtCtxK(chosen.maxFp16K)}(FP16) · ${fmtCtxK(chosen.maxQ8K)}(Q8) · ${fmtCtxK(chosen.maxQ4K)}(Q4)`;
+    const eng = pickLlmEngines(inf, hw, chosen.c, false, row, tax, locale);
+    const speedCore = isEn
+      ? `${budget.isUnified ? "Unified Full Resident" : "Full VRAM Resident"} · KV ${chosen.kv}`
+      : `${budget.isUnified ? "통합메모리 풀상주" : "풀 VRAM 상주"} · KV ${chosen.kv}`;
+    const speedCapText = isEn
+      ? `Max ${fmtCtxK(chosen.maxFp16K)}(FP16) · ${fmtCtxK(chosen.maxQ8K)}(Q8) · ${fmtCtxK(chosen.maxQ4K)}(Q4)`
+      : `최대 ${fmtCtxK(chosen.maxFp16K)}(FP16) · ${fmtCtxK(chosen.maxQ8K)}(Q8) · ${fmtCtxK(chosen.maxQ4K)}(Q4)`;
     return {
       status: "full",
-      badge: budget.isUnified ? "🟢 통합메모리 풀상주" : "🟢 풀 VRAM 쾌적",
+      badge: budget.isUnified
+        ? isEn ? "🟢 Unified Full" : "🟢 통합메모리 풀상주"
+        : isEn ? "🟢 Full VRAM" : "🟢 풀 VRAM 쾌적",
       quant: chosen.c.label, quantId: chosen.c.id, bpw: chosen.c.bpw, fmt: chosen.c.fmt, wGb: chosen.c.wGb,
       kvQuant: chosen.kv, kvGb: chosen.kvGb, vramNeed: chosen.totVram || 0, ramNeed: 0, eng,
       ctxInfo: mkCtxInfo(chosen, false), candTable: buildCandTable(),
-      speedNote: `${budget.isUnified ? "통합메모리 풀상주" : "풀 VRAM 상주"} · KV ${chosen.kv} · ${headroom}`,
-      tip: inf.note_hint || chosen.c.archNote || `요청 ${fmtCtxK(reqCtxK)} 충족 (여유 최대: FP16 ${fmtCtxK(chosen.maxFp16K)} / Q8 ${fmtCtxK(chosen.maxQ8K)} / Q4 ${fmtCtxK(chosen.maxQ4K)})`,
+      speedNote: `${speedCore} · ${speedCapText}`,
+      speedCore,
+      speedCapText,
+      tip: isEn
+        ? chosen.c.archNote || `Meets target ${fmtCtxK(reqCtxK)} (headroom: FP16 ${fmtCtxK(chosen.maxFp16K)} / Q8 ${fmtCtxK(chosen.maxQ8K)} / Q4 ${fmtCtxK(chosen.maxQ4K)})`
+        : inf.note_hint || chosen.c.archNote || `요청 ${fmtCtxK(reqCtxK)} 충족 (여유 최대: FP16 ${fmtCtxK(chosen.maxFp16K)} / Q8 ${fmtCtxK(chosen.maxQ8K)} / Q4 ${fmtCtxK(chosen.maxQ4K)})`,
       rankScore: 100 + chosen.c.qRank * 5 + (inf.tier === 1 ? 14 : 0),
     };
   }
 
   if (fullClamped.length > 0 && (hw.mode === "speed" || hybridFits.length === 0 || !hybridFits.some((h) => !h.clamped))) {
     const chosen = fullClamped[0];
-    const eng = pickLlmEngines(inf, hw, chosen.c, false, row, tax);
+    const eng = pickLlmEngines(inf, hw, chosen.c, false, row, tax, locale);
+    const speedCore = isEn
+      ? `Req ${fmtCtxK(reqCtxK)} → Max ${fmtCtxK(chosen.effCtxK)} (${chosen.kv} KV)`
+      : `요청 ${fmtCtxK(reqCtxK)} → 가용 최대 ${fmtCtxK(chosen.effCtxK)} (${chosen.kv} KV)`;
+    const speedCapText = isEn
+      ? `Max ${fmtCtxK(chosen.maxFp16K)}(FP16) · ${fmtCtxK(chosen.maxQ8K)}(Q8) · ${fmtCtxK(chosen.maxQ4K)}(Q4)`
+      : `최대 ${fmtCtxK(chosen.maxFp16K)}(FP16) · ${fmtCtxK(chosen.maxQ8K)}(Q8) · ${fmtCtxK(chosen.maxQ4K)}(Q4)`;
     return {
       status: "full",
-      badge: `🟢 풀VRAM (최대 ${fmtCtxK(chosen.effCtxK)})`,
+      badge: isEn
+        ? `🟢 Full VRAM (Max ${fmtCtxK(chosen.effCtxK)})`
+        : `🟢 풀VRAM (최대 ${fmtCtxK(chosen.effCtxK)})`,
       quant: chosen.c.label, quantId: chosen.c.id, bpw: chosen.c.bpw, fmt: chosen.c.fmt, wGb: chosen.c.wGb,
       kvQuant: chosen.kv, kvGb: chosen.kvGb, vramNeed: chosen.totVram || 0, ramNeed: 0, eng,
       ctxInfo: mkCtxInfo(chosen, false), candTable: buildCandTable(),
-      speedNote: `요청 ${fmtCtxK(reqCtxK)} → 가용 최대 ${fmtCtxK(chosen.effCtxK)} (${chosen.kv} KV)`,
-      tip: `가중치 적재 후 잔여 메모리 기준 요청 ${fmtCtxK(reqCtxK)}는 초과하여 ${fmtCtxK(chosen.effCtxK)}(KV ${chosen.kv})로 자동 조정됩니다.`,
+      speedNote: speedCore,
+      speedCore,
+      speedCapText,
+      tip: isEn
+        ? `After loading weights, target ${fmtCtxK(reqCtxK)} exceeds free memory and auto-clamps to ${fmtCtxK(chosen.effCtxK)} (KV ${chosen.kv}).`
+        : `가중치 적재 후 잔여 메모리 기준 요청 ${fmtCtxK(reqCtxK)}는 초과하여 ${fmtCtxK(chosen.effCtxK)}(KV ${chosen.kv})로 자동 조정됩니다.`,
       rankScore: 92 + chosen.c.qRank * 4 + (inf.tier === 1 ? 12 : 0),
     };
   }
 
   if (hybridFits.length > 0 && hw.mode !== "speed") {
     const chosen = hybridFits.find((h) => !h.clamped) || hybridFits[0];
-    const eng = pickLlmEngines(inf, hw, chosen.c, true, row, tax);
-    const speedEst = budget.isCpuOnly
+    const eng = pickLlmEngines(inf, hw, chosen.c, true, row, tax, locale);
+    const speedCore = budget.isCpuOnly
       ? inf.is_moe
-        ? `CPU+RAM MoE (${inf.active_b}B 활성 · 실사용)`
-        : "CPU 전용 (느림)"
+        ? isEn
+          ? `CPU+RAM MoE (${inf.active_b}B active · usable)`
+          : `CPU+RAM MoE (${inf.active_b}B 활성 · 실사용)`
+        : isEn
+          ? "CPU-only (slow)"
+          : "CPU 전용 (느림)"
       : inf.is_moe
-        ? `MoE 오프로드 (${inf.active_b}B 활성 · 최대 ${fmtCtxK(chosen.maxQ8K)} Q8)`
-        : `부분 오프로드 · 최대 ${fmtCtxK(chosen.maxQ8K)} Q8`;
+        ? isEn
+          ? `MoE Offload (${inf.active_b}B active)`
+          : `MoE 오프로드 (${inf.active_b}B 활성)`
+        : isEn
+          ? "Partial Offload"
+          : "부분 오프로드";
+    const speedCapText = isEn ? `Max ${fmtCtxK(chosen.maxQ8K)} Q8` : `최대 ${fmtCtxK(chosen.maxQ8K)} Q8`;
+    const speedNote = budget.isCpuOnly
+      ? speedCore
+      : inf.is_moe
+        ? isEn
+          ? `MoE Offload (${inf.active_b}B active · ${speedCapText})`
+          : `MoE 오프로드 (${inf.active_b}B 활성 · ${speedCapText})`
+        : `${speedCore} · ${speedCapText}`;
     return {
       status: "hybrid",
       badge: budget.isCpuOnly
-        ? "🟡 CPU+RAM 구동"
+        ? isEn ? "🟡 CPU+RAM Run" : "🟡 CPU+RAM 구동"
         : chosen.clamped
-          ? `🟡 하이브리드 (최대 ${fmtCtxK(chosen.effCtxK)})`
+          ? isEn ? `🟡 Hybrid (Max ${fmtCtxK(chosen.effCtxK)})` : `🟡 하이브리드 (최대 ${fmtCtxK(chosen.effCtxK)})`
           : inf.is_moe
-            ? "🟡 MoE 하이브리드"
-            : "🟡 부분 오프로드",
+            ? isEn ? "🟡 MoE Hybrid" : "🟡 MoE 하이브리드"
+            : isEn ? "🟡 Partial Offload" : "🟡 부분 오프로드",
       quant: chosen.c.label, quantId: chosen.c.id, bpw: chosen.c.bpw, fmt: chosen.c.fmt, wGb: chosen.c.wGb,
       kvQuant: chosen.kv, kvGb: chosen.kvGb, vramNeed: chosen.vramNeed || 0, ramNeed: chosen.ramNeed || 0, eng,
       ctxInfo: mkCtxInfo(chosen, true), candTable: buildCandTable(),
-      speedNote: speedEst,
+      speedNote,
+      speedCore,
+      speedCapText,
       tip: inf.is_moe
-        ? `Strata/Basalt/Maya ExpertCache 또는 llama.cpp -ot로 활성 전문가만 GPU·나머지 RAM 오프로드${chosen.clamped ? ` (가용 최대 ${fmtCtxK(chosen.effCtxK)})` : ""}`
-        : "일부 레이어 CPU RAM 오프로드 필요 (더 빠른 구동을 위해 하위 양자화 또는 🔬 워크벤치 극한 컷 확인)",
+        ? isEn
+          ? `Keep active experts on GPU via Strata/Basalt/Maya ExpertCache or llama.cpp -ot, offloading cold experts to RAM${chosen.clamped ? ` (max ${fmtCtxK(chosen.effCtxK)})` : ""}`
+          : `Strata/Basalt/Maya ExpertCache 또는 llama.cpp -ot로 활성 전문가만 GPU·나머지 RAM 오프로드${chosen.clamped ? ` (가용 최대 ${fmtCtxK(chosen.effCtxK)})` : ""}`
+        : isEn
+          ? "Partial layer offload to CPU RAM required (try lower quantization or check Extreme Cut in Workbench)."
+          : "일부 레이어 CPU RAM 오프로드 필요 (더 빠른 구동을 위해 하위 양자화 또는 🔬 워크벤치 극한 컷 확인)",
       rankScore: (inf.is_moe ? 68 : 42) + chosen.c.qRank * 3 + (inf.tier === 1 ? 10 : 0),
     };
   }
@@ -525,27 +676,37 @@ function evaluateLlm(row: CatalogRow, inf: InferenceMeta, hw: HwSpec, budget: Hw
   const bf16 = inf.bf16_eq_gb || 16;
   const lightest: QuantCandidate = cands[cands.length - 1] || { id: "q4", label: "Q4", wGb: bf16 * 0.295, fmt: "gguf", bpw: 4.5, qRank: 5 };
   const minNeed = lightest.wGb + mm + act + Math.min(kvQ4Gb, (8 * kvBasePer1k * 0.32) / 1024);
+  const speedCore = isEn ? `Min ~${minNeed.toFixed(0)} GB needed` : `표준 최소 ~${minNeed.toFixed(0)} GB 필요`;
+  const speedCapText = isEn ? "Check Extreme/NVMe cut in Workbench" : "🔬 워크벤치에서 똥꼬쇼/NVMe 컷 확인";
   return {
     status: "over",
-    badge: "🔴 기본 스펙 초과 (워크벤치 극한 컷 확인)",
+    badge: isEn ? "🔴 Over Spec (Check Workbench Extreme)" : "🔴 기본 스펙 초과 (워크벤치 극한 컷 확인)",
     quant: lightest.label, quantId: lightest.id, bpw: lightest.bpw, fmt: lightest.fmt, wGb: lightest.wGb,
     kvQuant: "Q4_0", kvGb: kvQ4Gb, vramNeed: minNeed, ramNeed: 0,
-    eng: pickLlmEngines(inf, hw, lightest, true, row, tax),
-    ctxInfo: { modelMaxK, reqCtxK, effCtxK: 0, clamped: true, kvBasePer1k, maxFp16K: 0, maxQ8K: 0, maxQ4K: 0, memPoolLabel: "메모리 부족" },
+    eng: pickLlmEngines(inf, hw, lightest, true, row, tax, locale),
+    ctxInfo: {
+      modelMaxK, reqCtxK, effCtxK: 0, clamped: true, kvBasePer1k, maxFp16K: 0, maxQ8K: 0, maxQ4K: 0,
+      memPoolLabel: isEn ? "Insufficient Memory" : "메모리 부족",
+    },
     candTable: buildCandTable(),
-    speedNote: `표준 최소 ~${minNeed.toFixed(0)} GB 필요 (🔬 워크벤치에서 똥꼬쇼/NVMe 컷 확인)`,
-    tip: `현재 PC(${budget.usableTotal.toFixed(0)}G)로는 표준 양자화가 초과합니다. 🔬 모델 워크벤치에서 극한 2-bit / NVMe 스트리밍 컷을 확인하세요.`,
+    speedNote: `${speedCore} (${speedCapText})`,
+    speedCore,
+    speedCapText,
+    tip: isEn
+      ? `Current PC (${budget.usableTotal.toFixed(0)}G) exceeds standard quants. Check 2-bit / NVMe streaming cuts in Workbench.`
+      : `현재 PC(${budget.usableTotal.toFixed(0)}G)로는 표준 양자화가 초과합니다. 🔬 모델 워크벤치에서 극한 2-bit / NVMe 스트리밍 컷을 확인하세요.`,
     rankScore: 10,
   };
 }
 
-function evaluateMedia(_row: CatalogRow, inf: InferenceMeta, hw: HwSpec, budget: HwBudget): EvalResult {
+function evaluateMedia(_row: CatalogRow, inf: InferenceMeta, hw: HwSpec, budget: HwBudget, locale: Locale = "ko"): EvalResult {
+  const isEn = locale === "en";
   const bf16 = inf.bf16_eq_gb || 16;
   const te = inf.te_gb || 0;
   const isVid = inf.role === "vid_dit" || inf.role === "vid_avatar" || inf.role === "world_model";
   const actOverhead = isVid ? 4.5 : 2.5;
   const cands: QuantCandidate[] = [
-    { id: "bf16", label: "BF16 원본", wGb: bf16, bpw: 16, fmt: "bf16", qRank: 10 },
+    { id: "bf16", label: isEn ? "BF16 Native" : "BF16 원본", wGb: bf16, bpw: 16, fmt: "bf16", qRank: 10 },
     { id: "fp8", label: "FP8 (E4M3)", wGb: bf16 * 0.52, bpw: 8.3, fmt: "fp8", qRank: 8.6 },
   ];
   if (isBlackwellClass(hw.plat)) cands.push({ id: "nvfp4", label: "NVFP4 (Blackwell)", wGb: bf16 * 0.31, bpw: 4.5, fmt: "nvfp4", qRank: 8.0 });
@@ -556,23 +717,37 @@ function evaluateMedia(_row: CatalogRow, inf: InferenceMeta, hw: HwSpec, budget:
 
   const engBase: EnginePick = { primary: "ComfyUI", primaryId: "comfyui", secondary: "Diffusers (Python)", gui: "ComfyUI WebUI" };
   if (budget.isCpuOnly) {
+    const speedNote = isEn ? "CPU-only generation is very slow" : "CPU 전용 생성은 매우 느림";
     return {
-      status: "over", badge: "🔴 GPU 권장", quant: "GGUF Q4_K_M", quantId: "gguf_q4", bpw: 4.7, fmt: "gguf",
+      status: "over", badge: isEn ? "🔴 GPU Recommended" : "🔴 GPU 권장", quant: "GGUF Q4_K_M", quantId: "gguf_q4", bpw: 4.7, fmt: "gguf",
       wGb: bf16 * 0.31, kvQuant: "-", kvGb: 0, vramNeed: bf16 * 0.31 + actOverhead, ramNeed: te * 0.5,
-      eng: engBase, speedNote: "CPU 전용 생성은 매우 느림",
-      tip: "이미지/영상 DiT 모델은 12GB 이상 GPU(CUDA/ROCm/Metal)를 강력 권장합니다.", rankScore: 5,
+      eng: engBase, speedNote, speedCore: speedNote, speedCapText: "",
+      tip: isEn
+        ? "Image/Video DiT models strongly require a 12GB+ GPU (CUDA/ROCm/Metal)."
+        : "이미지/영상 DiT 모델은 12GB 이상 GPU(CUDA/ROCm/Metal)를 강력 권장합니다.",
+      rankScore: 5,
     };
   }
 
   for (const c of cands) {
     const peakVram = c.wGb + actOverhead;
     if (peakVram <= budget.usableVram && (te === 0 || te * 0.55 <= budget.usableRam + budget.usableVram)) {
+      const speedNote = isVid
+        ? isEn ? "SageAttn + TeaCache recommended" : "SageAttn + TeaCache 권장"
+        : isEn ? "Single-GPU fast generation" : "단일 GPU 고속 생성";
       return {
-        status: "full", badge: budget.isUnified ? "🟢 통합메모리 실행" : "🟢 ComfyUI 쾌적",
+        status: "full",
+        badge: budget.isUnified
+          ? isEn ? "🟢 Unified Memory Run" : "🟢 통합메모리 실행"
+          : isEn ? "🟢 ComfyUI Smooth" : "🟢 ComfyUI 쾌적",
         quant: c.label, quantId: c.id, bpw: c.bpw, fmt: c.fmt, wGb: c.wGb, kvQuant: "-", kvGb: 0,
         vramNeed: peakVram, ramNeed: te > 0 ? Math.min(te * 0.55, budget.usableRam) : 0, eng: engBase,
-        speedNote: isVid ? "SageAttn + TeaCache 권장" : "단일 GPU 고속 생성",
-        tip: inf.note_hint || (te > 0 ? `본체(${c.wGb.toFixed(1)}G) + TE(${te.toFixed(1)}G) ComfyUI 순차 로드` : "단일 파이프라인 GPU 실행"),
+        speedNote, speedCore: speedNote, speedCapText: "",
+        tip: isEn
+          ? te > 0
+            ? `DiT (${c.wGb.toFixed(1)}G) + TE (${te.toFixed(1)}G) sequential load in ComfyUI`
+            : "Single-pipeline GPU execution"
+          : inf.note_hint || (te > 0 ? `본체(${c.wGb.toFixed(1)}G) + TE(${te.toFixed(1)}G) ComfyUI 순차 로드` : "단일 파이프라인 GPU 실행"),
         rankScore: 95 + c.qRank * 4 + (inf.tier === 1 ? 12 : 0),
       };
     }
@@ -582,25 +757,45 @@ function evaluateMedia(_row: CatalogRow, inf: InferenceMeta, hw: HwSpec, budget:
   const minSwapVram = Math.max(8, Math.min(12, q4.wGb * 0.45 + actOverhead));
   const ramOffload = q4.wGb + te * 0.55;
   if (budget.usableVram >= minSwapVram && budget.usableVram + budget.usableRam >= ramOffload + 4) {
+    const speedNote = isVid
+      ? "BlockSwap + Tiled VAE"
+      : isEn ? "LowVRAM + CPU Offload" : "LowVRAM + CPU 오프로드";
     return {
-      status: "hybrid", badge: "🟡 BlockSwap 오프로드", quant: `${q4.label} + BlockSwap`, quantId: q4.id, bpw: q4.bpw,
+      status: "hybrid",
+      badge: isEn ? "🟡 BlockSwap Offload" : "🟡 BlockSwap 오프로드",
+      quant: `${q4.label} + BlockSwap`, quantId: q4.id, bpw: q4.bpw,
       fmt: "gguf", wGb: q4.wGb, kvQuant: "-", kvGb: 0, vramNeed: Math.min(budget.usableVram, q4.wGb * 0.65 + actOverhead),
       ramNeed: Math.max(0, ramOffload - budget.usableVram * 0.5), eng: engBase,
-      speedNote: isVid ? "BlockSwap + Tiled VAE" : "LowVRAM + CPU 오프로드",
-      tip: inf.note_hint || "ComfyUI --lowvram + BlockSwap(10~20 blocks) + Tiled VAE로 RAM 스왑 구동 가능",
+      speedNote, speedCore: speedNote, speedCapText: "",
+      tip: isEn
+        ? "Runnable via ComfyUI --lowvram + BlockSwap (10–20 blocks) + Tiled VAE RAM swap."
+        : inf.note_hint || "ComfyUI --lowvram + BlockSwap(10~20 blocks) + Tiled VAE로 RAM 스왑 구동 가능",
       rankScore: 60 + (inf.tier === 1 ? 10 : 0),
     };
   }
 
+  const speedNote = isEn
+    ? `Min VRAM ${minSwapVram.toFixed(0)}G+ / RAM ${(ramOffload + 4).toFixed(0)}G+`
+    : `최소 VRAM ${minSwapVram.toFixed(0)}G+ / RAM ${(ramOffload + 4).toFixed(0)}G+`;
   return {
-    status: "over", badge: "🔴 VRAM/RAM 부족", quant: q4.label, quantId: q4.id, bpw: q4.bpw, fmt: "gguf",
+    status: "over", badge: isEn ? "🔴 Low VRAM/RAM" : "🔴 VRAM/RAM 부족", quant: q4.label, quantId: q4.id, bpw: q4.bpw, fmt: "gguf",
     wGb: q4.wGb, kvQuant: "-", kvGb: 0, vramNeed: q4.wGb + actOverhead, ramNeed: te * 0.55,
-    eng: engBase, speedNote: `최소 VRAM ${minSwapVram.toFixed(0)}G+ / RAM ${(ramOffload + 4).toFixed(0)}G+`,
-    tip: inf.note_hint || "대형 DiT 본체+텍스트 인코더 적재를 위해 더 큰 VRAM/RAM이 필요합니다.", rankScore: 8,
+    eng: engBase, speedNote, speedCore: speedNote, speedCapText: "",
+    tip: isEn
+      ? "More VRAM/RAM is needed to load the large DiT backbone and text encoder."
+      : inf.note_hint || "대형 DiT 본체+텍스트 인코더 적재를 위해 더 큰 VRAM/RAM이 필요합니다.",
+    rankScore: 8,
   };
 }
 
-function evaluateAudioOrRag(row: CatalogRow, inf: InferenceMeta, hw: HwSpec, budget: HwBudget): EvalResult {
+function evaluateAudioOrRag(
+  row: CatalogRow,
+  inf: InferenceMeta,
+  hw: HwSpec,
+  budget: HwBudget,
+  locale: Locale = "ko",
+): EvalResult {
+  const isEn = locale === "en";
   const bf16 = inf.bf16_eq_gb || 3.0;
   const isRag = inf.role === "rag_embed" || inf.role === "rag_rerank";
   const isAsr = inf.role === "audio_asr";
@@ -620,56 +815,85 @@ function evaluateAudioOrRag(row: CatalogRow, inf: InferenceMeta, hw: HwSpec, bud
             ? { primary: "faster-whisper", primaryId: "llamacpp", secondary: "whisper.cpp", gui: "CLI / Gradio" }
             : isOmni
               ? { primary: hw.plat === "apple" ? "mlx-vlm" : "vLLM / llama.cpp", primaryId: hw.plat === "apple" ? "mlx" : "vllm", secondary: "Transformers", gui: "Gradio / API" }
-              : { primary: "Transformers / 전용 WebUI", primaryId: "llamacpp", secondary: "ComfyUI Audio / Gradio", gui: "Gradio WebUI" };
+              : { primary: isEn ? "Transformers / WebUI" : "Transformers / 전용 WebUI", primaryId: "llamacpp", secondary: "ComfyUI Audio / Gradio", gui: "Gradio WebUI" };
 
   const needFp16 = bf16 + 1.5;
   const needQ4 = bf16 * 0.35 + 1.2;
   if (!budget.isCpuOnly && needFp16 <= budget.usableVram) {
+    const speedNote = isRag
+      ? isEn ? "High-throughput batch embed/rerank" : "초고속 배치 임베딩/리랭킹"
+      : isEn ? "Faster than real-time processing" : "실시간 이상 고속 처리";
     return {
-      status: "full", badge: "🟢 풀 VRAM 쾌적", quant: "BF16 / FP16 (원본)", quantId: "bf16", bpw: 16, fmt: "safetensors",
+      status: "full",
+      badge: isEn ? "🟢 Full VRAM" : "🟢 풀 VRAM 쾌적",
+      quant: isEn ? "BF16 / FP16 (Native)" : "BF16 / FP16 (원본)", quantId: "bf16", bpw: 16, fmt: "safetensors",
       wGb: bf16, kvQuant: "-", kvGb: 0, vramNeed: needFp16, ramNeed: 0, eng,
-      speedNote: isRag ? "초고속 배치 임베딩/리랭킹" : "실시간 이상 고속 처리",
-      tip: "원본 FP16/BF16 그대로 GPU에서 무손실 실시간 구동 가능", rankScore: 98 + (inf.tier === 1 ? 10 : 0),
+      speedNote, speedCore: speedNote, speedCapText: "",
+      tip: isEn ? "Runs losslessly in FP16/BF16 directly on GPU." : "원본 FP16/BF16 그대로 GPU에서 무손실 실시간 구동 가능",
+      rankScore: 98 + (inf.tier === 1 ? 10 : 0),
     };
   }
   if (!budget.isCpuOnly && needQ4 <= budget.usableVram) {
+    const speedNote = isEn ? "VRAM-saving fast execution" : "VRAM 절약 고속 구동";
     return {
-      status: "full", badge: "🟢 양자화 풀VRAM", quant: "INT8 / Q4 양자화", quantId: "q4", bpw: 4.7, fmt: "gguf",
+      status: "full",
+      badge: isEn ? "🟢 Quantized Full VRAM" : "🟢 양자화 풀VRAM",
+      quant: isEn ? "INT8 / Q4 Quantized" : "INT8 / Q4 양자화", quantId: "q4", bpw: 4.7, fmt: "gguf",
       wGb: bf16 * 0.35, kvQuant: "-", kvGb: 0, vramNeed: needQ4, ramNeed: 0, eng,
-      speedNote: "VRAM 절약 고속 구동", tip: "INT8/Q4 양자화로 단일 GPU에서 쾌적하게 실행", rankScore: 86,
+      speedNote, speedCore: speedNote, speedCapText: "",
+      tip: isEn ? "Runs smoothly on a single GPU with INT8/Q4 quantization." : "INT8/Q4 양자화로 단일 GPU에서 쾌적하게 실행",
+      rankScore: 86,
     };
   }
   if (needFp16 <= budget.usableTotal) {
+    const speedNote = bf16 <= 6
+      ? isEn ? "Lightweight CPU/RAM usable" : "경량 모델 CPU/RAM 실용"
+      : isEn ? "RAM Offload" : "RAM 오프로드";
     return {
-      status: "hybrid", badge: budget.isCpuOnly ? "🟡 CPU 실행 가능" : "🟡 CPU/RAM 오프로드",
-      quant: bf16 <= 6 ? "FP16 / INT8 (CPU)" : "Q4 / INT8 오프로드", quantId: "q4", bpw: 4.7, fmt: "gguf",
+      status: "hybrid",
+      badge: budget.isCpuOnly
+        ? isEn ? "🟡 CPU Runnable" : "🟡 CPU 실행 가능"
+        : isEn ? "🟡 CPU/RAM Offload" : "🟡 CPU/RAM 오프로드",
+      quant: bf16 <= 6
+        ? "FP16 / INT8 (CPU)"
+        : isEn ? "Q4 / INT8 Offload" : "Q4 / INT8 오프로드",
+      quantId: "q4", bpw: 4.7, fmt: "gguf",
       wGb: bf16 <= 6 ? bf16 : bf16 * 0.35, kvQuant: "-", kvGb: 0,
       vramNeed: budget.isCpuOnly ? 0 : Math.min(budget.usableVram, needQ4), ramNeed: Math.min(budget.usableRam, needFp16),
-      eng, speedNote: bf16 <= 6 ? "경량 모델 CPU/RAM 실용" : "RAM 오프로드",
-      tip: "CPU 또는 GPU+RAM 혼합으로 실행 가능", rankScore: 55,
+      eng, speedNote, speedCore: speedNote, speedCapText: "",
+      tip: isEn ? "Runnable on CPU or GPU+RAM hybrid." : "CPU 또는 GPU+RAM 혼합으로 실행 가능",
+      rankScore: 55,
     };
   }
+  const speedNote = isEn ? `Min ~${needQ4.toFixed(1)} GB needed` : `최소 ~${needQ4.toFixed(1)} GB 필요`;
   return {
-    status: "over", badge: "🔴 메모리 초과", quant: "Q4 / INT8", quantId: "q4", bpw: 4.7, fmt: "gguf",
+    status: "over", badge: isEn ? "🔴 Over Memory" : "🔴 메모리 초과", quant: "Q4 / INT8", quantId: "q4", bpw: 4.7, fmt: "gguf",
     wGb: bf16 * 0.35, kvQuant: "-", kvGb: 0, vramNeed: needQ4, ramNeed: 0, eng,
-    speedNote: `최소 ~${needQ4.toFixed(1)} GB 필요`, tip: "더 큰 VRAM/RAM 필요", rankScore: 5,
+    speedNote, speedCore: speedNote, speedCapText: "",
+    tip: isEn ? "Requires more VRAM/RAM." : "더 큰 VRAM/RAM 필요",
+    rankScore: 5,
   };
 }
 
-export function evaluateModel(row: CatalogRow, hw: HwSpec, tax: TaxonomyV3): EvalResult {
+export function evaluateModel(row: CatalogRow, hw: HwSpec, tax: TaxonomyV3, locale: Locale = "ko"): EvalResult {
+  const isEn = locale === "en";
   const inf = row.inf;
   if (!inf?.runnable) {
+    const speedNote = isEn ? "Not standalone runnable" : inf?.base_hint || "단독 구동 대상 아님";
     return {
-      status: "na", badge: "📎 보조·데이터셋", quant: "-", quantId: "-", bpw: 0, fmt: "-",
+      status: "na",
+      badge: isEn ? "📎 Helper / Dataset" : "📎 보조·데이터셋",
+      quant: "-", quantId: "-", bpw: 0, fmt: "-",
       wGb: 0, kvQuant: "-", kvGb: 0, vramNeed: 0, ramNeed: 0,
       eng: { primary: "-", primaryId: null, secondary: "-", gui: "-" },
-      speedNote: inf?.base_hint || "단독 구동 대상 아님", tip: inf?.base_hint || "", rankScore: 0,
+      speedNote, speedCore: speedNote, speedCapText: "",
+      tip: inf?.base_hint || "", rankScore: 0,
     };
   }
-  const budget = getHwBudget(hw);
-  if (isLlmRole(inf.role)) return evaluateLlm(row, inf, hw, budget, tax);
-  if (isMediaRole(inf.role)) return evaluateMedia(row, inf, hw, budget);
-  return evaluateAudioOrRag(row, inf, hw, budget);
+  const budget = getHwBudget(hw, locale);
+  if (isLlmRole(inf.role)) return evaluateLlm(row, inf, hw, budget, tax, locale);
+  if (isMediaRole(inf.role)) return evaluateMedia(row, inf, hw, budget, locale);
+  return evaluateAudioOrRag(row, inf, hw, budget, locale);
 }
 
 function pickBestCustomEngineFor(
@@ -702,12 +926,18 @@ function pickBestCustomEngineFor(
   return "vllm";
 }
 
-export function buildModelScenarios(row: CatalogRow, hw: HwSpec, tax: TaxonomyV3): ScenarioSpec[] {
+export function buildModelScenarios(
+  row: CatalogRow,
+  hw: HwSpec,
+  tax: TaxonomyV3,
+  locale: Locale = "ko",
+): ScenarioSpec[] {
+  const isEn = locale === "en";
   const inf = row.inf;
   if (!inf?.runnable) return [];
   const arch = getArchFamily(row, tax);
-  const budget = getHwBudget(hw);
-  const evNow = evaluateModel(row, hw, tax);
+  const budget = getHwBudget(hw, locale);
+  const evNow = evaluateModel(row, hw, tax, locale);
 
   if (isMediaRole(inf.role)) {
     const bf16 = inf.bf16_eq_gb || 16;
@@ -721,36 +951,66 @@ export function buildModelScenarios(row: CatalogRow, hw: HwSpec, tax: TaxonomyV3
     const optVram = Math.max(16, Math.ceil((bf16 + (isVid ? 6 : 3.5)) / 8) * 8);
     return [
       {
-        id: "extreme", css: "sc-extreme", icon: "🔥", title: "똥꼬쇼 최저 구동 컷", tag: "극한 절약 · BlockSwap", tagCls: "b-warn",
+        id: "extreme", css: "sc-extreme", icon: "🔥",
+        title: isEn ? "Extreme Survival Cut" : "똥꼬쇼 최저 구동 컷",
+        tag: isEn ? "Ultra-Low · BlockSwap" : "극한 절약 · BlockSwap",
+        tagCls: "b-warn",
         engineId: "comfyui", quantId: "gguf_q4", quantLabel: "GGUF Q4_K_M + BlockSwap 20", bpw: 4.7, wGb: q4Gb, kv: "FP16", ctx: 0,
         vramReq: minVram, ramReq: minRam, nvmeSpillGb: 0, offloadMode: "hybrid", specDefault: "none", attnDefault: "sage_attn",
-        desc: `ComfyUI --lowvram + BlockSwap + Tiled VAE + TE CPU 순차 오프로드로 최소 VRAM(${minVram}G)에서 겨우 생성하는 생존 컷입니다.`,
-        warn: isVid ? "480p·짧은 프레임 + 4~8스텝 Distill LoRA 조합을 권장합니다." : "고해상도 생성 시 Tiled VAE 필수.",
+        desc: isEn
+          ? `Survival setup using ComfyUI --lowvram + BlockSwap + Tiled VAE + sequential TE CPU offload to run on minimum VRAM (${minVram}G).`
+          : `ComfyUI --lowvram + BlockSwap + Tiled VAE + TE CPU 순차 오프로드로 최소 VRAM(${minVram}G)에서 겨우 생성하는 생존 컷입니다.`,
+        warn: isVid
+          ? isEn ? "Recommend 480p short clips + 4–8 step Distill LoRA." : "480p·짧은 프레임 + 4~8스텝 Distill LoRA 조합을 권장합니다."
+          : isEn ? "Tiled VAE is required for high-resolution outputs." : "고해상도 생성 시 Tiled VAE 필수.",
       },
       {
-        id: "sweet", css: "sc-sweet", icon: "⚖️", title: "실용 가성비 컷 (FP8/NVFP4)", tag: "품질·속도 밸런스", tagCls: "b-nat",
+        id: "sweet", css: "sc-sweet", icon: "⚖️",
+        title: isEn ? "Practical Cut (FP8/NVFP4)" : "실용 가성비 컷 (FP8/NVFP4)",
+        tag: isEn ? "Quality · Speed Balance" : "품질·속도 밸런스",
+        tagCls: "b-nat",
         engineId: "comfyui", quantId: isBlackwellClass(hw.plat) ? "nvfp4" : "fp8",
         quantLabel: isBlackwellClass(hw.plat) ? "NVFP4 / FP8 E4M3" : "FP8 E4M3",
         bpw: isBlackwellClass(hw.plat) ? 4.5 : 8.3, wGb: isBlackwellClass(hw.plat) ? bf16 * 0.31 : fp8Gb, kv: "FP16", ctx: 0,
         vramReq: sweetVram, ramReq: Math.max(32, Math.ceil((te * 0.6 + 16) / 16) * 16), nvmeSpillGb: 0, offloadMode: "full",
         specDefault: "none", attnDefault: isVid ? "radial_sparse" : "sage_attn",
-        desc: "본체를 FP8/NVFP4로 VRAM 풀 상주하고 텍스트 인코더만 순차 로드하는 실전 주력 세팅입니다.", warn: "",
+        desc: isEn
+          ? "Mainstream daily setup keeping the DiT fully resident in VRAM (FP8/NVFP4) while loading text encoders sequentially."
+          : "본체를 FP8/NVFP4로 VRAM 풀 상주하고 텍스트 인코더만 순차 로드하는 실전 주력 세팅입니다.",
+        warn: "",
       },
       {
-        id: "my_rig", css: "sc-rig", icon: "🖥️", title: "내 현재 PC 스펙 맞춤", tag: evNow.badge,
+        id: "my_rig", css: "sc-rig", icon: "🖥️",
+        title: isEn ? "My Current PC Spec" : "내 현재 PC 스펙 맞춤",
+        tag: evNow.badge,
         tagCls: evNow.status === "full" ? "b-ok" : evNow.status === "hybrid" ? "b-warn" : "b-err",
         engineId: "comfyui", quantId: evNow.quantId || "gguf_q4", quantLabel: evNow.quant, bpw: evNow.bpw || 4.7,
         wGb: evNow.wGb || q4Gb, kv: "FP16", ctx: 0, vramReq: evNow.vramNeed, ramReq: evNow.ramNeed, nvmeSpillGb: 0,
         offloadMode: evNow.status === "full" ? "full" : "hybrid", specDefault: "none", attnDefault: "sage_attn",
-        desc: `${budget.effectiveGpuLabel} 기준 자동 계산된 실시간 세팅입니다.`,
-        warn: evNow.status === "over" ? "현재 선택 스펙이 부족합니다 — 똥꼬쇼 컷으로 전환하거나 VRAM/RAM 프리셋을 조정해 비교해 보세요." : "",
+        desc: isEn
+          ? `Real-time auto-computed setup for ${budget.effectiveGpuLabel}.`
+          : `${budget.effectiveGpuLabel} 기준 자동 계산된 실시간 세팅입니다.`,
+        warn:
+          evNow.status === "over"
+            ? isEn
+              ? "Current hardware is below requirement — switch to Extreme Cut or compare another VRAM/RAM preset."
+              : "현재 선택 스펙이 부족합니다 — 똥꼬쇼 컷으로 전환하거나 VRAM/RAM 프리셋을 조정해 비교해 보세요."
+            : "",
       },
       {
-        id: "optimal", css: "sc-optimal", icon: "👑", title: "최상 컨디션 (무손실 BF16)", tag: "원본 풀 VRAM", tagCls: "b-ok",
-        engineId: "comfyui", quantId: "bf16", quantLabel: "BF16 원본 무손실", bpw: 16.0, wGb: bf16, kv: "FP16", ctx: 0,
+        id: "optimal", css: "sc-optimal", icon: "👑",
+        title: isEn ? "Optimal (Lossless BF16)" : "최상 컨디션 (무손실 BF16)",
+        tag: isEn ? "Native Full VRAM" : "원본 풀 VRAM",
+        tagCls: "b-ok",
+        engineId: "comfyui", quantId: "bf16",
+        quantLabel: isEn ? "BF16 Native Lossless" : "BF16 원본 무손실",
+        bpw: 16.0, wGb: bf16, kv: "FP16", ctx: 0,
         vramReq: optVram, ramReq: Math.max(64, Math.ceil((te + 24) / 32) * 32), nvmeSpillGb: 0, offloadMode: "full",
         specDefault: "none", attnDefault: isVid ? "radial_sparse" : "sage_attn",
-        desc: "양자화 손실 없는 BF16 원본 + 고해상도 풀 스텝 생성 환경입니다.", warn: "",
+        desc: isEn
+          ? "Lossless BF16 weights with full-step high-resolution generation."
+          : "양자화 손실 없는 BF16 원본 + 고해상도 풀 스텝 생성 환경입니다.",
+        warn: "",
       },
     ];
   }
@@ -761,46 +1021,65 @@ export function buildModelScenarios(row: CatalogRow, hw: HwSpec, tax: TaxonomyV3
     const engId = evNow.eng.primaryId || "llamacpp";
     return [
       {
-        id: "extreme", css: "sc-extreme", icon: "🔥", title: "똥꼬쇼 최저 구동 컷", tag: "CPU / 초저VRAM", tagCls: "b-warn",
-        engineId: "llamacpp", quantId: "q4", quantLabel: "INT8 / Q4 양자화", bpw: 4.7, wGb: q4Gb, kv: "FP16", ctx: 4096,
+        id: "extreme", css: "sc-extreme", icon: "🔥",
+        title: isEn ? "Extreme Survival Cut" : "똥꼬쇼 최저 구동 컷",
+        tag: isEn ? "CPU / Ultra-Low VRAM" : "CPU / 초저VRAM",
+        tagCls: "b-warn",
+        engineId: "llamacpp", quantId: "q4", quantLabel: isEn ? "INT8 / Q4 Quantized" : "INT8 / Q4 양자화", bpw: 4.7, wGb: q4Gb, kv: "FP16", ctx: 4096,
         vramReq: Math.max(0, Math.ceil(q4Gb)), ramReq: Math.max(8, Math.ceil(q4Gb + 4)), nvmeSpillGb: 0, offloadMode: "hybrid",
-        specDefault: "none", attnDefault: "auto", desc: "최소 GPU 또는 CPU+RAM만으로 구동하는 경량 세팅입니다.", warn: "",
+        specDefault: "none", attnDefault: "auto",
+        desc: isEn ? "Lightweight setup runnable on minimal GPU or CPU+RAM." : "최소 GPU 또는 CPU+RAM만으로 구동하는 경량 세팅입니다.",
+        warn: "",
       },
       {
-        id: "sweet", css: "sc-sweet", icon: "⚖️", title: "실용 고속 컷", tag: "FP16/INT8 GPU", tagCls: "b-nat",
-        engineId: engId, quantId: "q4", quantLabel: "INT8 / FP16 고속", bpw: 8.0, wGb: bf16 * 0.55, kv: "FP16", ctx: 8192,
+        id: "sweet", css: "sc-sweet", icon: "⚖️",
+        title: isEn ? "Practical Fast Cut" : "실용 고속 컷",
+        tag: "FP16/INT8 GPU", tagCls: "b-nat",
+        engineId: engId, quantId: "q4", quantLabel: isEn ? "INT8 / FP16 Fast" : "INT8 / FP16 고속", bpw: 8.0, wGb: bf16 * 0.55, kv: "FP16", ctx: 8192,
         vramReq: Math.max(4, Math.ceil(bf16 * 0.55 + 1.5)), ramReq: 16, nvmeSpillGb: 0, offloadMode: "full",
-        specDefault: "none", attnDefault: "auto", desc: "실시간 처리(RTF < 0.3 / 고속 배치) 기준 실전 세팅입니다.", warn: "",
+        specDefault: "none", attnDefault: "auto",
+        desc: isEn ? "Production setup targeting real-time RTF < 0.3 or fast batch throughput." : "실시간 처리(RTF < 0.3 / 고속 배치) 기준 실전 세팅입니다.",
+        warn: "",
       },
       {
-        id: "my_rig", css: "sc-rig", icon: "🖥️", title: "내 현재 PC 스펙 맞춤", tag: evNow.badge,
+        id: "my_rig", css: "sc-rig", icon: "🖥️",
+        title: isEn ? "My Current PC Spec" : "내 현재 PC 스펙 맞춤",
+        tag: evNow.badge,
         tagCls: evNow.status === "full" ? "b-ok" : evNow.status === "hybrid" ? "b-warn" : "b-err",
         engineId: engId, quantId: evNow.quantId || "bf16", quantLabel: evNow.quant, bpw: evNow.bpw || 16, wGb: evNow.wGb || bf16,
         kv: "FP16", ctx: 8192, vramReq: evNow.vramNeed, ramReq: evNow.ramNeed, nvmeSpillGb: 0,
         offloadMode: evNow.status === "full" ? "full" : "hybrid", specDefault: "none", attnDefault: "auto",
-        desc: `${budget.effectiveGpuLabel} 기준 자동 매칭 세팅입니다.`, warn: "",
+        desc: isEn ? `Auto-matched setup for ${budget.effectiveGpuLabel}.` : `${budget.effectiveGpuLabel} 기준 자동 매칭 세팅입니다.`,
+        warn: "",
       },
       {
-        id: "optimal", css: "sc-optimal", icon: "👑", title: "최상 컨디션 (BF16 무손실)", tag: "풀 VRAM 원본", tagCls: "b-ok",
-        engineId: engId, quantId: "bf16", quantLabel: "BF16 / FP16 원본", bpw: 16, wGb: bf16, kv: "FP16", ctx: 32768,
+        id: "optimal", css: "sc-optimal", icon: "👑",
+        title: isEn ? "Optimal (Lossless BF16)" : "최상 컨디션 (BF16 무손실)",
+        tag: isEn ? "Full VRAM Native" : "풀 VRAM 원본",
+        tagCls: "b-ok",
+        engineId: engId, quantId: "bf16", quantLabel: isEn ? "BF16 / FP16 Native" : "BF16 / FP16 원본", bpw: 16, wGb: bf16, kv: "FP16", ctx: 32768,
         vramReq: Math.max(4, Math.ceil(bf16 + 2)), ramReq: 32, nvmeSpillGb: 0, offloadMode: "full",
-        specDefault: "none", attnDefault: "fa2", desc: "무손실 원본 가중치로 최대 배치 처리량을 뽑는 환경입니다.", warn: "",
+        specDefault: "none", attnDefault: "fa2",
+        desc: isEn ? "Lossless native weights for peak batch throughput." : "무손실 원본 가중치로 최대 배치 처리량을 뽑는 환경입니다.",
+        warn: "",
       },
     ];
   }
 
-  const allCands = buildLlmCandidates(inf, hw, true);
+  const allCands = buildLlmCandidates(inf, hw, true, locale);
+  const nonMlxCands = allCands.filter((c) => c.fmt !== "mlx");
   const kvBase = inf.kv_mb || 96;
   const mm = inf.mmproj_gb || 0;
   const modelMaxK = inf.max_ctx_k || 128;
   const paramsB = inf.params_b || 14;
   const isMoe = Boolean(inf.is_moe);
 
-  const extCand = allCands[allCands.length - 1];
+  const extCand = nonMlxCands[nonMlxCands.length - 1] || allCands[allCands.length - 1];
   const extCtxK = Math.min(8, modelMaxK);
   const extKvGb = (extCtxK * kvBase * 0.32) / 1024;
   const rawExtEngine = pickBestCustomEngineFor(arch, null, "extreme", isMoe, tax);
-  const extPlat: PlatformId = rawExtEngine === "basalt" || rawExtEngine === "infernix" ? "blackwell" : "ada";
+  const extPlat: PlatformId =
+    rawExtEngine === "basalt" || rawExtEngine === "infernix" || extCand.fmt === "nvfp4_only" ? "blackwell" : "ada";
   const extCompat = getQuantCompatEngines(extCand, arch, inf.role);
   const extPlatCompat = extCompat.filter((eid) => Boolean(tax.engines[eid]?.platforms.includes(extPlat)));
   const extPool = extPlatCompat.length > 0 ? extPlatCompat : extCompat;
@@ -824,18 +1103,28 @@ export function buildModelScenarios(row: CatalogRow, hw: HwSpec, tax: TaxonomyV3
     extRamReq = Math.max(16, Math.ceil((extCand.wGb + extKvGb + 6) / 16) * 16);
   }
 
-  const sweetCand = allCands.find((c) => c.id === "nvfp4" || c.id === "q4" || c.id === "mxfp4_gguf") || allCands.find((c) => c.bpw >= 4.0) || extCand;
+  let sweetCand =
+    allCands.find((c) => c.id === "nvfp4" || c.id === "mxfp4" || c.id === "q4") ||
+    allCands.find((c) => c.bpw >= 4.0) ||
+    extCand;
   const sweetCtxK = Math.min(64, modelMaxK);
   const sweetKv = "Q8_0";
   const sweetKvGb = (sweetCtxK * kvBase * 0.55) / 1024;
-  const sweetPlat: PlatformId = hw.plat === "cpu" ? "blackwell" : hw.plat;
+  const sweetPlat: PlatformId = hw.plat === "cpu" || sweetCand.fmt === "nvfp4_only" ? "blackwell" : hw.plat;
   const rawSweetEngine = pickBestCustomEngineFor(arch, sweetPlat, "sweet", isMoe, tax);
-  const sweetTotalMem = sweetCand.wGb + mm + sweetKvGb + 2.5;
+  let sweetTotalMem = sweetCand.wGb + mm + sweetKvGb + 2.5;
   let sweetVramReq: number;
   let sweetRamReq: number;
   let sweetOffload: "full" | "hybrid" = "full";
   if (isMoe && sweetTotalMem > 44) {
     sweetOffload = "hybrid";
+    if (sweetCand.fmt === "mxfp4") {
+      const q4Alt = allCands.find((c) => c.id === "q4");
+      if (q4Alt) {
+        sweetCand = q4Alt;
+        sweetTotalMem = sweetCand.wGb + mm + sweetKvGb + 2.5;
+      }
+    }
     sweetVramReq = sweetTotalMem > 220 ? 32 : 24;
     sweetRamReq = Math.max(64, Math.ceil((sweetTotalMem - sweetVramReq * 0.65 + 16) / 32) * 32);
   } else {
@@ -866,23 +1155,34 @@ export function buildModelScenarios(row: CatalogRow, hw: HwSpec, tax: TaxonomyV3
     const rigKvGb = (rigCtxK * kvBase * 0.32) / 1024;
     const needTot = rigCand.wGb + mm + rigKvGb + 1.5;
     if (needTot <= budget.usableTotal) {
-      rigWarn = `표준 4-bit는 초과하지만, 극한 압축(${rigCand.label}) + ${tax.engines[rigEngine]?.name || rigEngine} 오프로드로 현재 PC에서 구동 가능합니다!`;
+      rigWarn = isEn
+        ? `Exceeds standard 4-bit, but runnable on your PC via extreme compression (${rigCand.label}) + ${tax.engines[rigEngine]?.name || rigEngine} offload.`
+        : `표준 4-bit는 초과하지만, 극한 압축(${rigCand.label}) + ${tax.engines[rigEngine]?.name || rigEngine} 오프로드로 현재 PC에서 구동 가능합니다!`;
     } else {
       rigNvmeSpill = Math.max(0, needTot - budget.usableTotal);
       rigOffload = "nvme";
-      rigWarn = `VRAM+RAM(${budget.usableTotal.toFixed(0)}G)을 ${rigNvmeSpill.toFixed(0)}G 초과 → NVMe SSD 스트리밍(Strata/Colibri/mmap) 시 초저속 체험만 가능.`;
+      rigWarn = isEn
+        ? `Exceeds VRAM+RAM (${budget.usableTotal.toFixed(0)}G) by ${rigNvmeSpill.toFixed(0)}G → ultra-slow NVMe SSD streaming only (Strata/Colibri/mmap).`
+        : `VRAM+RAM(${budget.usableTotal.toFixed(0)}G)을 ${rigNvmeSpill.toFixed(0)}G 초과 → NVMe SSD 스트리밍(Strata/Colibri/mmap) 시 초저속 체험만 가능.`;
     }
   }
   const rigCompat = getQuantCompatEngines(rigCand, arch, inf.role);
   const rigPlatCompat = rigCompat.filter((eid) => Boolean(tax.engines[eid]?.platforms.includes(hw.plat)));
-  const rigPool = rigPlatCompat.length > 0 ? rigPlatCompat : rigCompat;
-  if (!rigPool.includes(rigEngine)) {
-    rigEngine = pickBestEngineForQuant(rigPool, hw.plat, rigOffload !== "full", tax);
+  const rigBlocked = rigPlatCompat.length === 0;
+  if (!rigBlocked) {
+    if (!rigPlatCompat.includes(rigEngine)) {
+      rigEngine = pickBestEngineForQuant(rigPlatCompat, hw.plat, rigOffload !== "full", tax);
+    }
+  } else {
+    rigEngine = rigCompat[0] || rigEngine;
+    rigWarn = isEn
+      ? `${rigCand.label} has no compatible inference engine on ${tPlatform(hw.plat, "en", true)}. Switch platform or try a virtual scenario.`
+      : `현재 플랫폼(${tPlatform(hw.plat, "ko", true)})에서 ${rigCand.label} 포맷을 지원하는 엔진이 없습니다. 호환 장비나 가상 시나리오를 선택하세요.`;
   }
 
-  const optCand = allCands[0];
+  const optCand = nonMlxCands[0] || allCands[0];
   const optCtxK = Math.min(128, modelMaxK);
-  const optKv = optCand.fmt === "fp8" || optCand.fmt === "nvfp4" ? "FP8" : "FP16";
+  const optKv = optCand.fmt === "fp8" || optCand.fmt === "nvfp4" || optCand.fmt === "mxfp4" ? "FP8" : "FP16";
   const optKvGb = (optCtxK * kvBase * kvMultiplier(optKv)) / 1024;
   const rawOptEngine = pickBestCustomEngineFor(arch, "blackwell", "optimal", isMoe, tax);
   const optCompat = getQuantCompatEngines(optCand, arch, inf.role);
@@ -896,61 +1196,126 @@ export function buildModelScenarios(row: CatalogRow, hw: HwSpec, tax: TaxonomyV3
 
   return [
     {
-      id: "extreme", css: "sc-extreme", icon: "🔥", title: "똥꼬쇼 최저 구동 컷",
-      tag: extNvmeSpill > 0 ? "극한 압축 + NVMe 스트리밍" : "극한 압축 + RAM 오프로드", tagCls: "b-warn",
+      id: "extreme", css: "sc-extreme", icon: "🔥",
+      title: isEn ? "Extreme Survival Cut" : "똥꼬쇼 최저 구동 컷",
+      tag: extNvmeSpill > 0
+        ? isEn ? "Extreme Quant + NVMe Streaming" : "극한 압축 + NVMe 스트리밍"
+        : isEn ? "Extreme Quant + RAM Offload" : "극한 압축 + RAM 오프로드",
+      tagCls: "b-warn",
       engineId: extEngine, quantId: extCand.id, quantLabel: extCand.label, bpw: extCand.bpw, wGb: extCand.wGb,
       kv: "Q4_0", ctx: extCtxK * 1024, vramReq: extVramReq, ramReq: extRamReq, nvmeSpillGb: extNvmeSpill,
       offloadMode: extNvmeSpill > 0 ? "nvme" : "hybrid", specDefault: "none", attnDefault: "auto",
-      desc: `${tax.engines[extEngine]?.name || extEngine} 기반 초압축(${extCand.bpw}bpw) + ${extNvmeSpill > 0 ? "NVMe 직접 스트리밍" : "최소 VRAM/RAM 오프로드"} + ${fmtCtxK(extCtxK)} 문맥으로 최저 하드웨어에서 돌려보는 생존 컷입니다.`,
-      warn: extCand.bpw < 3.0 ? "⚠️ 3-bit 미만 극한 양자화: 코딩/정밀 추론 정확도 저하 및 환각 증가 주의(체험·탐색 목적 권장)." : "⚠️ 최소 문맥(8K)·Q4 KV 기준 생존 컷입니다.",
+      desc: isEn
+        ? `Survival setup using ${tax.engines[extEngine]?.name || extEngine} ultra-compression (${extCand.bpw}bpw) + ${extNvmeSpill > 0 ? "direct NVMe streaming" : "minimum VRAM/RAM offload"} + ${fmtCtxK(extCtxK)} context.`
+        : `${tax.engines[extEngine]?.name || extEngine} 기반 초압축(${extCand.bpw}bpw) + ${extNvmeSpill > 0 ? "NVMe 직접 스트리밍" : "최소 VRAM/RAM 오프로드"} + ${fmtCtxK(extCtxK)} 문맥으로 최저 하드웨어에서 돌려보는 생존 컷입니다.`,
+      warn:
+        extCand.bpw < 3.0
+          ? isEn
+            ? "⚠️ Sub-3-bit extreme quant: expect degraded coding/reasoning accuracy and higher hallucinations (exploration only)."
+            : "⚠️ 3-bit 미만 극한 양자화: 코딩/정밀 추론 정확도 저하 및 환각 증가 주의(체험·탐색 목적 권장)."
+          : isEn
+            ? "⚠️ Minimum-context (8K) · Q4 KV survival baseline."
+            : "⚠️ 최소 문맥(8K)·Q4 KV 기준 생존 컷입니다.",
     },
     {
-      id: "sweet", css: "sc-sweet", icon: "⚖️", title: "실용 하이브리드 · 4비트 하한 컷",
-      tag: sweetOffload === "hybrid" ? "품질 보존 MoE 오프로드" : "단일 GPU 4-bit 풀상주", tagCls: "b-nat",
+      id: "sweet", css: "sc-sweet", icon: "⚖️",
+      title: isEn ? "Practical Hybrid · 4-bit Floor" : "실용 하이브리드 · 4비트 하한 컷",
+      tag: sweetOffload === "hybrid"
+        ? isEn ? "Quality-Preserving MoE Offload" : "품질 보존 MoE 오프로드"
+        : isEn ? "Single-GPU 4-bit Full Resident" : "단일 GPU 4-bit 풀상주",
+      tagCls: "b-nat",
       engineId: sweetEngine, quantId: sweetCand.id, quantLabel: sweetCand.label, bpw: sweetCand.bpw, wGb: sweetCand.wGb,
       kv: sweetKv, ctx: sweetCtxK * 1024, vramReq: sweetVramReq, ramReq: sweetRamReq, nvmeSpillGb: 0,
       offloadMode: sweetOffload, specDefault: arch?.recommendedSpec || "none", attnDefault: arch?.recommendedAttn || "auto",
-      desc: `실전 품질 하한(≥4-bit + 밀집 트렁크 고정밀 상주)을 지키면서 ${tax.engines[sweetEngine]?.name || sweetEngine}로 가격대비 최고 효율을 뽑는 권장 컷입니다.`,
+      desc: isEn
+        ? `Recommended sweet-spot keeping ≥4-bit floor quality with ${tax.engines[sweetEngine]?.name || sweetEngine} for best cost-efficiency.`
+        : `실전 품질 하한(≥4-bit + 밀집 트렁크 고정밀 상주)을 지키면서 ${tax.engines[sweetEngine]?.name || sweetEngine}로 가격대비 최고 효율을 뽑는 권장 컷입니다.`,
       warn: "",
     },
     {
-      id: "my_rig", css: "sc-rig", icon: "🖥️", title: "내 현재 PC 스펙 맞춤",
-      tag: evNow.status === "over" ? (rigNvmeSpill > 0 ? "🟡 극한 NVMe 체험" : "🟡 극한 압축 가능") : evNow.badge,
-      tagCls: evNow.status === "full" ? "b-ok" : "b-warn",
+      id: "my_rig", css: "sc-rig", icon: "🖥️",
+      title: isEn ? "My Current PC Spec" : "내 현재 PC 스펙 맞춤",
+      tag: rigBlocked
+        ? isEn ? "⛔ Platform Unsupported" : "⛔ 플랫폼 미지원"
+        : evNow.status === "over"
+          ? rigNvmeSpill > 0
+            ? isEn ? "🟡 Extreme NVMe Preview" : "🟡 극한 NVMe 체험"
+            : isEn ? "🟡 Extreme Quant Possible" : "🟡 극한 압축 가능"
+          : evNow.badge,
+      tagCls: rigBlocked ? "b-err" : evNow.status === "full" ? "b-ok" : "b-warn",
       engineId: rigEngine, quantId: rigCand.id, quantLabel: rigCand.label, bpw: rigCand.bpw, wGb: rigCand.wGb,
       kv: rigKv, ctx: rigCtxK * 1024, vramReq: budget.vramTotal, ramReq: budget.ramTotal, nvmeSpillGb: rigNvmeSpill,
       offloadMode: rigNvmeSpill > 0 ? "nvme" : rigOffload,
       specDefault: rigOffload === "full" ? arch?.recommendedSpec || "none" : arch?.specSupport?.includes("mtp") ? "mtp" : "none",
       attnDefault: arch?.recommendedAttn || "auto",
-      desc: `현재 선택한 PC(${budget.effectiveGpuLabel})에 맞춰 실시간으로 양자화·오프로드·성능을 계산합니다.`,
+      desc: isEn
+        ? `Computes quantization, offload, and Roofline estimates live for your selected PC (${budget.effectiveGpuLabel}).`
+        : `현재 선택한 PC(${budget.effectiveGpuLabel})에 맞춰 실시간으로 양자화·오프로드·성능을 계산합니다.`,
       warn: rigWarn,
     },
     {
-      id: "optimal", css: "sc-optimal", icon: "👑", title: "최상 컨디션 (원본 풀 VRAM)",
-      tag: "무손실/네이티브 · 오프로드 0", tagCls: "b-ok",
+      id: "optimal", css: "sc-optimal", icon: "👑",
+      title: isEn ? "Optimal (Lossless Full VRAM)" : "최상 컨디션 (원본 풀 VRAM)",
+      tag: isEn ? "Lossless/Native · Zero Offload" : "무손실/네이티브 · 오프로드 0",
+      tagCls: "b-ok",
       engineId: optEngine, quantId: optCand.id, quantLabel: optCand.label, bpw: optCand.bpw, wGb: optCand.wGb,
       kv: optKv, ctx: optCtxK * 1024, vramReq: optVramReq, ramReq: optRamReq, nvmeSpillGb: 0,
       offloadMode: "full", specDefault: arch?.recommendedSpec || "none", attnDefault: arch?.recommendedAttn || "fa4",
-      desc: `${tax.engines[optEngine]?.name || optEngine}에서 ${optCand.label} 원본을 전량 VRAM 상주 + ${fmtCtxK(optCtxK)} 장문맥 + 투기적 디코딩으로 최고 처리량을 뽑는 최상위 구성입니다.`,
+      desc: isEn
+        ? `Top-tier setup running ${optCand.label} fully in VRAM on ${tax.engines[optEngine]?.name || optEngine} with ${fmtCtxK(optCtxK)} context and speculative decoding.`
+        : `${tax.engines[optEngine]?.name || optEngine}에서 ${optCand.label} 원본을 전량 VRAM 상주 + ${fmtCtxK(optCtxK)} 장문맥 + 투기적 디코딩으로 최고 처리량을 뽑는 최상위 구성입니다.`,
       warn: "",
     },
   ];
 }
 
-export function getQuantQualityInfo(bpw: number, fmt: string, isMoe: boolean | undefined): QuantQualityInfo {
-  if (fmt === "safetensors" || bpw >= 15) return { badge: "🟢 무손실 원본", cls: "b-bf16", short: "무손실", note: "양자화 손실 0 · 기준선 정밀도" };
-  if (bpw >= 8.0) return { badge: "🟢 준무손실", cls: "b-bf16", short: "준무손실", note: "원본 대비 사실상 무손실 · 코딩/추론 최상" };
-  if (bpw >= 5.5) return { badge: "🟢 고정밀", cls: "b-ok", short: "고정밀", note: "장문·코딩·에이전트 도구 호출 매우 안정적" };
-  if (bpw >= 4.0) {
-    return {
-      badge: "🔵 4-bit 실전 하한",
-      cls: "b-nat",
-      short: "4-bit 실전",
-      note: isMoe ? "실전 품질/메모리 최적점 (대형 MoE는 밀집 트렁크 8-bit/BF16 유지 권장)" : "품질 대비 VRAM 효율 최적점 (실전 주력 권장)",
-    };
+export function getQuantQualityInfo(
+  bpw: number,
+  fmt: string,
+  isMoe: boolean | undefined,
+  locale: Locale = "ko",
+): QuantQualityInfo {
+  const isEn = locale === "en";
+  if (fmt === "safetensors" || bpw >= 15) {
+    return isEn
+      ? { badge: "🟢 Lossless Native", cls: "b-bf16", short: "Lossless", note: "Zero quantization loss · reference baseline precision" }
+      : { badge: "🟢 무손실 원본", cls: "b-bf16", short: "무손실", note: "양자화 손실 0 · 기준선 정밀도" };
   }
-  if (bpw >= 3.0) return { badge: "🟡 3-bit 경계", cls: "b-warn", short: "3-bit 경계", note: "일반 대화·요약은 실용적이나 정밀 코딩·수학 정확도 일부 저하" };
-  return { badge: "🟠 <3-bit 똥꼬쇼", cls: "b-err", short: "극한 압축", note: "극한 압축 체험 컷 — imatrix 필수 · 정밀 코딩/에이전트 환각 증가 주의" };
+  if (bpw >= 8.0) {
+    return isEn
+      ? { badge: "🟢 Near-Lossless", cls: "b-bf16", short: "Near-Lossless", note: "Virtually lossless vs original · top coding/reasoning quality" }
+      : { badge: "🟢 준무손실", cls: "b-bf16", short: "준무손실", note: "원본 대비 사실상 무손실 · 코딩/추론 최상" };
+  }
+  if (bpw >= 5.5) {
+    return isEn
+      ? { badge: "🟢 High Precision", cls: "b-ok", short: "High-Prec", note: "Very stable for long-context, coding, and agent tool calls" }
+      : { badge: "🟢 고정밀", cls: "b-ok", short: "고정밀", note: "장문·코딩·에이전트 도구 호출 매우 안정적" };
+  }
+  if (bpw >= 4.0) {
+    return isEn
+      ? {
+          badge: "🔵 4-bit Practical Floor",
+          cls: "b-nat",
+          short: "4-bit Floor",
+          note: isMoe
+            ? "Practical quality/memory sweet spot (keep dense trunk at 8-bit/BF16 for large MoEs)"
+            : "Best quality-per-VRAM sweet spot (recommended daily driver)",
+        }
+      : {
+          badge: "🔵 4-bit 실전 하한",
+          cls: "b-nat",
+          short: "4-bit 실전",
+          note: isMoe ? "실전 품질/메모리 최적점 (대형 MoE는 밀집 트렁크 8-bit/BF16 유지 권장)" : "품질 대비 VRAM 효율 최적점 (실전 주력 권장)",
+        };
+  }
+  if (bpw >= 3.0) {
+    return isEn
+      ? { badge: "🟡 3-bit Borderline", cls: "b-warn", short: "3-bit Edge", note: "Usable for chat/summaries, with noticeable drop in strict coding/math" }
+      : { badge: "🟡 3-bit 경계", cls: "b-warn", short: "3-bit 경계", note: "일반 대화·요약은 실용적이나 정밀 코딩·수학 정확도 일부 저하" };
+  }
+  return isEn
+    ? { badge: "🟠 <3-bit Extreme", cls: "b-err", short: "Extreme", note: "Extreme survival cut — imatrix required; higher hallucination risk in coding/agents" }
+    : { badge: "🟠 <3-bit 똥꼬쇼", cls: "b-err", short: "극한 압축", note: "극한 압축 체험 컷 — imatrix 필수 · 정밀 코딩/에이전트 환각 증가 주의" };
 }
 
 export function getQuantCompatEngines(cand: QuantCandidate, arch: ArchFamily | null, role?: string): string[] {
@@ -966,6 +1331,7 @@ export function getQuantCompatEngines(cand: QuantCandidate, arch: ArchFamily | n
   let byFmt: string[];
   if (fmt === "safetensors" || fmt === "bf16") byFmt = ["vllm", "sglang", "tensorfold", "llamacpp", "mlx"];
   else if (fmt === "fp8") byFmt = ["vllm", "sglang", "basalt", "infernix", "tensorfold", "strata"];
+  else if (fmt === "mxfp4") byFmt = ["vllm", "sglang", "mlx"];
   else if (fmt === "nvfp4" || fmt === "nvfp4_only") byFmt = ["basalt", "infernix", "vllm", "sglang", "tensorfold", "strata", "maya"];
   else if (fmt === "exl") byFmt = ["exl3", "maya", "tensorfold"];
   else if (fmt === "awq") byFmt = ["vllm", "sglang"];
@@ -981,11 +1347,13 @@ export function getQuantCompatEngines(cand: QuantCandidate, arch: ArchFamily | n
   const inter = byFmt.filter((e) => archEngs.includes(e));
   if (fmt === "exl" && !inter.includes("exl3")) inter.unshift("exl3");
   if (fmt === "mlx" && !inter.includes("mlx")) inter.unshift("mlx");
+  if (fmt === "mxfp4" && !inter.includes("mlx")) inter.push("mlx");
   if (id === "iq1_s" && !inter.includes("ik_llama")) inter.unshift("ik_llama");
   return inter.length ? inter : byFmt;
 }
 
-export function getQuantHfSearchInfo(row: CatalogRow, cand: QuantCandidate): QuantHfInfo {
+export function getQuantHfSearchInfo(row: CatalogRow, cand: QuantCandidate, locale: Locale = "ko"): QuantHfInfo {
+  const isEn = locale === "en";
   const inf = row.inf;
   const maxN = inf.max_native || "bf16";
   const linkIsSearch = isHfSearchUrl(row.link_url);
@@ -994,9 +1362,15 @@ export function getQuantHfSearchInfo(row: CatalogRow, cand: QuantCandidate): Qua
     (Boolean(inf.fixed_quant) ||
       (cand.id === "bf16" && (maxN === "bf16" || maxN === "fp32")) ||
       ((cand.id === "fp8_nat" || cand.id === "fp8") && maxN === "fp8") ||
-      ((cand.id === "nvfp4" || cand.id === "mxfp4_gguf") && (maxN === "mxfp4" || maxN === "nvfp4")));
+      (cand.id === "mxfp4" && maxN === "mxfp4") ||
+      (cand.id === "nvfp4" && maxN === "nvfp4"));
   if (isDirect && row.link_url) {
-    return { url: row.link_url, label: "공식 원본 레포 ↗", isDirect: true, directRepoUrl: row.link_url };
+    return {
+      url: row.link_url,
+      label: isEn ? "Official Repo ↗" : "공식 원본 레포 ↗",
+      isDirect: true,
+      directRepoUrl: row.link_url,
+    };
   }
   const hasVariantTag = /Uncensored|Abliterated|Obliterated|Heretic/i.test(String(row.model || ""));
   const cleanName = String(row.model || "")
@@ -1009,21 +1383,25 @@ export function getQuantHfSearchInfo(row: CatalogRow, cand: QuantCandidate): Qua
       ? "EXL3"
       : cand.fmt === "mlx"
         ? "MLX"
-        : cand.fmt === "nvfp4" || cand.fmt === "nvfp4_only"
-          ? "NVFP4"
-          : cand.fmt === "fp8"
-            ? "FP8"
-            : cand.fmt === "awq"
-              ? "AWQ"
-              : cand.id === "iq1_s"
-                ? "GGUF IQ1_S"
-                : cand.id === "iq2_xxs"
-                  ? "GGUF IQ2"
-                  : "GGUF";
+        : cand.fmt === "mxfp4"
+          ? "MXFP4"
+          : cand.fmt === "nvfp4" || cand.fmt === "nvfp4_only"
+            ? "NVFP4"
+            : cand.fmt === "fp8"
+              ? "FP8"
+              : cand.fmt === "awq"
+                ? "AWQ"
+                : cand.id === "iq1_s"
+                  ? "GGUF IQ1_S"
+                  : cand.id === "iq2_xxs"
+                    ? "GGUF IQ2"
+                    : "GGUF";
   const q = encodeURIComponent(`${cleanName} ${fmtKw}`);
   return {
     url: `https://huggingface.co/models?search=${q}`,
-    label: hasVariantTag ? `계열 ${fmtKw} 검색 ↗` : `HF ${fmtKw} 찾기 ↗`,
+    label: hasVariantTag
+      ? isEn ? `Family ${fmtKw} Search ↗` : `계열 ${fmtKw} 검색 ↗`
+      : isEn ? `Find ${fmtKw} on HF ↗` : `HF ${fmtKw} 찾기 ↗`,
     isDirect: false,
     fmtKw,
     isVariantFallback: hasVariantTag,
@@ -1031,28 +1409,47 @@ export function getQuantHfSearchInfo(row: CatalogRow, cand: QuantCandidate): Qua
   };
 }
 
-export function getQuantHwWarning(cand: QuantCandidate, hw: HwSpec): string {
+export function getQuantHwWarning(cand: QuantCandidate, hw: HwSpec, locale: Locale = "ko"): string {
+  const isEn = locale === "en";
   const plat = hw.plat;
   const fmt = cand.fmt;
   if ((fmt === "nvfp4" || fmt === "nvfp4_only") && !isBlackwellClass(plat)) {
-    return "Blackwell(RTX 50xx/PRO 6000/B200/DGX·RTX Spark) 외 GPU에서는 네이티브 FP4 Tensor Core 미지원(에뮬레이션 또는 GGUF Q4/FP8 권장).";
+    return isEn
+      ? "Non-Blackwell GPUs lack native FP4 Tensor Cores (emulation or GGUF Q4/FP8 recommended)."
+      : "Blackwell(RTX 50xx/PRO 6000/B200/DGX·RTX Spark) 외 GPU에서는 네이티브 FP4 Tensor Core 미지원(에뮬레이션 또는 GGUF Q4/FP8 권장).";
+  }
+  if (fmt === "mxfp4" && (plat === "cpu" || plat === "amd_apu")) {
+    return isEn
+      ? "Native MXFP4 checkpoints require vLLM/SGLang (CUDA/ROCm) or MLX (Apple Silicon); use GGUF Q4 derivatives on CPU/AMD APU."
+      : "네이티브 MXFP4는 vLLM/SGLang(CUDA·ROCm) 또는 MLX(Apple Silicon)용입니다. CPU/AMD APU에서는 GGUF Q4 파생본을 권장합니다.";
   }
   if (fmt === "fp8" && (plat === "ampere" || plat === "apple" || plat === "amd_apu" || plat === "cpu")) {
-    return "선택한 플랫폼은 하드웨어 네이티브 FP8 가속이 없으므로 GGUF Q8_0 / MLX 8-bit / Q4 계열을 권장합니다.";
+    return isEn
+      ? "Selected platform lacks native FP8 hardware acceleration; GGUF Q8_0 / MLX 8-bit / Q4 is recommended."
+      : "선택한 플랫폼은 하드웨어 네이티브 FP8 가속이 없으므로 GGUF Q8_0 / MLX 8-bit / Q4 계열을 권장합니다.";
   }
   if (fmt === "exl" && !isCudaPlat(plat)) {
-    return "EXL3는 NVIDIA CUDA 전용 포맷입니다(Apple은 MLX, AMD/CPU는 GGUF·Strata 권장).";
+    return isEn
+      ? "EXL3 is NVIDIA CUDA-only (use MLX on Apple Silicon, GGUF/Strata on AMD/CPU)."
+      : "EXL3는 NVIDIA CUDA 전용 포맷입니다(Apple은 MLX, AMD/CPU는 GGUF·Strata 권장).";
   }
-  if (fmt === "mlx" && plat !== "apple") return "MLX 포맷은 Apple Silicon 통합메모리 전용입니다.";
-  if (cand.bpw < 3.0) return "3-bit 미만 초압축: 정밀 코딩·에이전트 도구 호출 정확도 저하 주의(imatrix 필수).";
+  if (fmt === "mlx" && plat !== "apple") {
+    return isEn ? "MLX format is exclusive to Apple Silicon unified memory." : "MLX 포맷은 Apple Silicon 통합메모리 전용입니다.";
+  }
+  if (cand.bpw < 3.0) {
+    return isEn
+      ? "Sub-3-bit extreme quant: expect degraded coding/agent tool-calling accuracy (imatrix required)."
+      : "3-bit 미만 초압축: 정밀 코딩·에이전트 도구 호출 정확도 저하 주의(imatrix 필수).";
+  }
   return "";
 }
 
-export function buildAllModelQuants(row: CatalogRow, hw: HwSpec): QuantCandidate[] {
+export function buildAllModelQuants(row: CatalogRow, hw: HwSpec, locale: Locale = "ko"): QuantCandidate[] {
+  const isEn = locale === "en";
   const inf = row.inf;
   const bf16 = inf.bf16_eq_gb || 16;
   if (isLlmRole(inf.role)) {
-    const cands = buildLlmCandidates(inf, hw, true);
+    const cands = buildLlmCandidates(inf, hw, true, locale);
     const ids = new Set(cands.map((c) => c.id));
     const maxN = inf.max_native || "bf16";
     const natGb = inf.native_gb ?? null;
@@ -1061,8 +1458,22 @@ export function buildAllModelQuants(row: CatalogRow, hw: HwSpec): QuantCandidate
         cands.push({ id: "fp8", label: "FP8 (E4M3)", wGb: Math.max(0.3, natGb && maxN === "fp8" ? natGb : bf16 * 0.52), fmt: "fp8", bpw: 8.3, qRank: 8.9, extreme: false, archNote: "", archPenalty: false });
         ids.add("fp8");
       }
-      if (!ids.has("nvfp4") && (maxN === "bf16" || maxN === "fp8" || maxN === "mxfp4")) {
-        cands.push({ id: "nvfp4", label: maxN === "mxfp4" ? "MXFP4 / NVFP4 (네이티브)" : "NVFP4 (Blackwell)", wGb: Math.max(0.3, natGb && maxN === "mxfp4" ? natGb : bf16 * 0.29), fmt: "nvfp4", bpw: 4.5, qRank: 7.7, extreme: false, archNote: "", archPenalty: false });
+      if (!ids.has("mxfp4") && maxN === "mxfp4") {
+        cands.push({
+          id: "mxfp4",
+          label: isEn ? "MXFP4 (Official Native)" : "MXFP4 (공식 네이티브)",
+          wGb: Math.max(0.3, natGb ?? bf16 * 0.29),
+          fmt: "mxfp4",
+          bpw: 4.5,
+          qRank: 7.7,
+          extreme: false,
+          archNote: "",
+          archPenalty: false,
+        });
+        ids.add("mxfp4");
+      }
+      if (!ids.has("nvfp4") && (maxN === "bf16" || maxN === "fp8")) {
+        cands.push({ id: "nvfp4", label: "NVFP4 (Blackwell)", wGb: Math.max(0.3, bf16 * 0.29), fmt: "nvfp4", bpw: 4.5, qRank: 7.7, extreme: false, archNote: "", archPenalty: false });
         ids.add("nvfp4");
       }
       if (!ids.has("exl5") && maxN !== "mxfp4" && maxN !== "nvfp4" && (inf.params_b || 0) >= 9) {
@@ -1075,7 +1486,7 @@ export function buildAllModelQuants(row: CatalogRow, hw: HwSpec): QuantCandidate
   }
   if (isMediaRole(inf.role)) {
     return [
-      { id: "bf16", label: "BF16 원본 (무손실)", wGb: bf16, fmt: "bf16", bpw: 16.0, qRank: 10 },
+      { id: "bf16", label: isEn ? "BF16 Native (Lossless)" : "BF16 원본 (무손실)", wGb: bf16, fmt: "bf16", bpw: 16.0, qRank: 10 },
       { id: "gguf_q8", label: "GGUF Q8_0", wGb: bf16 * 0.54, fmt: "gguf", bpw: 8.5, qRank: 8.4 },
       { id: "fp8", label: "FP8 (E4M3FN)", wGb: bf16 * 0.52, fmt: "fp8", bpw: 8.3, qRank: 8.6 },
       { id: "gguf_q5", label: "GGUF Q5_K_M", wGb: bf16 * 0.37, fmt: "gguf", bpw: 5.7, qRank: 7.0 },
@@ -1084,7 +1495,7 @@ export function buildAllModelQuants(row: CatalogRow, hw: HwSpec): QuantCandidate
     ];
   }
   return [
-    { id: "bf16", label: "BF16 / FP16 원본", wGb: bf16, fmt: "safetensors", bpw: 16.0, qRank: 10 },
+    { id: "bf16", label: isEn ? "BF16 / FP16 Native" : "BF16 / FP16 원본", wGb: bf16, fmt: "safetensors", bpw: 16.0, qRank: 10 },
     { id: "q8", label: "INT8 / GGUF Q8_0", wGb: bf16 * 0.54, fmt: "gguf", bpw: 8.5, qRank: 8.5 },
     { id: "q4", label: "GGUF Q4_K_M", wGb: bf16 * 0.33, fmt: "gguf", bpw: 4.7, qRank: 6.8 },
   ];
@@ -1126,14 +1537,17 @@ export function buildQuantMatrix(
   hw: HwSpec,
   wbState: Partial<WorkbenchOverrides>,
   tax: TaxonomyV3,
-  opts?: { mode?: "preset" | "current"; currentCfg?: WorkbenchConfig | null },
+  opts?: { mode?: "preset" | "current"; currentCfg?: WorkbenchConfig | null; locale?: Locale },
+  locale: Locale = "ko",
 ): QuantMatrixRow[] {
+  const effLocale: Locale = opts?.locale ?? locale;
+  const isEn = effLocale === "en";
   const inf = row.inf;
   const arch = getArchFamily(row, tax);
   const useCurrent = opts?.mode === "current" && Boolean(opts.currentCfg);
   const evalHw = useCurrent && opts?.currentCfg ? opts.currentCfg.simHw : hw;
-  const budget = getHwBudget(evalHw);
-  const quants = buildAllModelQuants(row, evalHw);
+  const budget = getHwBudget(evalHw, effLocale);
+  const quants = buildAllModelQuants(row, evalHw, effLocale);
   const isLlm = isLlmRole(inf.role);
   const kvBase = inf.kv_mb || 96;
   const mm = inf.mmproj_gb || 0;
@@ -1145,15 +1559,15 @@ export function buildQuantMatrix(
     const baseMem = cand.wGb + mm + act;
     const isOffloadOnRig = budget.isCpuOnly || baseMem > budget.usableVram * 0.96;
     const platCompat = compatEngines.filter((eid) => tax.engines[eid]?.platforms.includes(evalHw.plat));
-    const effectivePool = platCompat.length > 0 ? platCompat : compatEngines;
+    const anyPlatEngine = platCompat.length > 0;
+    const effectivePool = anyPlatEngine ? platCompat : compatEngines;
     const bestEngineId =
       useCurrent && opts?.currentCfg && effectivePool.includes(opts.currentCfg.engineId)
         ? opts.currentCfg.engineId
         : pickBestEngineForQuant(compatEngines, evalHw.plat, isOffloadOnRig, tax);
     const bestEng = tax.engines[bestEngineId] || tax.engines.llamacpp;
 
-    const anyPlatEngine = platCompat.length > 0;
-    const hwWarn = getQuantHwWarning(cand, evalHw);
+    const hwWarn = getQuantHwWarning(cand, evalHw, effLocale);
 
     const ctxCapV = isLlm ? computeCtxCap(budget.usableVram - baseMem, kvBase, modelMaxK) : null;
     const ctxCapT = isLlm ? computeCtxCap(budget.usableTotal - baseMem, kvBase, modelMaxK) : null;
@@ -1174,39 +1588,65 @@ export function buildQuantMatrix(
       : Math.min(modelMaxK * 1024, Math.max(evalHw.ctx || 32768, reqPromptLen));
     const promptKvGb = isLlm ? ((reqPromptLen / 1024) * kvBase * kvMultiplier(kvPick)) / 1024 : 0;
 
-    let fitStatus: QuantMatrixRow["fitStatus"] = "full";
-    let fitLabel = budget.isUnified ? "🟢 통합 풀상주" : "🟢 풀 VRAM";
-    if (!anyPlatEngine && (cand.fmt === "mlx" || cand.fmt === "exl")) {
+    let fitStatus: QuantMatrixRow["fitStatus"] = "over";
+    let fitLabel = isEn ? "🔴 Over Memory" : "🔴 메모리 초과";
+    if (!anyPlatEngine) {
+      // Block ANY format with zero platform-compatible engines (not just mlx/exl)
       fitStatus = "blocked";
-      fitLabel = "⛔ 플랫폼 미지원";
+      fitLabel = isEn ? "⛔ Platform Unsupported" : "⛔ 플랫폼 미지원";
     } else if (isLlm && ctxCapV && ctxCapT) {
       const fitsPromptVram = !budget.isCpuOnly && baseMem + promptKvGb <= budget.usableVram;
       const fitsPromptTot = baseMem + promptKvGb <= budget.usableTotal;
       if (useCurrent ? fitsPromptVram : !budget.isCpuOnly && ctxCapV.maxQ4K >= 4) {
         fitStatus = "full";
-        fitLabel = budget.isUnified ? "🟢 통합 풀상주" : "🟢 풀 VRAM";
+        fitLabel = budget.isUnified
+          ? isEn ? "🟢 Unified Full" : "🟢 통합 풀상주"
+          : isEn ? "🟢 Full VRAM" : "🟢 풀 VRAM";
       } else if (!budget.isUnified && bestEng.supportsOffload && (useCurrent ? fitsPromptTot : ctxCapT.maxQ4K >= 4)) {
         fitStatus = "hybrid";
-        fitLabel = budget.isCpuOnly ? "🟡 CPU+RAM" : inf.is_moe ? "🟡 MoE 오프로드" : "🟡 RAM 오프로드";
+        fitLabel = budget.isCpuOnly
+          ? "🟡 CPU+RAM"
+          : inf.is_moe
+            ? isEn ? "🟡 MoE Offload" : "🟡 MoE 오프로드"
+            : isEn ? "🟡 RAM Offload" : "🟡 RAM 오프로드";
       } else if (!budget.isUnified && bestEng.supportsNvme) {
         fitStatus = "nvme";
-        fitLabel = "🟠 NVMe 스트리밍";
+        fitLabel = isEn ? "🟠 NVMe Streaming" : "🟠 NVMe 스트리밍";
       } else {
         fitStatus = "over";
-        fitLabel = "🔴 메모리 초과";
+        fitLabel = isEn ? "🔴 Over Memory" : "🔴 메모리 초과";
       }
     } else if (isMediaRole(inf.role)) {
       const isVid = inf.role === "vid_dit" || inf.role === "vid_avatar" || inf.role === "world_model";
       const peak = cand.wGb + (isVid ? 4.5 : 2.5);
       if (!budget.isCpuOnly && peak <= budget.usableVram) {
         fitStatus = "full";
-        fitLabel = "🟢 풀 VRAM";
+        fitLabel = budget.isUnified
+          ? isEn ? "🟢 Unified Full" : "🟢 통합 풀상주"
+          : isEn ? "🟢 Full VRAM" : "🟢 풀 VRAM";
       } else if (!budget.isCpuOnly && budget.usableVram >= 8 && budget.usableVram + budget.usableRam >= cand.wGb + (inf.te_gb || 0) * 0.5 + 4) {
         fitStatus = "hybrid";
         fitLabel = "🟡 BlockSwap";
       } else {
         fitStatus = "over";
-        fitLabel = "🔴 VRAM 부족";
+        fitLabel = isEn ? "🔴 Low VRAM" : "🔴 VRAM 부족";
+      }
+    } else {
+      // Non-LLM & non-Media (RAG / Audio / 3D / Vision / Bio)
+      const need = cand.wGb + 1.5;
+      if (!budget.isCpuOnly && need <= budget.usableVram) {
+        fitStatus = "full";
+        fitLabel = budget.isUnified
+          ? isEn ? "🟢 Unified Full" : "🟢 통합 풀상주"
+          : isEn ? "🟢 Full VRAM" : "🟢 풀 VRAM";
+      } else if (!budget.isUnified && need <= budget.usableTotal) {
+        fitStatus = "hybrid";
+        fitLabel = budget.isCpuOnly
+          ? "🟡 CPU+RAM"
+          : isEn ? "🟡 RAM Offload" : "🟡 RAM 오프로드";
+      } else {
+        fitStatus = "over";
+        fitLabel = isEn ? "🔴 Over Memory" : "🔴 메모리 초과";
       }
     }
 
@@ -1224,26 +1664,30 @@ export function buildQuantMatrix(
     const prefAttn = useCurrent ? opts?.currentCfg?.attnId : undefined;
     const attnPick = prefAttn && compatAttns.includes(prefAttn) ? prefAttn : compatAttns[0] || "auto";
 
-    const perf = estimatePerformance(
-      row,
-      {
-        scenario: { offloadMode: fitStatus === "full" ? "full" : "hybrid" },
-        engine: bestEng,
-        quant: cand,
-        kv: kvPick,
-        ctx: reqCtx,
-        specId: specPick,
-        attnId: attnPick,
-        promptLen: reqPromptLen,
-        simHw: evalHw,
-        arch,
-      },
-      tax,
-    );
+    const perf =
+      fitStatus === "blocked"
+        ? null
+        : estimatePerformance(
+            row,
+            {
+              scenario: { offloadMode: fitStatus === "full" ? "full" : "hybrid" },
+              engine: bestEng,
+              quant: cand,
+              kv: kvPick,
+              ctx: reqCtx,
+              specId: specPick,
+              attnId: attnPick,
+              promptLen: reqPromptLen,
+              simHw: evalHw,
+              arch,
+            },
+            tax,
+            effLocale,
+          );
 
     return {
       cand,
-      quality: getQuantQualityInfo(cand.bpw, cand.fmt, inf.is_moe),
+      quality: getQuantQualityInfo(cand.bpw, cand.fmt, inf.is_moe, effLocale),
       compatEngines,
       bestEngineId,
       bestEng,
@@ -1253,7 +1697,7 @@ export function buildQuantMatrix(
       compatSpecs,
       compatAttns,
       perf,
-      hf: getQuantHfSearchInfo(row, cand),
+      hf: getQuantHfSearchInfo(row, cand, effLocale),
       hwWarn,
     };
   });
@@ -1264,14 +1708,16 @@ export function resolveWorkbenchConfig(
   hw: HwSpec,
   wbState: WorkbenchOverrides,
   tax: TaxonomyV3,
+  locale: Locale = "ko",
 ): WorkbenchConfig | null {
+  const isEn = locale === "en";
   const inf = row.inf;
   const arch = getArchFamily(row, tax);
-  const scenarios = buildModelScenarios(row, hw, tax);
+  const scenarios = buildModelScenarios(row, hw, tax, locale);
   const activeSc = scenarios.find((s) => s.id === wbState.wbScenario) || scenarios.find((s) => s.id === "my_rig") || scenarios[0];
   if (!activeSc) return null;
 
-  const allCands = buildAllModelQuants(row, hw);
+  const allCands = buildAllModelQuants(row, hw, locale);
   let quantObj = allCands.find((c) => c.id === (wbState.wbQuantId || activeSc.quantId));
   if (!quantObj) {
     quantObj = {
@@ -1291,28 +1737,37 @@ export function resolveWorkbenchConfig(
 
   const rawEngId = wbState.wbEngine || activeSc.engineId;
   let simHw: HwSpec = { ...hw };
-  let simLabel = getHwBudget(hw).effectiveGpuLabel;
+  let simLabel = getHwBudget(hw, locale).effectiveGpuLabel;
   if (activeSc.id !== "my_rig") {
     if (activeSc.id === "extreme") {
       simHw = {
-        plat: rawEngId === "basalt" || rawEngId === "infernix" ? "blackwell" : "ada",
+        plat:
+          rawEngId === "basalt" || rawEngId === "infernix" || quantObj.fmt === "nvfp4_only"
+            ? "blackwell"
+            : "ada",
         vram: Math.max(8, activeSc.vramReq),
         gpus: 1,
         ram: activeSc.ramReq,
         ctx: ctx || 8192,
         mode: "balanced",
       };
-      simLabel = `최저 컷 가상 스펙 (${simHw.vram}G VRAM + RAM ${fmtRam(simHw.ram)}${activeSc.nvmeSpillGb > 0 ? " + NVMe" : ""})`;
+      simLabel = isEn
+        ? `Extreme Virtual Spec (${simHw.vram}G VRAM + RAM ${fmtRam(simHw.ram)}${activeSc.nvmeSpillGb > 0 ? " + NVMe" : ""})`
+        : `최저 컷 가상 스펙 (${simHw.vram}G VRAM + RAM ${fmtRam(simHw.ram)}${activeSc.nvmeSpillGb > 0 ? " + NVMe" : ""})`;
     } else if (activeSc.id === "sweet") {
-      const sweetPlat: PlatformId = hw.plat === "cpu" ? "blackwell" : hw.plat;
+      const sweetPlat: PlatformId = hw.plat === "cpu" || quantObj.fmt === "nvfp4_only" ? "blackwell" : hw.plat;
       const isSweetUnified = sweetPlat === "apple" || sweetPlat === "amd_apu" || sweetPlat === "nvidia_uma";
       const gpus = isSweetUnified ? 1 : activeSc.vramReq > 96 ? Math.ceil(activeSc.vramReq / 96) : 1;
       const perGpu = isSweetUnified ? Math.max(activeSc.ramReq, Math.ceil(activeSc.vramReq / 0.78 / 16) * 16) : gpus > 1 ? 96 : activeSc.vramReq;
       const sweetRam = isSweetUnified ? perGpu : activeSc.ramReq;
       simHw = { plat: sweetPlat, vram: perGpu, gpus, ram: sweetRam, ctx: ctx || 65536, mode: "balanced" };
       simLabel = isSweetUnified
-        ? `실용 컷 가상 스펙 (통합 메모리 ${fmtRam(sweetRam)})`
-        : `실용 컷 가상 스펙 (${gpus > 1 ? `${gpus}×` : ""}${perGpu}G VRAM + RAM ${fmtRam(simHw.ram)})`;
+        ? isEn
+          ? `Practical Virtual Spec (Unified ${fmtRam(sweetRam)})`
+          : `실용 컷 가상 스펙 (통합 메모리 ${fmtRam(sweetRam)})`
+        : isEn
+          ? `Practical Virtual Spec (${gpus > 1 ? `${gpus}×` : ""}${perGpu}G VRAM + RAM ${fmtRam(simHw.ram)})`
+          : `실용 컷 가상 스펙 (${gpus > 1 ? `${gpus}×` : ""}${perGpu}G VRAM + RAM ${fmtRam(simHw.ram)})`;
     } else if (activeSc.id === "optimal") {
       const needV = Math.ceil(activeSc.vramReq * 1.12);
       let gpus = 1;
@@ -1327,19 +1782,30 @@ export function resolveWorkbenchConfig(
       else if (needV <= 1536) { gpus = 8; perGpu = 192; }
       else { perGpu = 192; gpus = Math.ceil(needV / 192); }
       simHw = { plat: "blackwell", vram: perGpu, gpus, ram: Math.max(activeSc.ramReq, gpus * perGpu), ctx: ctx || 131072, mode: "speed" };
-      simLabel = `최상 컷 가상 스펙 (${gpus > 1 ? `${gpus}×` : ""}${perGpu}G Blackwell/B200 · 총 ${gpus * perGpu}G VRAM)`;
+      simLabel = isEn
+        ? `Optimal Virtual Spec (${gpus > 1 ? `${gpus}×` : ""}${perGpu}G Blackwell/B200 · ${gpus * perGpu}G VRAM)`
+        : `최상 컷 가상 스펙 (${gpus > 1 ? `${gpus}×` : ""}${perGpu}G Blackwell/B200 · 총 ${gpus * perGpu}G VRAM)`;
     }
   }
 
-  const simBudget = getHwBudget(simHw);
+  const simBudget = getHwBudget(simHw, locale);
   const needsOffload = simBudget.isCpuOnly || quantObj.wGb + (inf.mmproj_gb || 0) + 1.5 > simBudget.usableVram;
   const platCompatEngines = quantCompatEngines.filter((eid) => Boolean(tax.engines[eid]?.platforms.includes(simHw.plat)));
-  const effectiveCompatEngines = platCompatEngines.length > 0 ? platCompatEngines : quantCompatEngines;
+  const engineBlocked = platCompatEngines.length === 0;
+  const effectiveCompatEngines = engineBlocked ? [] : platCompatEngines;
   let engineId = rawEngId;
-  if (!effectiveCompatEngines.includes(engineId)) {
+  if (engineBlocked) {
+    // Preserve placeholder reference for type compatibility while explicitly signaling engineBlocked=true
+    engineId = quantCompatEngines[0] || rawEngId || "llamacpp";
+  } else if (!effectiveCompatEngines.includes(engineId)) {
     engineId = pickBestEngineForQuant(effectiveCompatEngines, simHw.plat, needsOffload, tax);
   }
   const engine = tax.engines[engineId] || tax.engines.llamacpp;
+  const engineBlockedReason = engineBlocked
+    ? isEn
+      ? `${quantObj.label} (${quantObj.fmt}) has no compatible inference engine on ${tPlatform(simHw.plat, "en", true)}. Switch quantization format or hardware platform.`
+      : `${quantObj.label} (${quantObj.fmt}) 포맷은 현재 플랫폼(${tPlatform(simHw.plat, "ko", true)})에서 지원하는 추론 엔진이 없습니다. 양자화 포맷 또는 장비를 변경하세요.`
+    : undefined;
 
   const engKvTypes = engine.kvTypes.length ? engine.kvTypes : ["FP16", "Q8_0"];
   let kv = wbState.wbKv || activeSc.kv || engKvTypes[0];
@@ -1368,13 +1834,15 @@ export function resolveWorkbenchConfig(
     scenario: activeSc,
     engineId,
     engine,
+    engineBlocked,
+    engineBlockedReason,
     quant: quantObj,
-    quantQuality: getQuantQualityInfo(quantObj.bpw, quantObj.fmt, inf.is_moe),
+    quantQuality: getQuantQualityInfo(quantObj.bpw, quantObj.fmt, inf.is_moe, locale),
     quantCompatEngines: effectiveCompatEngines,
     compatAttnKernels,
     attnAutoAdjusted,
-    quantHf: getQuantHfSearchInfo(row, quantObj),
-    quantWarn: getQuantHwWarning(quantObj, simHw),
+    quantHf: getQuantHfSearchInfo(row, quantObj, locale),
+    quantWarn: getQuantHwWarning(quantObj, simHw, locale),
     allCands,
     kv,
     ctx,
@@ -1392,9 +1860,11 @@ export function buildRecommendedStacks(
   hw: HwSpec,
   domSet: Set<string>,
   tax: TaxonomyV3,
+  locale: Locale = "ko",
 ): RecommendedStack[] {
+  const isEn = locale === "en";
   const runnable = allRows.filter((r) => r.inf?.runnable);
-  const evals = runnable.map((r) => ({ r, ev: evaluateModel(r, hw, tax) }));
+  const evals = runnable.map((r) => ({ r, ev: evaluateModel(r, hw, tax, locale) }));
   const domActive = (id: string) => domSet.has("all") || domSet.has(id);
   const matchesDomain = (r: CatalogRow) => {
     if (domSet.has("all")) return true;
@@ -1446,25 +1916,33 @@ export function buildRecommendedStacks(
     const statusOk = (ev: EvalResult) => (opts.onlyFull ? ev.status === "full" : ev.status === "full" || ev.status === "hybrid");
 
     if (domActive("general") || domActive("coding")) {
-      addSlot("메인 범용·코딩 LLM", (r, ev) => statusOk(ev) && (r.inf.role === "llm_dense" || r.inf.role === "llm_moe") && r.sheetKey === "s1" && (opts.preferMoe ? Boolean(r.inf.is_moe) : true), opts.sorter);
+      addSlot(
+        isEn ? "Main General / Coding LLM" : "메인 범용·코딩 LLM",
+        (r, ev) => statusOk(ev) && (r.inf.role === "llm_dense" || r.inf.role === "llm_moe") && r.sheetKey === "s1" && (opts.preferMoe ? Boolean(r.inf.is_moe) : true),
+        opts.sorter,
+      );
     }
     if (domActive("uncensored") || domActive("cyber")) {
-      addSlot("무검열·보안 LLM", (r, ev) => statusOk(ev) && (r.inf.role === "llm_dense" || r.inf.role === "llm_moe") && r.sheetKey === "s2", opts.sorter);
+      addSlot(
+        isEn ? "Uncensored / Cyber LLM" : "무검열·보안 LLM",
+        (r, ev) => statusOk(ev) && (r.inf.role === "llm_dense" || r.inf.role === "llm_moe") && r.sheetKey === "s2",
+        opts.sorter,
+      );
     }
     if (domActive("rag")) {
-      addSlot("RAG 임베딩", (r, ev) => statusOk(ev) && r.inf.role === "rag_embed", byFastFull);
-      addSlot("RAG 리랭커", (r, ev) => statusOk(ev) && r.inf.role === "rag_rerank", byFastFull);
+      addSlot(isEn ? "RAG Embedding" : "RAG 임베딩", (r, ev) => statusOk(ev) && r.inf.role === "rag_embed", byFastFull);
+      addSlot(isEn ? "RAG Reranker" : "RAG 리랭커", (r, ev) => statusOk(ev) && r.inf.role === "rag_rerank", byFastFull);
     }
-    if (domActive("ocr")) addSlot("전용 OCR 파서", (r, ev) => statusOk(ev) && r.inf.role === "vlm_ocr", byFastFull);
-    if (domActive("gui")) addSlot("GUI/CUA 에이전트", (r, ev) => statusOk(ev) && r.inf.role === "vlm_gui", opts.sorter);
-    if (domActive("image")) addSlot("이미지 생성 DiT", (r, ev) => statusOk(ev) && r.inf.role === "img_dit", opts.sorter);
-    if (domActive("video")) addSlot("영상 생성 DiT", (r, ev) => statusOk(ev) && r.inf.role === "vid_dit", opts.sorter);
-    if (domActive("3d")) addSlot("3D · 비전 · 월드", (r, ev) => statusOk(ev) && (r.inf.role === "gen_3d" || r.inf.role === "vision_geo" || r.inf.role === "world_model"), byFastFull);
+    if (domActive("ocr")) addSlot(isEn ? "Dedicated OCR Parser" : "전용 OCR 파서", (r, ev) => statusOk(ev) && r.inf.role === "vlm_ocr", byFastFull);
+    if (domActive("gui")) addSlot(isEn ? "GUI/CUA Agent" : "GUI/CUA 에이전트", (r, ev) => statusOk(ev) && r.inf.role === "vlm_gui", opts.sorter);
+    if (domActive("image")) addSlot(isEn ? "Image Gen DiT" : "이미지 생성 DiT", (r, ev) => statusOk(ev) && r.inf.role === "img_dit", opts.sorter);
+    if (domActive("video")) addSlot(isEn ? "Video Gen DiT" : "영상 생성 DiT", (r, ev) => statusOk(ev) && r.inf.role === "vid_dit", opts.sorter);
+    if (domActive("3d")) addSlot(isEn ? "3D · Vision · World" : "3D · 비전 · 월드", (r, ev) => statusOk(ev) && (r.inf.role === "gen_3d" || r.inf.role === "vision_geo" || r.inf.role === "world_model"), byFastFull);
     if (domActive("audio")) {
-      addSlot("음성 인식 ASR", (r, ev) => statusOk(ev) && r.inf.role === "audio_asr", byFastFull);
-      addSlot("음성 합성 TTS", (r, ev) => statusOk(ev) && r.inf.role === "audio_tts", byFastFull);
+      addSlot(isEn ? "Speech Recognition ASR" : "음성 인식 ASR", (r, ev) => statusOk(ev) && r.inf.role === "audio_asr", byFastFull);
+      addSlot(isEn ? "Speech Synthesis TTS" : "음성 합성 TTS", (r, ev) => statusOk(ev) && r.inf.role === "audio_tts", byFastFull);
     }
-    if (domActive("science")) addSlot("수학 · 과학 · VLA", (r, ev) => statusOk(ev) && (r.inf.role === "math_prover" || r.inf.role === "bio_science" || r.inf.role === "vla_robot"), opts.sorter);
+    if (domActive("science")) addSlot(isEn ? "Math · Science · VLA" : "수학 · 과학 · VLA", (r, ev) => statusOk(ev) && (r.inf.role === "math_prover" || r.inf.role === "bio_science" || r.inf.role === "vla_robot"), opts.sorter);
 
     return {
       title,
@@ -1477,9 +1955,24 @@ export function buildRecommendedStacks(
   };
 
   return [
-    assemble("⚖️ 균형 실전 풀스택", "현재 PC에서 가장 실용적인 LLM·RAG·미디어 균형 조합", "⚖️", { onlyFull: false, preferMoe: false, sorter: byBestQuality }),
-    assemble("⚡ 풀VRAM 고속 전용", "RAM 오프로드 없이 VRAM/통합메모리 안에서 최고 속도로 구동", "⚡", { onlyFull: true, preferMoe: false, sorter: byFastFull }),
-    assemble("🧠 최대 지능 · MoE 하이브리드", "RAM 오프로드·Strata/Basalt까지 동원해 가장 큰 모델 도전", "🧠", { onlyFull: false, preferMoe: true, sorter: byMaxSmart }),
+    assemble(
+      isEn ? "⚖️ Balanced Full Stack" : "⚖️ 균형 실전 풀스택",
+      isEn ? "Most practical LLM, RAG, and media combo for your current PC" : "현재 PC에서 가장 실용적인 LLM·RAG·미디어 균형 조합",
+      "⚖️",
+      { onlyFull: false, preferMoe: false, sorter: byBestQuality },
+    ),
+    assemble(
+      isEn ? "⚡ Full-VRAM High Speed" : "⚡ 풀VRAM 고속 전용",
+      isEn ? "Zero RAM offload — peak speed resident in VRAM / Unified Memory" : "RAM 오프로드 없이 VRAM/통합메모리 안에서 최고 속도로 구동",
+      "⚡",
+      { onlyFull: true, preferMoe: false, sorter: byFastFull },
+    ),
+    assemble(
+      isEn ? "🧠 Max Intelligence · MoE Hybrid" : "🧠 최대 지능 · MoE 하이브리드",
+      isEn ? "Leverage RAM offload & Strata/Basalt to run the largest MoE models" : "RAM 오프로드·Strata/Basalt까지 동원해 가장 큰 모델 도전",
+      "🧠",
+      { onlyFull: false, preferMoe: true, sorter: byMaxSmart },
+    ),
   ];
 }
 
@@ -1487,10 +1980,11 @@ export function evaluateAllRunnable(
   allRows: CatalogRow[],
   hw: HwSpec,
   tax: TaxonomyV3,
+  locale: Locale = "ko",
 ): Map<string, EvalResult> {
   const map = new Map<string, EvalResult>();
   for (const r of allRows) {
-    map.set(r.id, evaluateModel(r, hw, tax));
+    map.set(r.id, evaluateModel(r, hw, tax, locale));
   }
   return map;
 }
@@ -1526,6 +2020,7 @@ export function findCompatiblePresetsForModel(
   baseHw: HwSpec,
   tax: TaxonomyV3,
   keepCtxAndMode = true,
+  locale: Locale = "ko",
 ): ReversePcResult {
   const full: ReversePcPresetMatch[] = [];
   const hybrid: ReversePcPresetMatch[] = [];
@@ -1534,7 +2029,7 @@ export function findCompatiblePresetsForModel(
     const effHw: HwSpec = keepCtxAndMode
       ? { ...preset.hw, ctx: baseHw.ctx, mode: baseHw.mode }
       : { ...preset.hw };
-    const ev = evaluateModel(row, effHw, tax);
+    const ev = evaluateModel(row, effHw, tax, locale);
     const match: ReversePcPresetMatch = { preset, ev, effHw };
     if (ev.status === "full") full.push(match);
     else if (ev.status === "hybrid") hybrid.push(match);
@@ -1549,9 +2044,10 @@ export function diffHwCandidates(
   candHw: HwSpec,
   tax: TaxonomyV3,
   baseEvalMap?: Map<string, EvalResult>,
+  locale: Locale = "ko",
 ): HwDiffResult {
-  const baseMap = baseEvalMap || evaluateAllRunnable(allRows, baseHw, tax);
-  const candMap = evaluateAllRunnable(allRows, candHw, tax);
+  const baseMap = baseEvalMap || evaluateAllRunnable(allRows, baseHw, tax, locale);
+  const candMap = evaluateAllRunnable(allRows, candHw, tax, locale);
 
   const newlyRunnable: CatalogRow[] = [];
   const upgradedToFull: CatalogRow[] = [];

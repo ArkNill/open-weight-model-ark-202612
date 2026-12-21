@@ -261,11 +261,6 @@ body {
     display: none;
   }
 
-  :root[data-layout-width="auto"] .ark-cat-split,
-  :root[data-layout-width="wide"] .ark-cat-split {
-    display: block;
-  }
-
   @container catalog (min-width: 1500px) {
     :root[data-layout-width="auto"] .ark-cat-split,
     :root[data-layout-width="wide"] .ark-cat-split {

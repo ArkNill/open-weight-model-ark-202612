@@ -19,6 +19,7 @@ import type {
   EngineSpec,
   HwRooflineProfile,
   HwSpec,
+  Locale,
   NiceAxisScale,
   PerfLlmResult,
   PerfResult,
@@ -29,6 +30,8 @@ import type {
 export interface PerfConfigInput {
   scenario: { offloadMode: "full" | "hybrid" | "nvme" };
   engine: EngineSpec;
+  engineBlocked?: boolean;
+  engineBlockedReason?: string;
   quant: QuantCandidate;
   kv: string;
   ctx: number;
@@ -42,6 +45,7 @@ export interface PerfConfigInput {
 export function resolveHwPhysics(
   hw: HwSpec,
   tax: TaxonomyV3,
+  locale: Locale = "ko",
 ): HwRooflineProfile & { gpus: number; ram: number } {
   const pid = activePresetId(hw);
   const profiles = tax.hwRoofline || {};
@@ -101,11 +105,27 @@ export function resolveHwPhysics(
       nvmeBw: 7.0,
       gpus: g,
       ram: r,
-      chipLabel: g > 1 ? `Apple Silicon TB5 ${g}노드 (${r}G)` : `Apple Silicon ${r}G`,
+      chipLabel:
+        g > 1
+          ? locale === "en"
+            ? `Apple Silicon TB5 ${g}-node (${r}G)`
+            : `Apple Silicon TB5 ${g}노드 (${r}G)`
+          : `Apple Silicon ${r}G`,
     };
   }
   if (hw.plat === "amd_apu") {
-    return { vramBw: 256, fp16Tf: 59, fp8Tf: 59, fp4Tf: 59, ramBw: 256, pcieBw: 0, nvmeBw: 6.5, gpus: 1, ram: r, chipLabel: `AMD 통합 APU ${r}G` };
+    return {
+      vramBw: 256,
+      fp16Tf: 59,
+      fp8Tf: 59,
+      fp4Tf: 59,
+      ramBw: 256,
+      pcieBw: 0,
+      nvmeBw: 6.5,
+      gpus: 1,
+      ram: r,
+      chipLabel: locale === "en" ? `AMD Unified APU ${r}G` : `AMD 통합 APU ${r}G`,
+    };
   }
   if (hw.plat === "amd_gpu") {
     const isMi = v >= 80;
@@ -114,15 +134,54 @@ export function resolveHwPhysics(
   return { vramBw: 0, fp16Tf: r >= 512 ? 28 : 9, fp8Tf: r >= 512 ? 28 : 9, fp4Tf: r >= 512 ? 28 : 9, ramBw, pcieBw: 0, nvmeBw, gpus: 1, ram: r, chipLabel: `CPU+RAM ${r}G` };
 }
 
-export function estimatePerformance(row: CatalogRow, cfg: PerfConfigInput, tax: TaxonomyV3): PerfResult {
+export function estimatePerformance(
+  row: CatalogRow,
+  cfg: PerfConfigInput,
+  tax: TaxonomyV3,
+  locale: Locale = "ko",
+): PerfResult {
   const inf = row.inf;
   const hw = cfg.simHw;
-  const budget = getHwBudget(hw);
-  const phys = resolveHwPhysics(hw, tax);
+  const budget = getHwBudget(hw, locale);
+  const phys = resolveHwPhysics(hw, tax, locale);
   const arch = cfg.arch;
   const eng = cfg.engine;
   const spec = tax.specDecoders[cfg.specId] || tax.specDecoders.none;
   const attn = tax.attentionKernels[cfg.attnId] || tax.attentionKernels.auto;
+  const isEn = locale === "en";
+
+  // 0. Platform-blocked quantization/engine: refuse to synthesize invalid numbers
+  if (cfg.engineBlocked) {
+    const wGb = cfg.quant.wGb || inf.bf16_eq_gb || 0;
+    const vramW = budget.isCpuOnly ? 0 : Math.min(wGb, budget.usableVram);
+    const ramOff = budget.isCpuOnly ? wGb : Math.max(0, wGb - budget.usableVram);
+    const reason =
+      cfg.engineBlockedReason ||
+      (isEn
+        ? "No compatible inference engine supports this quantization format on the selected platform."
+        : "선택한 플랫폼에서 이 양자화 포맷을 지원하는 추론 엔진이 없습니다.");
+    return {
+      kind: "unsupported",
+      role: inf.role,
+      roleLabel: isEn ? "Platform Unsupported" : "플랫폼 미지원",
+      reason,
+      vramWeightGb: vramW,
+      vramKvGb: 0,
+      vramSpecGb: 0,
+      ramOffloadGb: ramOff,
+      ssdSpillGb: 0,
+      bottleneck: {
+        cls: "b-err",
+        label: isEn ? "⛔ Platform Unsupported (No Engine)" : "⛔ 플랫폼 미지원 (호환 엔진 없음)",
+        detail: reason,
+      },
+      formulaNotes: [
+        isEn
+          ? `Blocked on ${phys.chipLabel}: ${cfg.quant.label} (${cfg.quant.fmt}) has no compatible runtime engine.`
+          : `${phys.chipLabel} 차단: ${cfg.quant.label} (${cfg.quant.fmt}) 포맷의 호환 엔진이 없습니다.`,
+      ],
+    };
+  }
 
   // 1. Image / Video / World Model DiT estimator
   if (isMediaRole(inf.role)) {
@@ -158,19 +217,29 @@ export function estimatePerformance(row: CatalogRow, cfg: PerfConfigInput, tax: 
         ramOffload > 2
           ? {
               cls: "b-warn",
-              label: "🔄 BlockSwap PCIe/RAM 전송 병목",
-              detail: `본체/TE 일부(${ramOffload.toFixed(1)}G)를 RAM에서 스왑합니다. Distill/Turbo LoRA(4~8스텝)와 SageAttention이 효과적입니다.`,
+              label: isEn ? "🔄 BlockSwap PCIe/RAM Transfer Bottleneck" : "🔄 BlockSwap PCIe/RAM 전송 병목",
+              detail: isEn
+                ? `Swapping part of weights/TE (${ramOffload.toFixed(1)}G) from system RAM. Pairing 4–8 step Distill/Turbo LoRA with SageAttention helps significantly.`
+                : `본체/TE 일부(${ramOffload.toFixed(1)}G)를 RAM에서 스왑합니다. Distill/Turbo LoRA(4~8스텝)와 SageAttention이 효과적입니다.`,
             }
           : {
               cls: "b-ok",
-              label: "⚡ GPU Tensor 연산 병목 (이상적)",
-              detail: `${phys.chipLabel}에서 풀 상주 생성 중입니다. ${attn.short} 커널이 스텝당 시간을 단축합니다.`,
+              label: isEn ? "⚡ GPU Tensor Compute Bound (Ideal)" : "⚡ GPU Tensor 연산 병목 (이상적)",
+              detail: isEn
+                ? `Fully resident on ${phys.chipLabel}. ${attn.short} kernel reduces per-step latency.`
+                : `${phys.chipLabel}에서 풀 상주 생성 중입니다. ${attn.short} 커널이 스텝당 시간을 단축합니다.`,
             },
-      formulaNotes: [
-        `하드웨어 연산 기준: ${phys.chipLabel} (유효 ~${effTf.toFixed(0)} TFLOPS · 어텐션 배수 ${attn.decodeMult.toFixed(2)}×)`,
-        `기준 스텝: ${steps} steps (${isVid ? "720p 약 5초 클립 기준" : "1024×1024 이미지 기준"}) · 스텝당 ~${(secPerStep * 1000).toFixed(0)} ms`,
-        `실측은 해상도·프레임 수·CFG·TeaCache 임계값에 따라 ±25% 이상 변동될 수 있습니다.`,
-      ],
+      formulaNotes: isEn
+        ? [
+            `Hardware compute baseline: ${phys.chipLabel} (eff. ~${effTf.toFixed(0)} TFLOPS · attn mult ${attn.decodeMult.toFixed(2)}×)`,
+            `Reference steps: ${steps} steps (${isVid ? "720p ~5s clip baseline" : "1024×1024 image baseline"}) · ~${(secPerStep * 1000).toFixed(0)} ms/step`,
+            `Actual runtime varies ±25%+ by resolution, frame count, CFG, and TeaCache threshold.`,
+          ]
+        : [
+            `하드웨어 연산 기준: ${phys.chipLabel} (유효 ~${effTf.toFixed(0)} TFLOPS · 어텐션 배수 ${attn.decodeMult.toFixed(2)}×)`,
+            `기준 스텝: ${steps} steps (${isVid ? "720p 약 5초 클립 기준" : "1024×1024 이미지 기준"}) · 스텝당 ~${(secPerStep * 1000).toFixed(0)} ms`,
+            `실측은 해상도·프레임 수·CFG·TeaCache 임계값에 따라 ±25% 이상 변동될 수 있습니다.`,
+          ],
     };
   }
 
@@ -195,10 +264,16 @@ export function estimatePerformance(row: CatalogRow, cfg: PerfConfigInput, tax: 
         ssdSpillGb: 0,
         bottleneck: {
           cls: "b-ok",
-          label: "⚡ 배치 프리필 처리량 중심",
-          detail: "디코드 없는 1-Pass 구조로 TEI/vLLM 동시 배치 시 처리량이 극대화됩니다.",
+          label: isEn ? "⚡ Batched Prefill Throughput Bound" : "⚡ 배치 프리필 처리량 중심",
+          detail: isEn
+            ? "Single-pass encoder without autoregressive decode; concurrent batching in TEI/vLLM maximizes throughput."
+            : "디코드 없는 1-Pass 구조로 TEI/vLLM 동시 배치 시 처리량이 극대화됩니다.",
         },
-        formulaNotes: [`512토큰 청크 기준 · ${phys.chipLabel} 유효 ${effTf.toFixed(0)} TFLOPS`],
+        formulaNotes: [
+          isEn
+            ? `512-token chunk baseline · ${phys.chipLabel} eff. ${effTf.toFixed(0)} TFLOPS`
+            : `512토큰 청크 기준 · ${phys.chipLabel} 유효 ${effTf.toFixed(0)} TFLOPS`,
+        ],
       };
     }
 
@@ -215,33 +290,66 @@ export function estimatePerformance(row: CatalogRow, cfg: PerfConfigInput, tax: 
         ssdSpillGb: 0,
         bottleneck: {
           cls: rtf < 0.5 ? "b-ok" : "b-warn",
-          label: rtf < 1 ? "🟢 실시간 이상 (RTF < 1.0)" : "🟡 실시간 미만",
-          detail: "RTF가 1.0 미만이면 오디오 1초를 1초보다 빠르게 처리합니다.",
+          label:
+            rtf < 1
+              ? isEn
+                ? "🟢 Faster than Real-Time (RTF < 1.0)"
+                : "🟢 실시간 이상 (RTF < 1.0)"
+              : isEn
+                ? "🟡 Slower than Real-Time"
+                : "🟡 실시간 미만",
+          detail: isEn
+            ? "RTF below 1.0 means 1 second of audio is processed in less than 1 second."
+            : "RTF가 1.0 미만이면 오디오 1초를 1초보다 빠르게 처리합니다.",
         },
-        formulaNotes: [`RTF = 처리시간 ÷ 오디오길이 · ${phys.chipLabel}`],
+        formulaNotes: [
+          isEn
+            ? `RTF = processing time ÷ audio duration · ${phys.chipLabel}`
+            : `RTF = 처리시간 ÷ 오디오길이 · ${phys.chipLabel}`,
+        ],
       };
     }
 
-    const unsupportedMeta: Record<string, { roleLabel: string; reason: string }> = {
-      gen_3d: {
-        roleLabel: "3D 에셋 생성",
-        reason:
-          "3D 메시·복셀·가우시안 스플래팅 파이프라인은 해상도·텍스처 베이킹·후처리 조건에 따라 시간 편차가 매우 커 단순 tok/s·RTF 추정 대신 VRAM 적합도와 공식 출처를 기준으로 확인하세요.",
-      },
-      vision_geo: {
-        roleLabel: "3D 비전·기하 추정",
-        reason:
-          "다중 뷰·포인트클라우드·깊이 추정 모델은 입력 뷰 수와 해상도에 따라 처리 시간이 달라 단순 청크/초·RTF 추정을 제공하지 않습니다.",
-      },
-      bio_science: {
-        roleLabel: "과학·바이오 추론",
-        reason:
-          "단백질 구조·분자·물리 시뮬레이션 모델은 시퀀스 길이·MSA/샘플링 조건에 따라 소요 시간이 달라 단순 속도 추정을 제공하지 않습니다.",
-      },
-    };
+    const unsupportedMeta: Record<string, { roleLabel: string; reason: string }> = isEn
+      ? {
+          gen_3d: {
+            roleLabel: "3D Asset Generation",
+            reason:
+              "3D mesh/voxel/Gaussian splatting pipelines vary widely by resolution, texture baking, and post-processing; check VRAM fit and official benchmarks rather than tok/s or RTF.",
+          },
+          vision_geo: {
+            roleLabel: "3D Vision / Geometry",
+            reason:
+              "Multi-view, point-cloud, and depth-estimation runtimes depend heavily on input view count and resolution, so single-unit throughput estimation is omitted.",
+          },
+          bio_science: {
+            roleLabel: "Science / Bio Inference",
+            reason:
+              "Protein folding, molecular, and physics simulation runtimes depend on sequence length and MSA/sampling settings, so single-unit speed estimation is omitted.",
+          },
+        }
+      : {
+          gen_3d: {
+            roleLabel: "3D 에셋 생성",
+            reason:
+              "3D 메시·복셀·가우시안 스플래팅 파이프라인은 해상도·텍스처 베이킹·후처리 조건에 따라 시간 편차가 매우 커 단순 tok/s·RTF 추정 대신 VRAM 적합도와 공식 출처를 기준으로 확인하세요.",
+          },
+          vision_geo: {
+            roleLabel: "3D 비전·기하 추정",
+            reason:
+              "다중 뷰·포인트클라우드·깊이 추정 모델은 입력 뷰 수와 해상도에 따라 처리 시간이 달라 단순 청크/초·RTF 추정을 제공하지 않습니다.",
+          },
+          bio_science: {
+            roleLabel: "과학·바이오 추론",
+            reason:
+              "단백질 구조·분자·물리 시뮬레이션 모델은 시퀀스 길이·MSA/샘플링 조건에 따라 소요 시간이 달라 단순 속도 추정을 제공하지 않습니다.",
+          },
+        };
     const meta = unsupportedMeta[inf.role] || {
-      roleLabel: "특수 도메인",
-      reason: "해당 모델 역할은 단일 Roofline 속도 단위로 환산하기 어려워 속도 추정을 제공하지 않습니다.",
+      roleLabel: isEn ? "Specialized Domain" : "특수 도메인",
+      reason: isEn
+        ? "This model role cannot be reduced to a single Roofline speed metric, so speed estimation is omitted."
+        : "해당 모델 역할은 단일 Roofline 속도 단위로 환산하기 어려워 속도 추정을 제공하지 않습니다.",
     };
 
     return {
@@ -256,13 +364,18 @@ export function estimatePerformance(row: CatalogRow, cfg: PerfConfigInput, tax: 
       ssdSpillGb: 0,
       bottleneck: {
         cls: "b-data",
-        label: `ℹ️ 속도 추정 미지원 (${meta.roleLabel})`,
+        label: isEn ? `ℹ️ Speed Estimate N/A (${meta.roleLabel})` : `ℹ️ 속도 추정 미지원 (${meta.roleLabel})`,
         detail: meta.reason,
       },
-      formulaNotes: [
-        `메모리 배치 추정: ${phys.chipLabel} 기준 가중치 VRAM ${vramW.toFixed(1)}G${ramOff > 0.1 ? ` + RAM ${ramOff.toFixed(1)}G` : ""}`,
-        `정확한 생성·추론 소요 시간은 상단 HF 원문 모델 카드의 공식 벤치마크를 참고하세요.`,
-      ],
+      formulaNotes: isEn
+        ? [
+            `Memory placement estimate (${phys.chipLabel}): VRAM weights ${vramW.toFixed(1)}G${ramOff > 0.1 ? ` + RAM ${ramOff.toFixed(1)}G` : ""}`,
+            `Refer to the official Hugging Face model card benchmarks for exact generation/inference timings.`,
+          ]
+        : [
+            `메모리 배치 추정: ${phys.chipLabel} 기준 가중치 VRAM ${vramW.toFixed(1)}G${ramOff > 0.1 ? ` + RAM ${ramOff.toFixed(1)}G` : ""}`,
+            `정확한 생성·추론 소요 시간은 상단 HF 원문 모델 카드의 공식 벤치마크를 참고하세요.`,
+          ],
     };
   }
 
@@ -427,38 +540,66 @@ export function estimatePerformance(row: CatalogRow, cfg: PerfConfigInput, tax: 
   if (isNvme) {
     bottleneck = {
       cls: "b-err",
-      label: "💾 NVMe SSD 스트리밍 병목 (극한 똥꼬쇼)",
-      detail: `가중치 중 ${ssdSpillGb.toFixed(1)}G가 RAM을 초과해 NVMe SSD(${effNvmeBw.toFixed(1)} GB/s 유효)에서 스트리밍됩니다. 추정 Decode는 약 ${decodeRange[0].toFixed(1)}~${decodeRange[1].toFixed(1)} tok/s로 디스크 대역폭이 병목입니다.`,
+      label: isEn ? "💾 NVMe SSD Streaming Bottleneck (Extreme)" : "💾 NVMe SSD 스트리밍 병목 (극한 똥꼬쇼)",
+      detail: isEn
+        ? `${ssdSpillGb.toFixed(1)}G of weights overflow RAM and stream from NVMe SSD (~${effNvmeBw.toFixed(1)} GB/s eff.). Estimated decode is ~${decodeRange[0].toFixed(1)}–${decodeRange[1].toFixed(1)} tok/s, disk-bandwidth bound.`
+        : `가중치 중 ${ssdSpillGb.toFixed(1)}G가 RAM을 초과해 NVMe SSD(${effNvmeBw.toFixed(1)} GB/s 유효)에서 스트리밍됩니다. 추정 Decode는 약 ${decodeRange[0].toFixed(1)}~${decodeRange[1].toFixed(1)} tok/s로 디스크 대역폭이 병목입니다.`,
     };
   } else if (budget.isCpuOnly) {
     bottleneck = {
       cls: "b-warn",
-      label: "🧠 CPU + 시스템 RAM 대역폭 병목",
-      detail: `GPU 없이 RAM 대역폭(~${effRamBw.toFixed(0)} GB/s 유효)으로 추론합니다. 활성 파라미터(${activeB}B)가 작은 MoE일수록 유리합니다.`,
+      label: isEn ? "🧠 CPU + System RAM Bandwidth Bound" : "🧠 CPU + 시스템 RAM 대역폭 병목",
+      detail: isEn
+        ? `Running without GPU over system RAM bandwidth (~${effRamBw.toFixed(0)} GB/s eff.). Smaller active-parameter (${activeB}B) MoE models scale best.`
+        : `GPU 없이 RAM 대역폭(~${effRamBw.toFixed(0)} GB/s 유효)으로 추론합니다. 활성 파라미터(${activeB}B)가 작은 MoE일수록 유리합니다.`,
     };
   } else if (isOffloaded) {
     bottleneck = {
       cls: "b-warn",
-      label: eng.expertCache ? "🔄 RAM 오프로드 + ExpertCache 병목" : "🔄 시스템 RAM 대역폭 병목 (MoE 오프로드)",
-      detail: `활성 연산의 ~${Math.round(vramActiveRatio * 100)}%는 VRAM(${effVramBw.toFixed(0)} GB/s), ~${Math.round(ramActiveRatio * 100)}%는 RAM(${effRamBw.toFixed(0)} GB/s)에서 처리합니다.`,
+      label: eng.expertCache
+        ? isEn
+          ? "🔄 RAM Offload + ExpertCache Bottleneck"
+          : "🔄 RAM 오프로드 + ExpertCache 병목"
+        : isEn
+          ? "🔄 System RAM Bandwidth Bound (MoE Offload)"
+          : "🔄 시스템 RAM 대역폭 병목 (MoE 오프로드)",
+      detail: isEn
+        ? `~${Math.round(vramActiveRatio * 100)}% of active reads hit VRAM (${effVramBw.toFixed(0)} GB/s) and ~${Math.round(ramActiveRatio * 100)}% stream from RAM (${effRamBw.toFixed(0)} GB/s).`
+        : `활성 연산의 ~${Math.round(vramActiveRatio * 100)}%는 VRAM(${effVramBw.toFixed(0)} GB/s), ~${Math.round(ramActiveRatio * 100)}%는 RAM(${effRamBw.toFixed(0)} GB/s)에서 처리합니다.`,
     };
   } else if (attnFlopsG > linearFlopsG * 0.65 && promptLen >= 32768) {
     bottleneck = {
       cls: "b-nat",
-      label: "🧮 장문맥 어텐션 연산 병목 (Prefill)",
-      detail: `${Math.round(promptLen / 1024)}K 입력에서 어텐션 비중이 커집니다. FA3/FA4·FlashMLA 커널 및 선형/희소(GDN/MLA/SWA) 아키텍처의 이점이 극대화됩니다.`,
+      label: isEn ? "🧮 Long-Context Attention Compute Bound (Prefill)" : "🧮 장문맥 어텐션 연산 병목 (Prefill)",
+      detail: isEn
+        ? `At ${Math.round(promptLen / 1024)}K input, attention dominates compute. FA3/FA4/FlashMLA kernels and linear/sparse (GDN/MLA/SWA) architectures give major gains.`
+        : `${Math.round(promptLen / 1024)}K 입력에서 어텐션 비중이 커집니다. FA3/FA4·FlashMLA 커널 및 선형/희소(GDN/MLA/SWA) 아키텍처의 이점이 극대화됩니다.`,
     };
   } else {
     const specHint =
       specMid > 1.01
-        ? `투기적 디코딩(${spec.short})이 디코드 속도를 직접 끌어올립니다.`
-        : "④ 탭에서 투기적 디코딩을 켜면 디코드 속도를 추가로 끌어올릴 수 있습니다.";
+        ? isEn
+          ? `Speculative decoding (${spec.short}) directly boosts decode throughput.`
+          : `투기적 디코딩(${spec.short})이 디코드 속도를 직접 끌어올립니다.`
+        : isEn
+          ? "Enable speculative decoding in tab ④ for additional decode speedup."
+          : "④ 탭에서 투기적 디코딩을 켜면 디코드 속도를 추가로 끌어올릴 수 있습니다.";
     bottleneck = {
       cls: "b-ok",
-      label: budget.isUnified ? "⚡ 통합메모리(UMA) 대역폭 병목 (풀 상주)" : "⚡ VRAM 대역폭 병목 (가장 이상적)",
+      label: budget.isUnified
+        ? isEn
+          ? "⚡ Unified Memory (UMA) Bandwidth Bound (Full Resident)"
+          : "⚡ 통합메모리(UMA) 대역폭 병목 (풀 상주)"
+        : isEn
+          ? "⚡ VRAM Bandwidth Bound (Ideal)"
+          : "⚡ VRAM 대역폭 병목 (가장 이상적)",
       detail: budget.isUnified
-        ? `전체 가중치와 KV 캐시가 ${phys.chipLabel} 통합메모리(${effVramBw.toFixed(0)} GB/s 유효)에 풀 상주합니다. ${specHint}`
-        : `전체 가중치와 KV 캐시가 GPU VRAM(${effVramBw.toFixed(0)} GB/s 유효)에 풀 상주합니다. ${specHint}`,
+        ? isEn
+          ? `All weights and KV cache stay fully resident in ${phys.chipLabel} unified memory (~${effVramBw.toFixed(0)} GB/s eff.). ${specHint}`
+          : `전체 가중치와 KV 캐시가 ${phys.chipLabel} 통합메모리(${effVramBw.toFixed(0)} GB/s 유효)에 풀 상주합니다. ${specHint}`
+        : isEn
+          ? `All weights and KV cache stay fully resident in GPU VRAM (~${effVramBw.toFixed(0)} GB/s eff.). ${specHint}`
+          : `전체 가중치와 KV 캐시가 GPU VRAM(${effVramBw.toFixed(0)} GB/s 유효)에 풀 상주합니다. ${specHint}`,
     };
   }
 
@@ -489,12 +630,19 @@ export function estimatePerformance(row: CatalogRow, cfg: PerfConfigInput, tax: 
     effTf,
     bottleneck,
     phys,
-    formulaNotes: [
-      `Roofline 기준 장비: ${phys.chipLabel} · VRAM 유효 ${effVramBw.toFixed(0)} GB/s · RAM 유효 ${effRamBw.toFixed(0)} GB/s · 연산 유효 ${effTf.toFixed(0)} TFLOPS`,
-      `토큰당 활성 읽기: 가중치 ${activeWeightGb.toFixed(2)} GB (${activeB}B 활성 × ${bpw}bpw) + KV ${kvReadGb.toFixed(2)} GB (VRAM ${Math.round(vramActiveRatio * 100)}% / RAM ${Math.round(ramActiveRatio * 100)}%${ssdActiveRatio > 0.01 ? ` / NVMe ${Math.round(ssdActiveRatio * 100)}%` : ""})`,
-      `어텐션 스케일링: ${arch ? arch.attnComplexity : "O(L²)"} (${attn.short} 프리필 ${attn.prefillMult.toFixed(2)}× / 디코드 ${attn.decodeMult.toFixed(2)}×)`,
-      `투기적 디코딩(${spec.short}): 기본 ${baseDecodeTps.toFixed(1)} tok/s × ${specMid.toFixed(2)}× → ${decodeTps.toFixed(1)} tok/s (※ 물리 모델 기반 추정치이며 실측은 프롬프트·온도·배치·드라이버에 따라 ±20% 이상 차이 날 수 있음)`,
-    ],
+    formulaNotes: isEn
+      ? [
+          `Roofline baseline: ${phys.chipLabel} · eff. VRAM ${effVramBw.toFixed(0)} GB/s · eff. RAM ${effRamBw.toFixed(0)} GB/s · eff. compute ${effTf.toFixed(0)} TFLOPS`,
+          `Active reads/token: weights ${activeWeightGb.toFixed(2)} GB (${activeB}B active × ${bpw}bpw) + KV ${kvReadGb.toFixed(2)} GB (VRAM ${Math.round(vramActiveRatio * 100)}% / RAM ${Math.round(ramActiveRatio * 100)}%${ssdActiveRatio > 0.01 ? ` / NVMe ${Math.round(ssdActiveRatio * 100)}%` : ""})`,
+          `Attention scaling: ${arch ? arch.attnComplexity : "O(L²)"} (${attn.short} prefill ${attn.prefillMult.toFixed(2)}× / decode ${attn.decodeMult.toFixed(2)}×)`,
+          `Speculative decoding (${spec.short}): base ${baseDecodeTps.toFixed(1)} tok/s × ${specMid.toFixed(2)}× → ${decodeTps.toFixed(1)} tok/s (analytical physics estimate; actual speed may vary ±20%+ by prompt, batch, and driver)`,
+        ]
+      : [
+          `Roofline 기준 장비: ${phys.chipLabel} · VRAM 유효 ${effVramBw.toFixed(0)} GB/s · RAM 유효 ${effRamBw.toFixed(0)} GB/s · 연산 유효 ${effTf.toFixed(0)} TFLOPS`,
+          `토큰당 활성 읽기: 가중치 ${activeWeightGb.toFixed(2)} GB (${activeB}B 활성 × ${bpw}bpw) + KV ${kvReadGb.toFixed(2)} GB (VRAM ${Math.round(vramActiveRatio * 100)}% / RAM ${Math.round(ramActiveRatio * 100)}%${ssdActiveRatio > 0.01 ? ` / NVMe ${Math.round(ssdActiveRatio * 100)}%` : ""})`,
+          `어텐션 스케일링: ${arch ? arch.attnComplexity : "O(L²)"} (${attn.short} 프리필 ${attn.prefillMult.toFixed(2)}× / 디코드 ${attn.decodeMult.toFixed(2)}×)`,
+          `투기적 디코딩(${spec.short}): 기본 ${baseDecodeTps.toFixed(1)} tok/s × ${specMid.toFixed(2)}× → ${decodeTps.toFixed(1)} tok/s (※ 물리 모델 기반 추정치이며 실측은 프롬프트·온도·배치·드라이버에 따라 ±20% 이상 차이 날 수 있음)`,
+        ],
   };
 }
 
@@ -533,13 +681,18 @@ export function estimateCompletionTime(
 }
 
 /** v3 Killer Feature: Context-Length Cliff Curve (2K -> modelMax) */
-export function buildContextCurve(row: CatalogRow, cfg: PerfConfigInput, tax: TaxonomyV3): ContextCurvePoint[] {
+export function buildContextCurve(
+  row: CatalogRow,
+  cfg: PerfConfigInput,
+  tax: TaxonomyV3,
+  locale: Locale = "ko",
+): ContextCurvePoint[] {
   if (!isLlmRole(row.inf.role)) return [];
   const maxTok = Math.max(4096, (row.inf.max_ctx_k || 128) * 1024);
   const steps = [2048, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576].filter((v) => v <= maxTok);
   if (!steps.includes(maxTok) && maxTok <= 1048576) steps.push(maxTok);
   return steps.map((promptLen) => {
-    const p = estimatePerformance(row, { ...cfg, promptLen, ctx: Math.max(cfg.ctx, promptLen) }, tax);
+    const p = estimatePerformance(row, { ...cfg, promptLen, ctx: Math.max(cfg.ctx, promptLen) }, tax, locale);
     if (p.kind !== "llm") {
       return {
         promptLen,

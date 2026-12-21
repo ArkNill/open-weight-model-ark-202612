@@ -10,6 +10,7 @@ import type {
   CompletionTimeEstimate,
   EvalResult,
   HwSpec,
+  Locale,
   PerfResult,
   TaxonomyV3,
   WorkbenchConfig,
@@ -42,13 +43,31 @@ export function canCompareSpeed(base: CompareItem, other: CompareItem): boolean 
       Boolean(other.completion?.fitsContext)
     );
   }
+  if (base.perf.kind === "media" && other.perf.kind === "media") {
+    return base.perf.isVid === other.perf.isVid;
+  }
+  if (base.perf.kind === "rag" || base.perf.kind === "audio") {
+    return base.row.inf.role === other.row.inf.role;
+  }
   return true;
 }
 
-export function computeCompareDelta(base: CompareItem, other: CompareItem): CompareDeltaInfo | null {
+export function computeCompareDelta(
+  base: CompareItem,
+  other: CompareItem,
+  locale: Locale = "ko",
+): CompareDeltaInfo | null {
   if (!base.perf || !other.perf) return null;
-  if (base.perf.kind !== other.perf.kind) {
-    return { text: "역할/단위 다름 (단독 비교)", tone: "muted" };
+  const isEn = locale === "en";
+  if (
+    base.perf.kind !== other.perf.kind ||
+    ((base.perf.kind === "media" || base.perf.kind === "rag" || base.perf.kind === "audio") &&
+      !canCompareSpeed(base, other))
+  ) {
+    return {
+      text: isEn ? "Different role/unit (compare individually)" : "역할/단위 다름 (단독 비교)",
+      tone: "muted",
+    };
   }
   if (!canCompareSpeed(base, other)) return null;
 
@@ -56,24 +75,54 @@ export function computeCompareDelta(base: CompareItem, other: CompareItem): Comp
     const diffSec = other.completion.totalSec - base.completion.totalSec;
     if (Math.abs(diffSec) < 0.05) return null;
     return diffSec < 0
-      ? { text: `⚡ 기준 대비 ${fmtSecMs(Math.abs(diffSec))} 빠름`, tone: "ok" }
-      : { text: `⏱ 기준 대비 ${fmtSecMs(diffSec)} 느림`, tone: "warn" };
+      ? {
+          text: isEn
+            ? `⚡ ${fmtSecMs(Math.abs(diffSec), "en")} faster vs base`
+            : `⚡ 기준 대비 ${fmtSecMs(Math.abs(diffSec), "ko")} 빠름`,
+          tone: "ok",
+        }
+      : {
+          text: isEn
+            ? `⏱ ${fmtSecMs(diffSec, "en")} slower vs base`
+            : `⏱ 기준 대비 ${fmtSecMs(diffSec, "ko")} 느림`,
+          tone: "warn",
+        };
   }
 
   if (base.perf.kind === "media" && other.perf.kind === "media") {
     const diffSec = other.perf.totalSec - base.perf.totalSec;
     if (Math.abs(diffSec) < 0.1) return null;
     return diffSec < 0
-      ? { text: `⚡ 기준 대비 ${fmtSecMs(Math.abs(diffSec))} 빠름`, tone: "ok" }
-      : { text: `⏱ 기준 대비 ${fmtSecMs(diffSec)} 느림`, tone: "warn" };
+      ? {
+          text: isEn
+            ? `⚡ ${fmtSecMs(Math.abs(diffSec), "en")} faster vs base`
+            : `⚡ 기준 대비 ${fmtSecMs(Math.abs(diffSec), "ko")} 빠름`,
+          tone: "ok",
+        }
+      : {
+          text: isEn
+            ? `⏱ ${fmtSecMs(diffSec, "en")} slower vs base`
+            : `⏱ 기준 대비 ${fmtSecMs(diffSec, "ko")} 느림`,
+          tone: "warn",
+        };
   }
 
   if (base.perf.kind === "rag" && other.perf.kind === "rag") {
     const diffDocs = other.perf.docsPerSec - base.perf.docsPerSec;
     if (Math.abs(diffDocs) < 1) return null;
     return diffDocs > 0
-      ? { text: `⚡ 기준 대비 +${fmtNum(diffDocs, 0)} 청크/초 빠름`, tone: "ok" }
-      : { text: `⏱ 기준 대비 -${fmtNum(Math.abs(diffDocs), 0)} 청크/초 느림`, tone: "warn" };
+      ? {
+          text: isEn
+            ? `⚡ +${fmtNum(diffDocs, 0)} chunks/s faster vs base`
+            : `⚡ 기준 대비 +${fmtNum(diffDocs, 0)} 청크/초 빠름`,
+          tone: "ok",
+        }
+      : {
+          text: isEn
+            ? `⏱ -${fmtNum(Math.abs(diffDocs), 0)} chunks/s slower vs base`
+            : `⏱ 기준 대비 -${fmtNum(Math.abs(diffDocs), 0)} 청크/초 느림`,
+          tone: "warn",
+        };
   }
 
   if (base.perf.kind === "audio" && other.perf.kind === "audio") {
@@ -81,8 +130,18 @@ export function computeCompareDelta(base: CompareItem, other: CompareItem): Comp
     const diffRtf = other.perf.rtf - base.perf.rtf;
     if (Math.abs(diffRtf) < 0.05) return null;
     return diffRtf < 0
-      ? { text: `⚡ 기준 대비 RTF ${Math.abs(diffRtf).toFixed(2)}× 빠름`, tone: "ok" }
-      : { text: `⏱ 기준 대비 RTF +${diffRtf.toFixed(2)}× 느림`, tone: "warn" };
+      ? {
+          text: isEn
+            ? `⚡ ΔRTF -${Math.abs(diffRtf).toFixed(2)} faster vs base`
+            : `⚡ 기준 대비 ΔRTF -${Math.abs(diffRtf).toFixed(2)} 빠름`,
+          tone: "ok",
+        }
+      : {
+          text: isEn
+            ? `⏱ ΔRTF +${diffRtf.toFixed(2)} slower vs base`
+            : `⏱ 기준 대비 ΔRTF +${diffRtf.toFixed(2)} 느림`,
+          tone: "warn",
+        };
   }
 
   return null;
@@ -177,9 +236,10 @@ export function buildCompareItems(
   tax: TaxonomyV3,
   promptOverride = 2048,
   outputTokens: CompareOutputTokens = 128,
+  locale: Locale = "ko",
 ): CompareItem[] {
   return rows.slice(0, 4).map((row) => {
-    const ev = evaluateModel(row, hw, tax);
+    const ev = evaluateModel(row, hw, tax, locale);
     const cfg = row.inf?.runnable
       ? resolveWorkbenchConfig(
           row,
@@ -195,9 +255,10 @@ export function buildCompareItems(
             wbOutputTokens: outputTokens,
           },
           tax,
+          locale,
         )
       : null;
-    const perf = cfg ? estimatePerformance(row, cfg, tax) : null;
+    const perf = cfg ? estimatePerformance(row, cfg, tax, locale) : null;
     const completion =
       perf && perf.kind === "llm" && cfg ? estimateCompletionTime(perf, outputTokens, cfg.ctx) : null;
     const completion128 =

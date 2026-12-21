@@ -1,4 +1,6 @@
 import React, { useMemo, useRef, useState } from "react";
+import { tMod, tSheet } from "@core/i18n";
+import { buildBasketLlmMd } from "@core/llmExport";
 import {
   buildHfDownloadScript,
   buildSelectionExportJson,
@@ -9,14 +11,17 @@ import {
   fmtTB,
   fmtTbAsTiB,
   fmtTiB,
-  getGatedKind,
   getHfLinkLabel,
+  isHfSearchUrl,
   parseSelectionImportJson,
   type SelectionImportResult,
   type StorageBudget,
 } from "@core/presets";
 import { MAX_URL_SELECTED } from "@core/urlState";
-import type { CatalogRow, EvalResult, SavedStoragePlan, SheetKey } from "@core/types";
+import type { CatalogRow, EvalResult, Locale, SavedStoragePlan, SheetKey } from "@core/types";
+import { useLocale } from "../i18n";
+import { GateBadge } from "./Badges";
+import { CopyLlmButton } from "./CopyLlmButton";
 
 interface Props {
   open: boolean;
@@ -50,6 +55,13 @@ interface Props {
 
 const QUICK_HDD_TARGETS = [16, 24, 30, 48] as const;
 
+function localizedHfLinkLabel(row: CatalogRow, locale: Locale): string {
+  if (locale === "ko") return getHfLinkLabel(row);
+  if (isHfSearchUrl(row.link_url)) return "HF Search ↗";
+  if (row.sheetKey === "s4" || row.link_url.includes("/datasets/")) return "Dataset Card ↗";
+  return "Model Card ↗";
+}
+
 export const BasketDrawer: React.FC<Props> = ({
   open,
   selRows,
@@ -79,6 +91,7 @@ export const BasketDrawer: React.FC<Props> = ({
   onRemoveBatch,
   onNotify,
 }) => {
+  const { locale, t } = useLocale();
   const [sortLargest, setSortLargest] = useState(true);
   const [planName, setPlanName] = useState("");
   const [activeDiffPlanId, setActiveDiffPlanId] = useState<string | null>(null);
@@ -103,10 +116,10 @@ export const BasketDrawer: React.FC<Props> = ({
   }, [selRows, sortLargest]);
 
   const sheetSubtotals = useMemo(() => {
-    const map: Record<string, { key: SheetKey; label: string; count: number; gb: number; ids: string[] }> = {};
+    const map: Record<string, { key: SheetKey; count: number; gb: number; ids: string[] }> = {};
     for (const r of selRows) {
       const k = (r.sheetKey || "s1") as SheetKey;
-      if (!map[k]) map[k] = { key: k, label: r.sheetLabel || k, count: 0, gb: 0, ids: [] };
+      if (!map[k]) map[k] = { key: k, count: 0, gb: 0, ids: [] };
       map[k].count++;
       map[k].gb += r.orig_gb;
       map[k].ids.push(r.id);
@@ -137,31 +150,56 @@ export const BasketDrawer: React.FC<Props> = ({
   if (!open) return null;
 
   const isTinyTotal = selGb > 0 && selGb < 1;
+  const fmtCount = (n: number) => (locale === "en" ? `${n}` : `${n}종`);
+
+  const getFitBadgeLabel = (ev: EvalResult) => {
+    if (locale === "ko") return ev.badge;
+    if (ev.status === "full") return `🟢 ${t("fullVram")}`;
+    if (ev.status === "hybrid") return `🟡 ${t("hybridOffload")}`;
+    if (ev.status === "over") return `🔴 ${t("overSpec")}`;
+    return ev.badge;
+  };
 
   const handleSavePlan = () => {
     if (selRows.length === 0) return;
-    onSavePlan(planName.trim() || `보관안 ${savedPlans.length + 1} (${targetTb}TB)`);
+    const defaultName =
+      locale === "en"
+        ? `Plan ${savedPlans.length + 1} (${targetTb}TB)`
+        : `보관안 ${savedPlans.length + 1} (${targetTb}TB)`;
+    onSavePlan(planName.trim() || defaultName);
     setPlanName("");
   };
 
   const handleCopyHfScript = () => {
     if (selRows.length === 0) return;
     const script = buildHfDownloadScript(selRows);
-    const clip = navigator.clipboard;
+    const clip = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
     if (clip && typeof clip.writeText === "function") {
       clip.writeText(script).then(
         () => {
           setScriptFallback(null);
-          onNotify?.(`선택 ${selRows.length}종의 HF 다운로드 명령을 복사했습니다!`);
+          onNotify?.(
+            locale === "en"
+              ? `Copied HF download script for ${selRows.length} selected items!`
+              : `선택 ${selRows.length}종의 HF 다운로드 명령을 복사했습니다!`,
+          );
         },
         () => {
           setScriptFallback(script);
-          onNotify?.("클립보드 접근이 제한되어 아래 텍스트 영역에 명령을 표시했습니다.");
+          onNotify?.(
+            locale === "en"
+              ? "Clipboard access was blocked. Copy the commands from the box below."
+              : "클립보드 접근이 제한되어 아래 텍스트 영역에 명령을 표시했습니다.",
+          );
         },
       );
     } else {
       setScriptFallback(script);
-      onNotify?.("클립보드 API가 없어 아래 텍스트 영역에 명령을 표시했습니다.");
+      onNotify?.(
+        locale === "en"
+          ? "Clipboard API unavailable. Copy the commands from the box below."
+          : "클립보드 API가 없어 아래 텍스트 영역에 명령을 표시했습니다.",
+      );
     }
   };
 
@@ -175,7 +213,11 @@ export const BasketDrawer: React.FC<Props> = ({
     a.download = `open-weight-model-ark-selection-${selRows.length}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    onNotify?.(`보관함 ${selRows.length}종을 JSON으로 저장했습니다.`);
+    onNotify?.(
+      locale === "en"
+        ? `Saved ${selRows.length} basket items to JSON.`
+        : `보관함 ${selRows.length}종을 JSON으로 저장했습니다.`,
+    );
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -183,7 +225,10 @@ export const BasketDrawer: React.FC<Props> = ({
     e.target.value = "";
     if (!file) return;
     if (file.size > 2 * 1024 * 1024) {
-      const msg = "보관안 JSON 파일 크기가 허용 상한(2 MB)을 초과합니다.";
+      const msg =
+        locale === "en"
+          ? "Storage plan JSON exceeds the 2 MB size limit."
+          : "보관안 JSON 파일 크기가 허용 상한(2 MB)을 초과합니다.";
       setImportState({ ok: false, error: msg });
       onNotify?.(msg);
       return;
@@ -194,7 +239,10 @@ export const BasketDrawer: React.FC<Props> = ({
       setImportState(parsed);
       if (!parsed.ok) onNotify?.(parsed.error);
     } catch {
-      const msg = "보관안 JSON 파일을 읽을 수 없습니다.";
+      const msg =
+        locale === "en"
+          ? "Unable to read the storage plan JSON file."
+          : "보관안 JSON 파일을 읽을 수 없습니다.";
       setImportState({ ok: false, error: msg });
       onNotify?.(msg);
     }
@@ -239,19 +287,22 @@ export const BasketDrawer: React.FC<Props> = ({
         accept=".json,application/json"
         onChange={handleImportFile}
         className="hidden"
-        aria-label="보관안 JSON 파일 불러오기"
+        aria-label={t("importJson")}
       />
 
       {/* Header & Rich Actions */}
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[var(--border)] pb-2.5">
         <div className="min-w-0">
-          <strong className="text-sm">📦 보관함 &amp; HDD 용량 플래너 ({selRows.length}종)</strong>
+          <strong className="text-sm">
+            {t("basketHeading")} ({fmtCount(selRows.length)})
+          </strong>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-[var(--muted)] tabular-nums">
             <span className="whitespace-nowrap">
-              원본 합계{" "}
+              {t("basketUsedLabel")}{" "}
               {isTinyTotal ? (
                 <>
-                  <strong>{fmtCompactSize(selGb)}</strong> ({fmtGB(selGb, true)} GB · 0.01 TB 미만)
+                  <strong>{fmtCompactSize(selGb)}</strong> ({fmtGB(selGb, true)} GB ·{" "}
+                  {locale === "en" ? "< 0.01 TB" : "0.01 TB 미만"})
                 </>
               ) : (
                 <>
@@ -261,30 +312,51 @@ export const BasketDrawer: React.FC<Props> = ({
             </span>
             <span aria-hidden="true">·</span>
             <span className="whitespace-nowrap">
-              목표 <strong>{targetTb} TB</strong> (OS ≈ {fmtTbAsTiB(targetTb)} TiB) 대비{" "}
+              {locale === "en" ? "vs" : "목표"} <strong>{targetTb} TB</strong> (OS ≈ {fmtTbAsTiB(targetTb)} TiB)
+              {locale === "en" ? " — " : " 대비 "}
               <strong className={storageBudget.isOver ? "text-[var(--err)]" : "text-[var(--ok)]"}>
                 {storageBudget.isOver
-                  ? `⛔ ${Math.abs(storageBudget.remainingTb).toFixed(2)} TB 초과`
-                  : `${storageBudget.remainingTb.toFixed(2)} TB 남음`}
+                  ? `⛔ ${Math.abs(storageBudget.remainingTb).toFixed(2)} TB ${t("basketExceeded")}`
+                  : `${storageBudget.remainingTb.toFixed(2)} TB ${t("basketRemaining")}`}
               </strong>
             </span>
           </div>
           {selRows.length > MAX_URL_SELECTED && (
             <div className="mt-1 text-2xs font-semibold text-[var(--warn)]">
-              ℹ️ {MAX_URL_SELECTED}종 초과 → 아래 JSON 저장 이용 (URL 링크에는 최대 {MAX_URL_SELECTED}종까지만 포함)
+              {locale === "en"
+                ? `ℹ️ Over ${MAX_URL_SELECTED} items — use Save JSON below (URL share links include up to ${MAX_URL_SELECTED} items).`
+                : `ℹ️ ${MAX_URL_SELECTED}종 초과 → 아래 JSON 저장 이용 (URL 링크에는 최대 ${MAX_URL_SELECTED}종까지만 포함)`}
             </div>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          <CopyLlmButton
+            size="xs"
+            disabled={selRows.length === 0}
+            buildMarkdown={() =>
+              buildBasketLlmMd({
+                rows: selRows,
+                selGb,
+                targetTb,
+                budget: storageBudget,
+                locale,
+              })
+            }
+            onNotify={onNotify}
+          />
           <button
             type="button"
             disabled={selRows.length === 0}
             onClick={handleCopyHfScript}
             className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 font-semibold hover:border-[var(--accent)] disabled:opacity-40"
-            title="선택 항목의 공개 Hugging Face CLI 다운로드 명령 복사"
+            title={
+              locale === "en"
+                ? "Copy public Hugging Face CLI download commands for selected items"
+                : "선택 항목의 공개 Hugging Face CLI 다운로드 명령 복사"
+            }
           >
-            📋 HF 다운로드 명령
+            {t("basketScriptBtn")}
           </button>
           <button
             type="button"
@@ -293,34 +365,48 @@ export const BasketDrawer: React.FC<Props> = ({
             className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 font-semibold hover:border-[var(--accent)] disabled:opacity-40"
             title={
               selRows.length > MAX_URL_SELECTED
-                ? `${MAX_URL_SELECTED}종 초과 → 아래 JSON 저장 이용`
-                : "현재 보관함 선택 항목이 포함된 공유 링크 복사"
+                ? locale === "en"
+                  ? `Over ${MAX_URL_SELECTED} items — use Save JSON`
+                  : `${MAX_URL_SELECTED}종 초과 → 아래 JSON 저장 이용`
+                : locale === "en"
+                  ? "Copy shareable URL including current basket selection"
+                  : "현재 보관함 선택 항목이 포함된 공유 링크 복사"
             }
           >
-            🔗 보관함 링크
+            {t("basketShareBtn")}
           </button>
           <button
             type="button"
             disabled={runnableSelRows.length === 0 || !onAddCompareBatch}
             onClick={() => onAddCompareBatch?.(runnableSelRows.slice(0, 4))}
             className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 font-semibold hover:border-[var(--accent)] disabled:opacity-40"
-            title={`구동 가능 항목 최대 4종을 VS 비교로 보내기 (현재 ${Math.min(4, runnableSelRows.length)}종)`}
+            title={
+              locale === "en"
+                ? `Send up to 4 runnable items to VS Compare (${Math.min(4, runnableSelRows.length)} ready)`
+                : `구동 가능 항목 최대 4종을 VS 비교로 보내기 (현재 ${Math.min(4, runnableSelRows.length)}종)`
+            }
           >
-            ⚖️ VS 보내기
+            {t("basketCompareBtn")}
           </button>
           <button
             type="button"
             onClick={() => setSortLargest((v) => !v)}
             className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 font-semibold hover:border-[var(--accent)]"
           >
-            {sortLargest ? "↓ 큰 용량순" : "담은 순"}
+            {locale === "en"
+              ? sortLargest
+                ? "↓ Largest"
+                : "Added Order"
+              : sortLargest
+                ? "↓ 큰 용량순"
+                : "담은 순"}
           </button>
           <button
             type="button"
             onClick={onExportCsv}
             className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 font-semibold hover:border-[var(--accent)]"
           >
-            📄 선택 CSV
+            📄 {t("exportCsv")}
           </button>
           <button
             type="button"
@@ -328,14 +414,14 @@ export const BasketDrawer: React.FC<Props> = ({
             onClick={handleExportJson}
             className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 font-semibold hover:border-[var(--accent)] disabled:opacity-40"
           >
-            💾 JSON 저장
+            💾 {t("exportJson")}
           </button>
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
             className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 font-semibold hover:border-[var(--accent)]"
           >
-            📂 JSON 복원
+            📂 {t("importJson")}
           </button>
           <button
             type="button"
@@ -343,14 +429,14 @@ export const BasketDrawer: React.FC<Props> = ({
             onClick={onClearSelected}
             className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 font-semibold hover:border-[var(--accent)] disabled:opacity-40"
           >
-            전체 비우기
+            {t("basketClearBtn")}
           </button>
           <button
             type="button"
             onClick={onClose}
             className="rounded-md border border-[var(--border)] px-2 py-1 font-semibold hover:bg-[var(--surface2)]"
           >
-            닫기 ✕
+            {t("close")} ✕
           </button>
         </div>
       </div>
@@ -359,21 +445,23 @@ export const BasketDrawer: React.FC<Props> = ({
       {scriptFallback !== null && selRows.length > 0 && (
         <div className="mt-2.5 space-y-1.5 rounded-lg border border-[var(--accent)]/60 bg-[var(--surface2)] p-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-2xs">
-            <strong className="text-[var(--text)]">📋 HF 다운로드 명령 (직접 복사)</strong>
+            <strong className="text-[var(--text)]">
+              {locale === "en" ? "📋 HF Download Commands (Manual Copy)" : "📋 HF 다운로드 명령 (직접 복사)"}
+            </strong>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => scriptAreaRef.current?.select()}
                 className="rounded border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 font-semibold hover:border-[var(--accent)]"
               >
-                전체 선택
+                {t("copyLlmSelectAll")}
               </button>
               <button
                 type="button"
                 onClick={() => setScriptFallback(null)}
                 className="rounded border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 font-semibold hover:border-[var(--accent)]"
               >
-                닫기 ✕
+                {t("close")} ✕
               </button>
             </div>
           </div>
@@ -382,7 +470,7 @@ export const BasketDrawer: React.FC<Props> = ({
             readOnly
             value={scriptFallback}
             rows={5}
-            aria-label="HF 다운로드 명령 스크립트"
+            aria-label={t("basketScriptBtn")}
             className="w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 font-mono text-2xs text-[var(--text)] outline-none"
           />
         </div>
@@ -405,18 +493,21 @@ export const BasketDrawer: React.FC<Props> = ({
                 onClick={() => setImportState(null)}
                 className="rounded border border-current/40 px-2 py-0.5 font-semibold"
               >
-                닫기 ✕
+                {t("close")} ✕
               </button>
             </div>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0 space-y-0.5 tabular-nums">
                 <div className="font-bold text-[var(--text)]">
-                  📂 JSON 복원 미리보기: 유효 {importState.validIds.length}종 · 누락 {importState.missingIds.length}종 · 슬러그 변경{" "}
-                  {importState.mismatchedSlugs.length}종 · 목표 {importState.targetTb} TB
+                  {locale === "en"
+                    ? `📂 JSON Import Preview: ${importState.validIds.length} valid · ${importState.missingIds.length} missing · ${importState.mismatchedSlugs.length} slug changed · target ${importState.targetTb} TB`
+                    : `📂 JSON 복원 미리보기: 유효 ${importState.validIds.length}종 · 누락 ${importState.missingIds.length}종 · 슬러그 변경 ${importState.mismatchedSlugs.length}종 · 목표 ${importState.targetTb} TB`}
                 </div>
                 {importState.generatedAt && (
-                  <div className="text-[var(--muted)]">기준 카탈로그: {importState.generatedAt.slice(0, 10)}</div>
+                  <div className="text-[var(--muted)]">
+                    {locale === "en" ? "Catalog Snapshot:" : "기준 카탈로그:"} {importState.generatedAt.slice(0, 10)}
+                  </div>
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -426,7 +517,7 @@ export const BasketDrawer: React.FC<Props> = ({
                   onClick={() => handleApplyImport("replace")}
                   className="rounded-md bg-[var(--accent)] px-2.5 py-1 font-bold text-[var(--on-accent)] disabled:opacity-40"
                 >
-                  교체 불러오기
+                  {locale === "en" ? "Replace Selection" : "교체 불러오기"}
                 </button>
                 <button
                   type="button"
@@ -434,14 +525,14 @@ export const BasketDrawer: React.FC<Props> = ({
                   onClick={() => handleApplyImport("merge")}
                   className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-semibold text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-40"
                 >
-                  현재에 합치기
+                  {locale === "en" ? "Merge with Current" : "현재에 합치기"}
                 </button>
                 <button
                   type="button"
                   onClick={() => setImportState(null)}
                   className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 font-semibold text-[var(--muted)] hover:text-[var(--text)]"
                 >
-                  취소
+                  {t("cancel")}
                 </button>
               </div>
             </div>
@@ -452,7 +543,9 @@ export const BasketDrawer: React.FC<Props> = ({
       {/* HDD Target Quick Presets + Sheet Subtotals (with batch remove ×) */}
       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--surface2)]/70 p-2.5">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="font-bold text-[var(--muted)]">목표 HDD (10진법):</span>
+          <span className="font-bold text-[var(--muted)]">
+            {locale === "en" ? `${t("basketTargetTb")} (Decimal):` : "목표 HDD (10진법):"}
+          </span>
           {QUICK_HDD_TARGETS.map((tb) => (
             <button
               key={tb}
@@ -468,7 +561,7 @@ export const BasketDrawer: React.FC<Props> = ({
             </button>
           ))}
           <label className="ml-1 flex items-center gap-1 text-[var(--muted)]">
-            직접
+            {locale === "en" ? "Custom" : "직접"}
             <input
               type="number"
               min={1}
@@ -480,7 +573,7 @@ export const BasketDrawer: React.FC<Props> = ({
                 if (e.key === "Enter") onCommitTargetInput();
               }}
               className="w-14 rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-center font-mono text-[var(--text)]"
-              aria-label="보관함 목표 HDD 용량 TB"
+              aria-label={t("basketTargetTb")}
             />
             TB
           </label>
@@ -495,29 +588,40 @@ export const BasketDrawer: React.FC<Props> = ({
                   : "border-[var(--err)] bg-[var(--b-err-bg)] text-[var(--b-err-fg)]"
               }`}
             >
-              ✂️ 초과분 줄이기 {trimGuideOpen ? "▴" : "▾"}
+              {locale === "en" ? "✂️ Trim Over Budget" : "✂️ 초과분 줄이기"} {trimGuideOpen ? "▴" : "▾"}
             </button>
           )}
         </div>
         {sheetSubtotals.length > 0 && (
           <div className="flex flex-wrap gap-1.5 text-2xs text-[var(--muted)] tabular-nums">
-            {sheetSubtotals.map((st) => (
-              <span key={st.key} className="inline-flex items-center gap-1 rounded bg-[var(--surface)] px-2 py-0.5">
-                <span>
-                  {st.label}: <strong>{st.count}종</strong> (
-                  {st.gb > 0 && st.gb < 1 ? fmtCompactSize(st.gb) : `${fmtGB(st.gb)}G`})
+            {sheetSubtotals.map((st) => {
+              const sheetTitle = tSheet(st.key, locale, "short");
+              return (
+                <span key={st.key} className="inline-flex items-center gap-1 rounded bg-[var(--surface)] px-2 py-0.5">
+                  <span>
+                    {sheetTitle}: <strong>{fmtCount(st.count)}</strong> (
+                    {st.gb > 0 && st.gb < 1 ? fmtCompactSize(st.gb) : `${fmtGB(st.gb)}G`})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveSheetIds(st.ids)}
+                    className="ml-0.5 rounded px-0.5 font-bold text-[var(--muted)] hover:bg-[var(--surface2)] hover:text-[var(--err)]"
+                    aria-label={
+                      locale === "en"
+                        ? `Remove all ${st.count} items from ${sheetTitle}`
+                        : `${sheetTitle} 항목 ${st.count}종 모두 제거`
+                    }
+                    title={
+                      locale === "en"
+                        ? `Remove all ${st.count} items from ${sheetTitle}`
+                        : `${sheetTitle} 항목 ${st.count}종 일괄 제거`
+                    }
+                  >
+                    ×
+                  </button>
                 </span>
-                <button
-                  type="button"
-                  onClick={() => handleRemoveSheetIds(st.ids)}
-                  className="ml-0.5 rounded px-0.5 font-bold text-[var(--muted)] hover:bg-[var(--surface2)] hover:text-[var(--err)]"
-                  aria-label={`${st.label} 항목 ${st.count}종 모두 제거`}
-                  title={`${st.label} 항목 ${st.count}종 일괄 제거`}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -528,15 +632,19 @@ export const BasketDrawer: React.FC<Props> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <strong className="text-[var(--text)]">
               {singleRemovalFixes.length > 0
-                ? `✂️ 1종만 제외하면 즉시 목표(${targetTb} TB) 이내로 들어오는 항목 (${singleRemovalFixes.length}종 · 희생 최소순)`
-                : `✂️ 단일 제외로 초과(${Math.abs(storageBudget.remainingTb).toFixed(2)} TB) 해소 불가 — 용량 상위 5종`}
+                ? locale === "en"
+                  ? `${t("basketOverTrimTitle")} (${singleRemovalFixes.length} items · smallest sacrifice first)`
+                  : `✂️ 1종만 제외하면 즉시 목표(${targetTb} TB) 이내로 들어오는 항목 (${singleRemovalFixes.length}종 · 희생 최소순)`
+                : locale === "en"
+                  ? `✂️ Removing 1 item cannot clear the ${Math.abs(storageBudget.remainingTb).toFixed(2)} TB overage — top 5 largest items`
+                  : `✂️ 단일 제외로 초과(${Math.abs(storageBudget.remainingTb).toFixed(2)} TB) 해소 불가 — 용량 상위 5종`}
             </strong>
             <button
               type="button"
               onClick={() => setTrimGuideOpen(false)}
               className="rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-[var(--muted)] hover:text-[var(--text)]"
             >
-              접기 ✕
+              {t("close")} ✕
             </button>
           </div>
           <div className="space-y-1">
@@ -554,8 +662,12 @@ export const BasketDrawer: React.FC<Props> = ({
                     </span>
                     <span className={`ml-1.5 font-semibold ${afterRemainingTb >= 0 ? "text-[var(--ok)]" : "text-[var(--err)]"}`}>
                       {afterRemainingTb >= 0
-                        ? `→ 제외 시 ${afterRemainingTb.toFixed(2)} TB 남음`
-                        : `→ 제외 시 ${Math.abs(afterRemainingTb).toFixed(2)} TB 초과`}
+                        ? locale === "en"
+                          ? `→ ${afterRemainingTb.toFixed(2)} TB remaining if removed`
+                          : `→ 제외 시 ${afterRemainingTb.toFixed(2)} TB 남음`
+                        : locale === "en"
+                          ? `→ ${Math.abs(afterRemainingTb).toFixed(2)} TB over if removed`
+                          : `→ 제외 시 ${Math.abs(afterRemainingTb).toFixed(2)} TB 초과`}
                     </span>
                   </div>
                   <button
@@ -563,7 +675,7 @@ export const BasketDrawer: React.FC<Props> = ({
                     onClick={() => onToggleSelect(r.id)}
                     className="shrink-0 rounded-md border border-[var(--err)]/60 bg-[var(--b-err-bg)] px-2 py-0.5 font-bold text-[var(--b-err-fg)] hover:opacity-90"
                   >
-                    ✕ 제외
+                    ✕ {locale === "en" ? "Remove" : "제외"}
                   </button>
                 </div>
               );
@@ -576,7 +688,9 @@ export const BasketDrawer: React.FC<Props> = ({
       <div className="mt-2.5 space-y-2 border-b border-[var(--border)] pb-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-bold text-[var(--muted)]">💾 보관안 저장(로컬):</span>
+            <span className="font-bold text-[var(--muted)]">
+              {locale === "en" ? "💾 Saved Plans (Local):" : "💾 보관안 저장(로컬):"}
+            </span>
             <input
               value={planName}
               onChange={(e) => setPlanName(e.target.value)}
@@ -586,7 +700,7 @@ export const BasketDrawer: React.FC<Props> = ({
                   handleSavePlan();
                 }
               }}
-              placeholder="예: 24TB 실전안 (Enter)"
+              placeholder={t("basketPlanPlaceholder")}
               className="w-40 rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 text-xs outline-none"
             />
             <button
@@ -595,11 +709,13 @@ export const BasketDrawer: React.FC<Props> = ({
               onClick={handleSavePlan}
               className="rounded-md bg-[var(--accent)] px-2.5 py-1 font-bold text-[var(--on-accent)] disabled:opacity-40"
             >
-              현재 선택 저장
+              {t("basketSavePlan")}
             </button>
             {savedPlans.length >= 8 && (
               <span className="text-3xs font-semibold text-[var(--warn)]">
-                ⚠️ 최대 8개 보관 중 — 새로 저장 시 가장 오래된 보관안이 대체됩니다
+                {locale === "en"
+                  ? "⚠️ Max 8 plans stored — saving another replaces the oldest plan."
+                  : "⚠️ 최대 8개 보관 중 — 새로 저장 시 가장 오래된 보관안이 대체됩니다"}
               </span>
             )}
           </div>
@@ -621,9 +737,13 @@ export const BasketDrawer: React.FC<Props> = ({
                       onClick={() => setActiveDiffPlanId((cur) => (cur === p.id ? null : p.id))}
                       aria-expanded={isPreview}
                       className="font-semibold hover:text-[var(--accent)]"
-                      title={`${p.ids.length}종 · 목표 ${p.targetTb}TB 차이 미리보기`}
+                      title={
+                        locale === "en"
+                          ? `Preview diff for ${p.ids.length} items · target ${p.targetTb}TB`
+                          : `${p.ids.length}종 · 목표 ${p.targetTb}TB 차이 미리보기`
+                      }
                     >
-                      📂 {p.name} ({p.ids.length}종)
+                      📂 {p.name} ({fmtCount(p.ids.length)})
                     </button>
                     <button
                       type="button"
@@ -632,7 +752,7 @@ export const BasketDrawer: React.FC<Props> = ({
                         onDeletePlan(p.id);
                       }}
                       className="text-[var(--muted)] hover:text-[var(--err)]"
-                      aria-label={`${p.name} 삭제`}
+                      aria-label={locale === "en" ? `Delete ${p.name}` : `${p.name} 삭제`}
                     >
                       ✕
                     </button>
@@ -651,15 +771,16 @@ export const BasketDrawer: React.FC<Props> = ({
                 📂 {activeDiffPlan.name} <span className="font-normal text-[var(--muted)]">({activeDiffPlan.savedAt})</span>
               </div>
               <div className="text-[var(--text)]">
-                공통 <strong>{activeDiff.commonIds.length}</strong> · 추가{" "}
+                {locale === "en" ? "Common" : "공통"} <strong>{activeDiff.commonIds.length}</strong> ·{" "}
+                {locale === "en" ? "Added" : "추가"}{" "}
                 <strong className="text-[var(--ok)]">
                   +{activeDiff.addedIds.length} (+{fmtGB(activeDiff.addedGb)} GB)
                 </strong>{" "}
-                · 빠짐{" "}
+                · {locale === "en" ? "Removed" : "빠짐"}{" "}
                 <strong className="text-[var(--err)]">
                   -{activeDiff.removedIds.length} (-{fmtGB(activeDiff.removedGb)} GB)
                 </strong>{" "}
-                · 목표 <strong>{targetTb}→{activeDiffPlan.targetTb}TB</strong>
+                · {locale === "en" ? "Target" : "목표"} <strong>{targetTb}→{activeDiffPlan.targetTb}TB</strong>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -668,21 +789,21 @@ export const BasketDrawer: React.FC<Props> = ({
                 onClick={() => handleApplyPlanMode(activeDiffPlan, "replace")}
                 className="rounded-md bg-[var(--accent)] px-2.5 py-1 font-bold text-[var(--on-accent)]"
               >
-                교체 불러오기
+                {locale === "en" ? "Replace Selection" : "교체 불러오기"}
               </button>
               <button
                 type="button"
                 onClick={() => handleApplyPlanMode(activeDiffPlan, "merge")}
                 className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-semibold text-[var(--text)] hover:border-[var(--accent)]"
               >
-                현재에 합치기
+                {locale === "en" ? "Merge with Current" : "현재에 합치기"}
               </button>
               <button
                 type="button"
                 onClick={() => setActiveDiffPlanId(null)}
                 className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 font-semibold text-[var(--muted)] hover:text-[var(--text)]"
               >
-                취소
+                {t("cancel")}
               </button>
             </div>
           </div>
@@ -691,15 +812,13 @@ export const BasketDrawer: React.FC<Props> = ({
 
       {/* Selected Items List */}
       {sortedRows.length === 0 ? (
-        <div className="py-5 text-center text-[var(--muted)]">
-          아직 보관함에 담긴 모델이 없습니다. 추천 목록이나 통합 카탈로그에서 체크박스를 선택해 용량을 계산해 보세요.
-        </div>
+        <div className="py-5 text-center text-[var(--muted)]">{t("basketEmpty")}</div>
       ) : (
         <div className="mt-2 max-h-60 divide-y divide-[var(--border)] overflow-y-auto">
           {sortedRows.map((r) => {
             const ev = evalMap?.get(r.id);
-            const gated = getGatedKind(r.lic);
             const rowIsDs = r.sheetKey === "s4";
+            const rowSheetKey = (r.sheetKey || "s1") as SheetKey;
             const fitCls =
               ev?.status === "full" ? "b-ok" : ev?.status === "hybrid" ? "b-warn" : ev?.status === "over" ? "b-err" : "b-data";
 
@@ -708,15 +827,12 @@ export const BasketDrawer: React.FC<Props> = ({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="font-bold break-words [overflow-wrap:anywhere]">{r.model}</span>
-                    {r.inf?.runnable && ev && <span className={`badge ${fitCls}`}>{ev.badge}</span>}
-                    {gated && (
-                      <span className="badge b-warn" title={r.lic}>
-                        🔒 gated{gated !== "gated" ? `:${gated}` : ""}
-                      </span>
-                    )}
+                    {r.inf?.runnable && ev && <span className={`badge ${fitCls}`}>{getFitBadgeLabel(ev)}</span>}
+                    <GateBadge lic={r.lic} />
                   </div>
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs text-[var(--muted)] tabular-nums">
-                    <span>{r.sheetLabel || r.sheetKey}</span>
+                    <span>{tSheet(rowSheetKey, locale, "short")}</span>
+                    <span>{tMod(r.mod, locale)}</span>
                     <span className="font-mono font-semibold text-[var(--text)]">
                       {r.orig_gb > 0 && r.orig_gb < 0.001
                         ? `${fmtCompactSize(r.orig_gb)} (${fmtGB(r.orig_gb, rowIsDs)} GB)`
@@ -728,7 +844,7 @@ export const BasketDrawer: React.FC<Props> = ({
                       rel="noopener noreferrer"
                       className="font-semibold text-[var(--accent)] hover:underline"
                     >
-                      {getHfLinkLabel(r)}
+                      {localizedHfLinkLabel(r, locale)}
                     </a>
                   </div>
                 </div>
@@ -738,18 +854,22 @@ export const BasketDrawer: React.FC<Props> = ({
                       type="button"
                       onClick={() => onOpenWorkbench(r)}
                       className="min-h-[30px] rounded-md bg-[var(--accent)] px-2.5 py-1 text-2xs font-bold text-[var(--on-accent)]"
-                      aria-label={`${r.model} 워크벤치에서 분석`}
+                      aria-label={
+                        locale === "en" ? `Analyze ${r.model} in Workbench` : `${r.model} 워크벤치에서 분석`
+                      }
                     >
-                      🔬 분석
+                      🔬 {locale === "en" ? "Analyze" : "분석"}
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => onToggleSelect(r.id)}
                     className="min-h-[30px] rounded-md border border-[var(--border)] px-2 py-1 text-2xs font-semibold text-[var(--muted)] hover:border-[var(--err)] hover:text-[var(--err)]"
-                    aria-label={`${r.model} 보관함에서 제거`}
+                    aria-label={
+                      locale === "en" ? `Remove ${r.model} from basket` : `${r.model} 보관함에서 제거`
+                    }
                   >
-                    ✕ 제거
+                    ✕ {locale === "en" ? "Remove" : "제거"}
                   </button>
                 </div>
               </div>

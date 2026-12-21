@@ -19,6 +19,10 @@ export const FORBIDDEN_BROWSER_API_RULES: GuardRule[] = [
     pattern: /\b(?:window|globalThis|self)\s*(?:\.\s*screen\b|\[\s*["'`]screen["'`]\s*\])/,
   },
   { id: "device-pixel-ratio", pattern: /\bdevicePixelRatio\b/ },
+  {
+    id: "navigator-language",
+    pattern: /\bnavigator\s*(?:\.\s*languages?\b|\[\s*["'`]languages?["'`]\s*\])/,
+  },
 ];
 
 export const FORBIDDEN_ASSET_NETWORK_RULES: GuardRule[] = [

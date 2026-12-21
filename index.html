@@ -16,9 +16,86 @@
       name="description"
       content="434종 오픈웨이트 AI 모델 원본 가중치 아카이브, 클릭식 PC 맞춤 추천, 모델 워크벤치(최저~최상 시나리오·13종 커스텀 엔진·양자화 매트릭스·Roofline 성능 시뮬레이터·SVG 아키텍처 설계도)"
     />
+    <link rel="alternate" type="text/plain" href="./llms.txt" title="LLMs Guide" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Dataset",
+        "name": "Open-Weight Model Ark (2026-12)",
+        "alternateName": "2026-12 오픈웨이트 AI 모델 방주",
+        "description": "Public static archive and click-based local hardware-fit catalog covering 434 open-weight AI models, adapters, and datasets (327 runnable models, 50.92 TB / 50,921.73 GB original weights). Compilation under MITNC-1.0; upstream model weights and datasets retain their original licenses.",
+        "url": "https://arknill.github.io/open-weight-model-ark-202612/",
+        "version": "3.0.0",
+        "inLanguage": ["ko", "en"],
+        "license": "https://arknill.github.io/open-weight-model-ark-202612/LICENSE.txt",
+        "isAccessibleForFree": true,
+        "creator": {
+          "@type": "Person",
+          "name": "ArkNill",
+          "url": "https://github.com/ArkNill"
+        },
+        "distribution": [
+          {
+            "@type": "DataDownload",
+            "name": "Compact LLM/Agent Catalog (JSONL, 434 rows)",
+            "encodingFormat": "application/x-ndjson",
+            "contentUrl": "https://arknill.github.io/open-weight-model-ark-202612/data/llms-catalog.jsonl"
+          },
+          {
+            "@type": "DataDownload",
+            "name": "Full Public Catalog (JSON)",
+            "encodingFormat": "application/json",
+            "contentUrl": "https://arknill.github.io/open-weight-model-ark-202612/data/catalog.json"
+          },
+          {
+            "@type": "DataDownload",
+            "name": "Taxonomy & Hardware Roofline Profiles (JSON)",
+            "encodingFormat": "application/json",
+            "contentUrl": "https://arknill.github.io/open-weight-model-ark-202612/data/taxonomy.json"
+          },
+          {
+            "@type": "DataDownload",
+            "name": "Manifest & Integrity Checksums (JSON)",
+            "encodingFormat": "application/json",
+            "contentUrl": "https://arknill.github.io/open-weight-model-ark-202612/data/manifest.json"
+          },
+          {
+            "@type": "DataDownload",
+            "name": "LLMs Guide (llms.txt)",
+            "encodingFormat": "text/plain",
+            "contentUrl": "https://arknill.github.io/open-weight-model-ark-202612/llms.txt"
+          }
+        ]
+      }
+    </script>
     <script id="ark-boot">
       (function () {
         var r = document.documentElement;
+        try {
+          var normLang = function (v) {
+            if (!v) return "";
+            var s = String(v).trim().toLowerCase();
+            if (s === "en") return "en";
+            if (s === "ko" || s === "kr") return "ko";
+            return "";
+          };
+          var lang = normLang(new URLSearchParams(window.location.search).get("lang"));
+          if (!lang) {
+            try {
+              lang = normLang(localStorage.getItem("open_weight_ark_lang_v1"));
+            } catch (e) {
+              /* ignore storage errors */
+            }
+          }
+          if (!lang) lang = "ko";
+          r.lang = lang;
+          document.title =
+            lang === "en"
+              ? "2026-12 Open-Weight AI Model Ark · Workbench & PC Matcher (434 Models)"
+              : "2026-12 오픈웨이트 AI 모델 방주 · 워크벤치 & PC 맞춤 추천 (434종)";
+        } catch (e) {
+          r.lang = "ko";
+        }
         try {
           r.dataset.theme = localStorage.getItem("open_weight_ark_theme_v1") === "light" ? "light" : "dark";
         } catch (e) {
@@ -61,6 +138,26 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <main style="max-width: 52rem; margin: 2rem auto; padding: 1.25rem; line-height: 1.6">
+        <h1>2026-12 오픈웨이트 AI 모델 방주 · Open-Weight Model Ark</h1>
+        <p>
+          434종 오픈웨이트 AI 모델·어댑터·데이터셋 공개 아카이브 (327종 구동 가능 · 원본 총 50.92 TB / 50,921.73 GB).
+          클릭식 PC 맞춤 추천·워크벤치·Roofline 성능 시뮬레이터를 이용하려면 JavaScript를 활성화해 주세요.
+        </p>
+        <p lang="en">
+          Static public archive &amp; click-based local hardware-fit workbench for 434 open-weight AI models, adapters,
+          and datasets (327 runnable models · 50.92 TB original weights). Enable JavaScript for the interactive
+          workbench, or access the machine-readable static files directly:
+        </p>
+        <ul>
+          <li><a href="./llms.txt">LLMs Guide (llms.txt)</a></li>
+          <li><a href="./data/llms-catalog.jsonl">Compact Model Catalog (data/llms-catalog.jsonl · 434 rows)</a></li>
+          <li><a href="./data/catalog.json">Full Public Catalog (data/catalog.json)</a></li>
+          <li><a href="./LICENSE.txt">License (MITNC-1.0 · LICENSE.txt)</a></li>
+        </ul>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -11,11 +11,11 @@
     "test:watch": "vitest",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "data:derive": "python3 -I -B pipeline/export_v3_data.py --build-derived",
     "data:validate": "python3 -I -B pipeline/export_v3_data.py --validate-only"
   },
   "dependencies": {
     "@tanstack/react-table": "^8.21.2",
-    "lucide-react": "^0.468.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "zod": "^3.24.1"

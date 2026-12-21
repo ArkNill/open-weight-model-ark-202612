@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from "react";
-import { DOMAIN_OPTS, calcNetSelectionPreview, fmtCtxK, fmtGB, fmtTB, fmtTiB, getHwBudget } from "@core/presets";
+import { tDomain, tMod, tRole, tSheet, tSheetDesc } from "@core/i18n";
+import { calcNetSelectionPreview, fmtCtxK, fmtGB, fmtTB, fmtTiB, getHwBudget } from "@core/presets";
 import type {
   CatalogRow,
   CatalogV3,
   EvalResult,
   HwSource,
   HwSpec,
+  Modality,
   RecFitFilter,
   RunnableCounts,
   SheetKey,
@@ -13,6 +15,7 @@ import type {
   TopView,
 } from "@core/types";
 import { ModBadge } from "@components/Badges";
+import { useLocale } from "../i18n";
 
 interface Props {
   catalog: CatalogV3;
@@ -36,12 +39,16 @@ interface Props {
   onAddCompare: (row: CatalogRow) => void;
 }
 
-const DOMAIN_LABEL_BY_ID: Record<string, string> = Object.fromEntries(DOMAIN_OPTS.map((d) => [d.id, d.label]));
-
-const HW_SOURCE_LABEL: Record<HwSource, string> = {
+const HW_SOURCE_LABEL_KO: Record<HwSource, string> = {
   default: "예시 PC (기본값 · 자동 감지 없음)",
   saved: "저장한 내 PC (수동 선택)",
   shared: "공유 링크 PC 조건",
+};
+
+const HW_SOURCE_LABEL_EN: Record<HwSource, string> = {
+  default: "Sample PC (Default · Zero Auto-Detection)",
+  saved: "Saved My PC (Click-Selected)",
+  shared: "Shared Link PC Spec",
 };
 
 export const SummaryView: React.FC<Props> = ({
@@ -62,9 +69,12 @@ export const SummaryView: React.FC<Props> = ({
   onOpenWorkbench,
   onAddCompare,
 }) => {
+  const { locale, t } = useLocale();
+  const isEn = locale === "en";
   const { stats, sheets, xlsxName } = catalog;
   const base = import.meta.env.BASE_URL || "/";
-  const budget = getHwBudget(hw);
+  const budget = getHwBudget(hw, locale);
+  const hwSourceLabel = isEn ? HW_SOURCE_LABEL_EN[hwSource] : HW_SOURCE_LABEL_KO[hwSource];
   const [distUnit, setDistUnit] = useState<"gb" | "count">("gb");
   const [topMode, setTopMode] = useState<"recommended" | "largest">("recommended");
   const [showAllTop10, setShowAllTop10] = useState(false);
@@ -101,13 +111,18 @@ export const SummaryView: React.FC<Props> = ({
   );
 
   const modalityMetrics = useMemo(() => {
-    const map: Record<string, { mod: string; count: number; gb: number }> = {};
+    const map: Partial<Record<Modality, { mod: Modality; count: number; gb: number }>> = {};
     for (const r of allRows) {
-      if (!map[r.mod]) map[r.mod] = { mod: r.mod, count: 0, gb: 0 };
-      map[r.mod].count++;
-      map[r.mod].gb += r.orig_gb;
+      let entry = map[r.mod];
+      if (!entry) {
+        entry = { mod: r.mod, count: 0, gb: 0 };
+        map[r.mod] = entry;
+      }
+      entry.count++;
+      entry.gb += r.orig_gb;
     }
     return Object.values(map)
+      .filter((x): x is { mod: Modality; count: number; gb: number } => Boolean(x))
       .map((x) => ({
         ...x,
         gbPct: stats.totalOrigGb > 0 ? (x.gb / stats.totalOrigGb) * 100 : 0,
@@ -157,36 +172,53 @@ export const SummaryView: React.FC<Props> = ({
         <section className="rounded-xl border border-[var(--accent)]/40 bg-[var(--surface)] p-4 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="rounded-full bg-[var(--surface2)] px-2.5 py-0.5 text-2xs font-bold text-[var(--muted)]">
-              🖥️ {HW_SOURCE_LABEL[hwSource]}
+              🖥️ {hwSourceLabel}
             </span>
             <button
               type="button"
               onClick={() => onNavigate("rec")}
               className="text-xs font-bold text-[var(--accent)] hover:underline"
             >
-              PC 바꿔 보기 · diff 비교 →
+              {isEn ? "Switch PC · Compare diff →" : "PC 바꿔 보기 · diff 비교 →"}
             </button>
           </div>
 
           <div className="mt-2 flex flex-wrap items-baseline gap-2 tabular-nums">
             <span className="text-3xl font-extrabold text-[var(--accent)]">{runnableCounts.ok}</span>
-            <span className="text-lg font-bold text-[var(--muted)]">/ {runnableCounts.total}종 표준 구동 후보</span>
+            <span className="text-lg font-bold text-[var(--muted)]">
+              {isEn ? `/ ${runnableCounts.total} evaluable models` : `/ ${runnableCounts.total}종 표준 구동 후보`}
+            </span>
             <span className="badge b-ok">{okPct.toFixed(1)}%</span>
           </div>
 
           <div className="mt-1 text-xs text-[var(--muted)]">
-            {budget.effectiveGpuLabel} · 목표 문맥 <strong>{fmtCtxK(Math.round(hw.ctx / 1024))}</strong>{" "}
-            <span>(+ 보조·LoRA·데이터셋 {nonRunnableCount}종 별도)</span>
+            {budget.effectiveGpuLabel} · {isEn ? "Target Ctx" : "목표 문맥"}{" "}
+            <strong>{fmtCtxK(Math.round(hw.ctx / 1024))}</strong>{" "}
+            <span>
+              {isEn
+                ? `(+ ${nonRunnableCount} aux · LoRA · datasets separate)`
+                : `(+ 보조·LoRA·데이터셋 ${nonRunnableCount}종 별도)`}
+            </span>
           </div>
 
           {/* 3-segment proportional bar */}
-          <div className="mt-3 flex h-3 w-full overflow-hidden rounded-full bg-[var(--surface2)]" role="img" aria-label="표준 구동 가능 분포">
-            <div style={{ width: `${fullPct.toFixed(1)}%`, background: "var(--ok)" }} title={`풀 VRAM ${runnableCounts.full}종`} />
-            <div style={{ width: `${hybridPct.toFixed(1)}%`, background: "var(--warn)" }} title={`하이브리드 ${runnableCounts.hybrid}종`} />
+          <div
+            className="mt-3 flex h-3 w-full overflow-hidden rounded-full bg-[var(--surface2)]"
+            role="img"
+            aria-label={isEn ? "Standard runnability distribution" : "표준 구동 가능 분포"}
+          >
+            <div
+              style={{ width: `${fullPct.toFixed(1)}%`, background: "var(--ok)" }}
+              title={isEn ? `${t("sumFullCount")}: ${runnableCounts.full}` : `풀 VRAM ${runnableCounts.full}종`}
+            />
+            <div
+              style={{ width: `${hybridPct.toFixed(1)}%`, background: "var(--warn)" }}
+              title={isEn ? `${t("sumHybridCount")}: ${runnableCounts.hybrid}` : `하이브리드 ${runnableCounts.hybrid}종`}
+            />
             {runnableCounts.over > 0 && (
               <div
                 style={{ width: `${Math.max(0, 100 - fullPct - hybridPct).toFixed(1)}%`, background: "var(--err)", opacity: 0.45 }}
-                title={`초과 ${runnableCounts.over}종`}
+                title={isEn ? `${t("sumOverCount")}: ${runnableCounts.over}` : `초과 ${runnableCounts.over}종`}
               />
             )}
           </div>
@@ -198,47 +230,58 @@ export const SummaryView: React.FC<Props> = ({
               onClick={() => onNavigate("rec", { fit: "full" })}
               className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1 font-bold hover:border-[var(--accent)]"
             >
-              🟢 풀 VRAM {runnableCounts.full}종
+              🟢 {isEn ? `${t("sumFullCount")} ${runnableCounts.full}` : `풀 VRAM ${runnableCounts.full}종`}
             </button>
             <button
               type="button"
               onClick={() => onNavigate("rec", { fit: "hybrid" })}
               className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1 font-bold hover:border-[var(--accent)]"
             >
-              🟡 하이브리드 {runnableCounts.hybrid}종
+              🟡 {isEn ? `${t("sumHybridCount")} ${runnableCounts.hybrid}` : `하이브리드 ${runnableCounts.hybrid}종`}
             </button>
             <button
               type="button"
               onClick={() => onNavigate("rec", { fit: "over" })}
               className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1 font-semibold text-[var(--muted)] hover:border-[var(--accent)]"
             >
-              🔴 초과 {runnableCounts.over}종
+              🔴 {isEn ? `${t("sumOverCount")} ${runnableCounts.over}` : `초과 ${runnableCounts.over}종`}
             </button>
             <button
               type="button"
               onClick={() => onNavigate("rec", { fit: "runnable" })}
               className="ml-auto rounded-lg bg-[var(--accent)] px-3 py-1 font-bold text-[var(--on-accent)] hover:opacity-90"
             >
-              🛠️ 맞춤 추천 열기 →
+              {isEn ? `${t("sumQuickRec")} →` : "🛠️ 맞춤 추천 열기 →"}
             </button>
           </div>
         </section>
 
         <section className="flex flex-col justify-between rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 lg:col-span-5">
           <div>
-            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[var(--muted)]">
-              <span>전체 오픈웨이트 아카이브</span>
-              <span className="text-[var(--ok)]">🔒 100% 클릭식 · 자동 스캔 0</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[var(--muted)]">
+              <span>{t("sumHeroTitle")}</span>
+              <span className="whitespace-nowrap text-[var(--ok)]">
+                {isEn ? "🔒 100% Click-Based · Zero Probing" : "🔒 100% 클릭식 · 자동 스캔 0"}
+              </span>
             </div>
             <div className="mt-1.5 flex items-baseline gap-2 tabular-nums">
-              <span className="text-2xl font-extrabold">{stats.totalItems}종</span>
+              <span className="text-2xl font-extrabold">{t("headerItemsCount", { n: stats.totalItems })}</span>
               <span className="font-mono text-sm font-bold text-[var(--muted)]">
                 {fmtTB(stats.totalOrigGb)} TB (OS ≈ {fmtTiB(stats.totalOrigGb)} TiB)
               </span>
             </div>
             <p className="mt-1 break-keep text-2xs text-[var(--muted)]">
-              {archCount}패밀리 · {engineCount}엔진 · 투기적 디코딩 {specCount}종 · 어텐션 커널 {attnCount}종 ·{" "}
-              <span className="whitespace-nowrap">10진법(1 TB = 1,000 GB) 실측</span>
+              {isEn ? (
+                <>
+                  {archCount} families · {engineCount} engines · {specCount} spec decoders · {attnCount} attention
+                  kernels · <span className="whitespace-nowrap">Decimal (1 TB = 1,000 GB)</span>
+                </>
+              ) : (
+                <>
+                  {archCount}패밀리 · {engineCount}엔진 · 투기적 디코딩 {specCount}종 · 어텐션 커널 {attnCount}종 ·{" "}
+                  <span className="whitespace-nowrap">10진법(1 TB = 1,000 GB) 실측</span>
+                </>
+              )}
             </p>
           </div>
 
@@ -248,28 +291,28 @@ export const SummaryView: React.FC<Props> = ({
               onClick={() => onNavigate("catalog")}
               className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 font-bold hover:border-[var(--accent)]"
             >
-              📚 통합 {stats.totalItems}종 탐색
+              {isEn ? `📚 Browse All ${stats.totalItems}` : `📚 통합 ${stats.totalItems}종 탐색`}
             </button>
             <button
               type="button"
               onClick={() => onNavigate("workbench")}
               className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 font-bold hover:border-[var(--accent)]"
             >
-              🔬 워크벤치
+              {isEn ? "🔬 Workbench" : "🔬 워크벤치"}
             </button>
             <button
               type="button"
               onClick={() => onNavigate("roadmap")}
               className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 font-bold hover:border-[var(--accent)]"
             >
-              🗺️ 로드맵
+              {isEn ? "🗺️ Roadmap" : "🗺️ 로드맵"}
             </button>
             <a
               href={`${base}${xlsxName}`}
               download
               className="rounded-lg border border-[var(--border)] px-2.5 py-1.5 font-semibold hover:bg-[var(--surface2)]"
             >
-              📥 정본 Excel
+              {isEn ? "📥 Master Excel" : "📥 정본 Excel"}
             </a>
           </div>
         </section>
@@ -279,9 +322,13 @@ export const SummaryView: React.FC<Props> = ({
       <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-extrabold">📊 시트별 · 모달리티별 분포</h2>
+            <h2 className="text-sm font-extrabold">
+              {isEn ? "📊 Distribution by Sheet & Modality" : "📊 시트별 · 모달리티별 분포"}
+            </h2>
             <p className="text-2xs text-[var(--muted)]">
-              막대를 클릭하면 해당 필터의 통합 카탈로그로 이동합니다. 원본 용량·항목 수 비중을 한 번에 비교할 수 있습니다.
+              {isEn
+                ? "Click any bar to jump to the unified catalog with that filter applied. Compare original storage share vs. item count."
+                : "막대를 클릭하면 해당 필터의 통합 카탈로그로 이동합니다. 원본 용량·항목 수 비중을 한 번에 비교할 수 있습니다."}
             </p>
           </div>
           <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-0.5 text-xs">
@@ -293,7 +340,7 @@ export const SummaryView: React.FC<Props> = ({
                 distUnit === "gb" ? "bg-[var(--accent)] text-[var(--on-accent)]" : "text-[var(--muted)]"
               }`}
             >
-              원본 용량 (TB/GB)
+              {isEn ? "Original Size (TB/GB)" : "원본 용량 (TB/GB)"}
             </button>
             <button
               type="button"
@@ -303,7 +350,7 @@ export const SummaryView: React.FC<Props> = ({
                 distUnit === "count" ? "bg-[var(--accent)] text-[var(--on-accent)]" : "text-[var(--muted)]"
               }`}
             >
-              항목 수 (종)
+              {isEn ? "Item Count" : "항목 수 (종)"}
             </button>
           </div>
         </div>
@@ -311,7 +358,9 @@ export const SummaryView: React.FC<Props> = ({
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="flex flex-col justify-between space-y-1.5">
             <div className="space-y-1.5">
-              <div className="text-xs font-bold text-[var(--muted)]">시트별 분포 (4개 시트)</div>
+              <div className="text-xs font-bold text-[var(--muted)]">
+                {isEn ? `By Sheet (${sheets.length} sheets)` : `시트별 분포 (${sheets.length}개 시트)`}
+              </div>
               {sheetMetrics.map(({ sheet, count, gb, gbPct, countPct }) => {
                 const pct = distUnit === "gb" ? gbPct : countPct;
                 const pctTxt = pct > 0 && pct < 0.1 ? "<0.1%" : `${pct.toFixed(1)}%`;
@@ -324,11 +373,13 @@ export const SummaryView: React.FC<Props> = ({
                   >
                     <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
                       <span className="font-bold">
-                        {sheet.icon} {sheet.label}
+                        {sheet.icon} {tSheet(sheet.key, locale, "full")}
                       </span>
                       <span className="whitespace-nowrap font-mono text-2xs text-[var(--muted)]">
-                        {distUnit === "gb" ? `${gb < 1000 ? `${fmtGB(gb)} GB` : `${fmtTB(gb)} TB`}` : `${count}종`} ·{" "}
-                        <strong className="text-[var(--text)]">{pctTxt}</strong>
+                        {distUnit === "gb"
+                          ? `${gb < 1000 ? `${fmtGB(gb)} GB` : `${fmtTB(gb)} TB`}`
+                          : t("headerItemsCount", { n: count })}{" "}
+                        · <strong className="text-[var(--text)]">{pctTxt}</strong>
                       </span>
                     </div>
                     <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-[var(--surface2)]">
@@ -342,13 +393,30 @@ export const SummaryView: React.FC<Props> = ({
               })}
             </div>
             <div className="mt-2 rounded-lg border border-[var(--border)]/70 bg-[var(--surface2)]/60 px-3 py-2 text-2xs leading-relaxed text-[var(--muted)]">
-              시트 또는 모달리티 막대를 클릭하면 해당 필터가 적용된 통합 카탈로그로 바로 이동합니다.{" "}
-              <span className="whitespace-nowrap font-semibold text-[var(--text)]">총 {stats.totalItems}종 · {fmtTB(stats.totalOrigGb)} TB</span>
+              {isEn ? (
+                <>
+                  Click any sheet or modality bar to open the unified catalog pre-filtered to that group.{" "}
+                  <span className="whitespace-nowrap font-semibold text-[var(--text)]">
+                    Total {stats.totalItems} items · {fmtTB(stats.totalOrigGb)} TB
+                  </span>
+                </>
+              ) : (
+                <>
+                  시트 또는 모달리티 막대를 클릭하면 해당 필터가 적용된 통합 카탈로그로 바로 이동합니다.{" "}
+                  <span className="whitespace-nowrap font-semibold text-[var(--text)]">
+                    총 {stats.totalItems}종 · {fmtTB(stats.totalOrigGb)} TB
+                  </span>
+                </>
+              )}
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <div className="text-xs font-bold text-[var(--muted)]">모달리티별 분포 (6개 모달리티)</div>
+            <div className="text-xs font-bold text-[var(--muted)]">
+              {isEn
+                ? `${t("sumModBreakdown")} (${modalityMetrics.length} modalities)`
+                : `${t("sumModBreakdown")} (${modalityMetrics.length}개 모달리티)`}
+            </div>
             {modalityMetrics.map(({ mod, count, gb, gbPct, countPct }) => {
               const pct = distUnit === "gb" ? gbPct : countPct;
               const pctTxt = pct > 0 && pct < 0.1 ? "<0.1%" : `${pct.toFixed(1)}%`;
@@ -360,10 +428,12 @@ export const SummaryView: React.FC<Props> = ({
                   className="block w-full rounded-lg border border-transparent p-1.5 text-left transition hover:border-[var(--border)] hover:bg-[var(--surface2)]"
                 >
                   <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
-                    <span className="font-bold">{mod}</span>
+                    <span className="font-bold">{tMod(mod, locale)}</span>
                     <span className="whitespace-nowrap font-mono text-2xs text-[var(--muted)]">
-                      {distUnit === "gb" ? `${gb < 1000 ? `${fmtGB(gb)} GB` : `${fmtTB(gb)} TB`}` : `${count}종`} ·{" "}
-                      <strong className="text-[var(--text)]">{pctTxt}</strong>
+                      {distUnit === "gb"
+                        ? `${gb < 1000 ? `${fmtGB(gb)} GB` : `${fmtTB(gb)} TB`}`
+                        : t("headerItemsCount", { n: count })}{" "}
+                      · <strong className="text-[var(--text)]">{pctTxt}</strong>
                     </span>
                   </div>
                   <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-[var(--surface2)]">
@@ -384,26 +454,34 @@ export const SummaryView: React.FC<Props> = ({
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-sm font-extrabold">
-              {topMode === "recommended" ? "🏆 현재 PC 추천 Top 10" : "💾 대용량 원본 상위 10종"}
+              {topMode === "recommended"
+                ? isEn
+                  ? "🏆 Top 10 Recommended for Active PC"
+                  : "🏆 현재 PC 추천 Top 10"
+                : isEn
+                  ? "💾 Top 10 Largest Original Weights"
+                  : "💾 대용량 원본 상위 10종"}
             </h2>
             <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-0.5 text-2xs">
               <button
                 type="button"
                 onClick={() => setTopMode("recommended")}
+                aria-pressed={topMode === "recommended"}
                 className={`rounded px-2 py-0.5 font-bold ${
                   topMode === "recommended" ? "bg-[var(--accent)] text-[var(--on-accent)]" : "text-[var(--muted)]"
                 }`}
               >
-                PC 추천 Top 10
+                {isEn ? "PC Top 10" : "PC 추천 Top 10"}
               </button>
               <button
                 type="button"
                 onClick={() => setTopMode("largest")}
+                aria-pressed={topMode === "largest"}
                 className={`rounded px-2 py-0.5 font-bold ${
                   topMode === "largest" ? "bg-[var(--accent)] text-[var(--on-accent)]" : "text-[var(--muted)]"
                 }`}
               >
-                대용량 Top 10
+                {isEn ? "Largest Top 10" : "대용량 Top 10"}
               </button>
             </div>
             <button
@@ -416,7 +494,7 @@ export const SummaryView: React.FC<Props> = ({
                   : "border-[var(--border)] bg-[var(--surface2)] text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--text)]"
               }`}
             >
-              ? 추천 근거
+              {isEn ? "? Ranking Basis" : "? 추천 근거"}
             </button>
           </div>
 
@@ -427,23 +505,41 @@ export const SummaryView: React.FC<Props> = ({
             className="rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-bold text-[var(--on-accent)] hover:opacity-90 disabled:opacity-40 tabular-nums"
           >
             {top10Preview.newCount === 0
-              ? "✅ 10종 모두 담김"
-              : `+ ${top10Preview.newCount}종 담기 (+${fmtTB(top10Preview.addedGb)} TB → ${
-                  top10Preview.afterBudget.isOver
-                    ? `⛔ ${Math.abs(top10Preview.afterBudget.remainingTb).toFixed(2)} TB 초과`
-                    : `${top10Preview.afterBudget.remainingTb.toFixed(2)} TB 남음`
-                })`}
+              ? isEn
+                ? `✅ All ${activeTop10.length} added`
+                : `✅ ${activeTop10.length}종 모두 담김`
+              : isEn
+                ? `+ Add ${top10Preview.newCount} (+${fmtTB(top10Preview.addedGb)} TB → ${
+                    top10Preview.afterBudget.isOver
+                      ? `⛔ ${Math.abs(top10Preview.afterBudget.remainingTb).toFixed(2)} TB over`
+                      : `${top10Preview.afterBudget.remainingTb.toFixed(2)} TB left`
+                  })`
+                : `+ ${top10Preview.newCount}종 담기 (+${fmtTB(top10Preview.addedGb)} TB → ${
+                    top10Preview.afterBudget.isOver
+                      ? `⛔ ${Math.abs(top10Preview.afterBudget.remainingTb).toFixed(2)} TB 초과`
+                      : `${top10Preview.afterBudget.remainingTb.toFixed(2)} TB 남음`
+                  })`}
           </button>
         </div>
 
         {showRationale && (
           <div className="mb-2.5 rounded-lg border border-[var(--accent)]/35 bg-[var(--accent-soft)]/50 px-3 py-1.5 text-2xs leading-relaxed text-[var(--muted)]">
             <strong className="text-[var(--text)]">
-              {topMode === "recommended" ? "추천 점수 기준:" : "대용량 정렬 기준:"}
+              {topMode === "recommended"
+                ? isEn
+                  ? "Ranking criteria:"
+                  : "추천 점수 기준:"
+                : isEn
+                  ? "Largest-size sort:"
+                  : "대용량 정렬 기준:"}
             </strong>{" "}
             {topMode === "recommended"
-              ? "현재 PC 기준 풀 VRAM 상주 우선 + 양자화 품질 등급 + 주요 티어 가중치 합산 순입니다. 각 행의 도메인 칩을 누르면 맞춤 추천으로 바로 이동합니다."
-              : "원본 파일 용량(GB) 내림차순 상위 10종입니다. 단독 구동 모델은 추천 근거·도메인 이동을, 보조·데이터셋 항목은 카탈로그 보기를 제공합니다."}
+              ? isEn
+                ? "Prioritizes full-VRAM fit on your active PC, combined with quantization quality tier and flagship weight. Click a domain chip on any row to jump directly to PC Matcher."
+                : "현재 PC 기준 풀 VRAM 상주 우선 + 양자화 품질 등급 + 주요 티어 가중치 합산 순입니다. 각 행의 도메인 칩을 누르면 맞춤 추천으로 바로 이동합니다."
+              : isEn
+                ? "Top 10 items sorted descending by original weight size (GB). Runnable models show ranking rationale and matcher links; aux/dataset rows link to the catalog."
+                : "원본 파일 용량(GB) 내림차순 상위 10종입니다. 단독 구동 모델은 추천 근거·도메인 이동을, 보조·데이터셋 항목은 카탈로그 보기를 제공합니다."}
           </div>
         )}
 
@@ -451,19 +547,20 @@ export const SummaryView: React.FC<Props> = ({
           <table className="ark-table w-full border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-[var(--border)] bg-[var(--surface2)] text-[var(--muted)]">
-                <th className="p-2">담기</th>
-                <th className="p-2">#</th>
-                <th className="p-2">모델</th>
-                <th className="p-2">내 PC 판정</th>
-                <th className="p-2">추천 양자화 · 엔진</th>
-                <th className="p-2 text-right">원본 GB</th>
-                <th className="p-2">분석</th>
+                <th scope="col" className="p-2">{isEn ? "Add" : "담기"}</th>
+                <th scope="col" className="p-2">#</th>
+                <th scope="col" className="p-2">{t("modelName")}</th>
+                <th scope="col" className="p-2">{isEn ? "PC Fit" : "내 PC 판정"}</th>
+                <th scope="col" className="p-2">{isEn ? "Recommended Quant · Engine" : "추천 양자화 · 엔진"}</th>
+                <th scope="col" className="p-2 text-right">{isEn ? "Orig GB" : "원본 GB"}</th>
+                <th scope="col" className="p-2">{isEn ? "Analyze" : "분석"}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
               {visibleTop.map(({ r, ev }, idx) => {
                 const primaryDom = r.inf?.domains?.[0];
-                const domainChipLabel = (primaryDom && DOMAIN_LABEL_BY_ID[primaryDom]) || r.cat || "맞춤 추천";
+                const domainChipLabel =
+                  (primaryDom && tDomain(primaryDom, locale)) || r.cat || (isEn ? "PC Matcher" : "맞춤 추천");
                 const recFitTarget: RecFitFilter =
                   ev?.status === "full"
                     ? "full"
@@ -472,12 +569,13 @@ export const SummaryView: React.FC<Props> = ({
                       : ev?.status === "over"
                         ? "over"
                         : "runnable";
+                const roleEn = isEn && r.inf?.role ? tRole(r.inf.role, "en") : "";
                 return (
                   <tr key={r.id} className="hover:bg-[var(--surface2)]">
                     <td className="p-2">
                       <input
                         type="checkbox"
-                        aria-label={`${r.model} 보관함 선택`}
+                        aria-label={isEn ? `Select ${r.model} for basket` : `${r.model} 보관함 선택`}
                         checked={selected.has(r.id)}
                         onChange={() => onToggleSelect(r.id)}
                       />
@@ -505,6 +603,7 @@ export const SummaryView: React.FC<Props> = ({
                         <ModBadge mod={r.mod} />
                       </div>
                       <div className="text-2xs text-[var(--muted)]">
+                        {roleEn ? `${roleEn} · ` : ""}
                         {r.cat} · {r.sub}
                       </div>
                       {showRationale && r.inf?.runnable && ev && (
@@ -520,7 +619,9 @@ export const SummaryView: React.FC<Props> = ({
                         </div>
                       )}
                     </td>
-                    <td className="p-2 font-bold whitespace-nowrap">{r.inf?.runnable ? ev.badge : "보조/데이터"}</td>
+                    <td className="p-2 font-bold whitespace-nowrap">
+                      {r.inf?.runnable ? ev.badge : isEn ? "Aux / Data" : "보조/데이터"}
+                    </td>
                     <td className="p-2">
                       {r.inf?.runnable ? (
                         <>
@@ -539,7 +640,7 @@ export const SummaryView: React.FC<Props> = ({
                             type="button"
                             onClick={() => onOpenWorkbench(r)}
                             className="rounded-md bg-[var(--accent)] px-2 py-1 font-semibold text-[var(--on-accent)]"
-                            aria-label={`${r.model} 워크벤치`}
+                            aria-label={isEn ? `Analyze ${r.model} in Workbench` : `${r.model} 워크벤치`}
                           >
                             🔬
                           </button>
@@ -547,7 +648,7 @@ export const SummaryView: React.FC<Props> = ({
                             type="button"
                             onClick={() => onAddCompare(r)}
                             className="rounded-md border border-[var(--border)] px-2 py-1 font-semibold"
-                            aria-label={`${r.model} VS 비교 추가`}
+                            aria-label={isEn ? `Add ${r.model} to VS Compare` : `${r.model} VS 비교 추가`}
                           >
                             ⚖️
                           </button>
@@ -557,9 +658,9 @@ export const SummaryView: React.FC<Props> = ({
                           type="button"
                           onClick={() => openInCatalog(r)}
                           className="rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 font-semibold hover:border-[var(--accent)]"
-                          aria-label={`${r.model} 카탈로그에서 보기`}
+                          aria-label={isEn ? `View ${r.model} in Catalog` : `${r.model} 카탈로그에서 보기`}
                         >
-                          📚 보기
+                          {isEn ? "📚 View" : "📚 보기"}
                         </button>
                       )}
                     </td>
@@ -575,9 +676,16 @@ export const SummaryView: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setShowAllTop10((v) => !v)}
+              aria-expanded={showAllTop10}
               className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-1 text-xs font-semibold hover:border-[var(--accent)]"
             >
-              {showAllTop10 ? "상위 5개만 접기 ▴" : "나머지 5개 더 보기 (Top 10 전체) ▾"}
+              {showAllTop10
+                ? isEn
+                  ? "Show Top 5 only ▴"
+                  : "상위 5개만 접기 ▴"
+                : isEn
+                  ? "Show remaining 5 (Full Top 10) ▾"
+                  : "나머지 5개 더 보기 (Top 10 전체) ▾"}
             </button>
           </div>
         )}
@@ -585,16 +693,19 @@ export const SummaryView: React.FC<Props> = ({
 
       {/* Sheet Breakdown Table + Decimal vs TiB Guide */}
       <div className="overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+        <div className="border-b border-[var(--border)] px-3.5 py-2.5 text-xs font-extrabold">
+          📦 {t("sumSheetBreakdown")}
+        </div>
         <table className="ark-table w-full border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-[var(--border)] bg-[var(--surface2)] text-xs text-[var(--muted)]">
-              <th className="whitespace-nowrap p-3">시트</th>
-              <th className="p-3">포함 도메인</th>
-              <th className="whitespace-nowrap p-3 text-right">종수</th>
-              <th className="whitespace-nowrap p-3 text-right">원본 용량 (GB)</th>
-              <th className="whitespace-nowrap p-3 text-right">TB (10진법)</th>
-              <th className="whitespace-nowrap p-3 text-right">TiB (OS 표기)</th>
-              <th className="whitespace-nowrap p-3 text-right">선택됨</th>
+              <th scope="col" className="whitespace-nowrap p-3">{isEn ? "Sheet" : "시트"}</th>
+              <th scope="col" className="p-3">{isEn ? "Included Domains" : "포함 도메인"}</th>
+              <th scope="col" className="whitespace-nowrap p-3 text-right">{isEn ? "Items" : "종수"}</th>
+              <th scope="col" className="whitespace-nowrap p-3 text-right">{isEn ? "Original (GB)" : "원본 용량 (GB)"}</th>
+              <th scope="col" className="whitespace-nowrap p-3 text-right">{isEn ? "TB (Decimal)" : "TB (10진법)"}</th>
+              <th scope="col" className="whitespace-nowrap p-3 text-right">{isEn ? "TiB (OS Binary)" : "TiB (OS 표기)"}</th>
+              <th scope="col" className="whitespace-nowrap p-3 text-right">{isEn ? "Selected" : "선택됨"}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--border)] tabular-nums">
@@ -609,36 +720,61 @@ export const SummaryView: React.FC<Props> = ({
                       onClick={() => onNavigate(s.key as SheetKey)}
                       className="text-left hover:text-[var(--accent)] hover:underline"
                     >
-                      {s.icon} {s.label}
+                      {s.icon} {tSheet(s.key, locale, "full")}
                     </button>
                   </td>
-                  <td className="p-3 text-xs text-[var(--muted)]">{s.desc}</td>
-                  <td className="whitespace-nowrap p-3 text-right font-semibold">{s.rows.length}종</td>
+                  <td className="p-3 text-xs text-[var(--muted)]">{tSheetDesc(s.key, s.desc, locale)}</td>
+                  <td className="whitespace-nowrap p-3 text-right font-semibold">
+                    {isEn ? s.rows.length : `${s.rows.length}종`}
+                  </td>
                   <td className="whitespace-nowrap p-3 text-right font-mono">{fmtGB(gb)}</td>
                   <td className="whitespace-nowrap p-3 text-right font-mono">{fmtTB(gb)} TB</td>
                   <td className="whitespace-nowrap p-3 text-right font-mono text-[var(--muted)]">{fmtTiB(gb)} TiB</td>
-                  <td className="whitespace-nowrap p-3 text-right text-xs">{selCnt > 0 ? `✅ ${selCnt}종` : "-"}</td>
+                  <td className="whitespace-nowrap p-3 text-right text-xs">
+                    {selCnt > 0 ? (isEn ? `✅ ${selCnt}` : `✅ ${selCnt}종`) : "-"}
+                  </td>
                 </tr>
               );
             })}
             <tr className="bg-[var(--surface2)]/60 font-bold">
-              <td className="whitespace-nowrap p-3">전체 합계</td>
-              <td className="p-3 text-xs font-normal text-[var(--muted)]">10진법 HDD 스펙 기준 vs 2진법 OS/Windows 표기</td>
-              <td className="whitespace-nowrap p-3 text-right">{stats.totalItems}종</td>
+              <td className="whitespace-nowrap p-3">{isEn ? "Grand Total" : "전체 합계"}</td>
+              <td className="p-3 text-xs font-normal text-[var(--muted)]">
+                {isEn
+                  ? "Decimal HDD spec (1 TB = 1,000 GB) vs Binary OS/Windows display (TiB)"
+                  : "10진법 HDD 스펙 기준 vs 2진법 OS/Windows 표기"}
+              </td>
+              <td className="whitespace-nowrap p-3 text-right">
+                {isEn ? stats.totalItems : `${stats.totalItems}종`}
+              </td>
               <td className="whitespace-nowrap p-3 text-right font-mono">{fmtGB(stats.totalOrigGb)}</td>
               <td className="whitespace-nowrap p-3 text-right font-mono">{fmtTB(stats.totalOrigGb)} TB</td>
               <td className="whitespace-nowrap p-3 text-right font-mono text-[var(--muted)]">{fmtTiB(stats.totalOrigGb)} TiB</td>
-              <td className="whitespace-nowrap p-3 text-right text-xs">{selected.size > 0 ? `✅ ${selected.size}종` : "-"}</td>
+              <td className="whitespace-nowrap p-3 text-right text-xs">
+                {selected.size > 0 ? (isEn ? `✅ ${selected.size}` : `✅ ${selected.size}종`) : "-"}
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
 
       <div className="rounded-xl border border-[var(--border)] bg-[var(--surface2)]/60 px-3.5 py-2.5 text-xs leading-relaxed text-[var(--muted)]">
-        <strong className="text-[var(--text)]">💡 용량 단위 안내 (10진법 TB vs Windows/OS 표기 TiB):</strong>{" "}
-        방주의 모든 원본 보관 용량은 HDD 제조사 스펙과 동일한 <strong>10진법(1 TB = 1,000 GB)</strong>입니다.
-        예를 들어 <strong>24 TB HDD</strong>는 Windows 탐색기에서 2진법 환산치인 <strong>약 21.8 TB(21.83 TiB)</strong>로 표시되지만,
-        다운로드한 모델 폴더도 똑같이 ~9.1% 작게 표시되므로 상단 보관함 계산기에는 <strong>HDD 스펙 그대로(예: 24 TB, 파일시스템 여유 고려 23~23.5 TB)</strong> 입력해 비교하시면 됩니다.
+        {isEn ? (
+          <>
+            <strong className="text-[var(--text)]">💡 Storage Unit Guide (Decimal TB vs OS/Windows TiB):</strong> All
+            original weight totals in the Ark use <strong>decimal units (1 TB = 1,000 GB)</strong>, matching HDD
+            manufacturer specs. For example, a <strong>24 TB HDD</strong> shows up in Windows Explorer as{" "}
+            <strong>~21.8 TB (21.83 TiB)</strong> in binary units—and downloaded model folders scale down by the exact
+            same ~9.1% ratio. Enter your <strong>rated HDD capacity directly</strong> (e.g. 24 TB, or 23–23.5 TB for
+            filesystem overhead) in the top Basket calculator.
+          </>
+        ) : (
+          <>
+            <strong className="text-[var(--text)]">💡 용량 단위 안내 (10진법 TB vs Windows/OS 표기 TiB):</strong>{" "}
+            방주의 모든 원본 보관 용량은 HDD 제조사 스펙과 동일한 <strong>10진법(1 TB = 1,000 GB)</strong>입니다.
+            예를 들어 <strong>24 TB HDD</strong>는 Windows 탐색기에서 2진법 환산치인 <strong>약 21.8 TB(21.83 TiB)</strong>로 표시되지만,
+            다운로드한 모델 폴더도 똑같이 ~9.1% 작게 표시되므로 상단 보관함 계산기에는 <strong>HDD 스펙 그대로(예: 24 TB, 파일시스템 여유 고려 23~23.5 TB)</strong> 입력해 비교하시면 됩니다.
+          </>
+        )}
       </div>
     </div>
   );

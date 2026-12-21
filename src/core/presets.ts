@@ -1,10 +1,12 @@
 /* Hardware Presets (100% mouse-click, zero hardware probing) & Pure Formatters */
+import { getModSearchAliases, tPlatform, tRole } from "./i18n";
 import type {
   ArchFamily,
   CatalogRow,
   HwBudget,
   HwPreset,
   HwSpec,
+  Locale,
   ModeId,
   PlatformId,
   PlatformInfo,
@@ -208,16 +210,39 @@ export function activePresetId(hw: HwSpec): string | null {
       return hinted.id;
     }
   }
-  for (const p of HW_PRESETS) {
+  const matches = HW_PRESETS.filter((p) => {
     const h = p.hw;
-    if (h.plat === hw.plat && h.gpus === hw.gpus && h.ram === hw.ram) {
-      if (pi.unified || pi.cpuOnly || h.vram === hw.vram) return p.id;
-    }
-  }
-  return null;
+    return (
+      h.plat === hw.plat &&
+      h.gpus === hw.gpus &&
+      h.ram === hw.ram &&
+      (pi.unified || pi.cpuOnly || h.vram === hw.vram)
+    );
+  });
+  return matches.length === 1 ? matches[0].id : null;
 }
 
-export function getHwBudget(hw: HwSpec): HwBudget {
+/** Scale total RAM and per-node VRAM cleanly when changing UMA cluster node count (e.g. 36G×2=72G) */
+export function scaleUmaClusterRam(hw: HwSpec, nextNodes: number): { ram: number; vram: number } {
+  const curNodes = Math.max(1, hw.gpus || 1);
+  const safeNextNodes = Math.max(1, Math.round(nextNodes) || 1);
+  const perNode = Math.max(8, Math.round(hw.ram / curNodes));
+  return {
+    ram: perNode * safeNextNodes,
+    vram: Math.min(512, perNode),
+  };
+}
+
+/** Ensure custom UMA cluster multiples (e.g. 72, 108, 144) appear in sorted RAM dropdown options */
+export function getRamOptionsWithCurrent(currentRam: number): number[] {
+  const set = new Set<number>(RAM_OPTS);
+  if (Number.isFinite(currentRam) && currentRam > 0) {
+    set.add(Math.round(currentRam));
+  }
+  return Array.from(set).sort((a, b) => a - b);
+}
+
+export function getHwBudget(hw: HwSpec, locale: Locale = "ko"): HwBudget {
   const p = PLAT_BY_ID[hw.plat] || PLAT_BY_ID.ada;
   const isUnified = p.unified;
   const isCpuOnly = p.cpuOnly;
@@ -239,11 +264,18 @@ export function getHwBudget(hw: HwSpec): HwBudget {
   const usableRam = Math.max(0, ramTotal - osReserve);
   const usableTotal = isUnified ? usableVram : usableVram + usableRam;
 
+  const platShort = tPlatform(hw.plat, locale, true);
   const matchedPid = isUnified ? activePresetId(hw) : null;
+  const nodeSuffix =
+    hw.gpus > 1
+      ? locale === "en"
+        ? ` (${hw.gpus}-node${hw.plat === "apple" ? " TB5" : ""})`
+        : ` (${hw.gpus}노드${hw.plat === "apple" ? " TB5" : ""})`
+      : "";
   const unifiedPrefix =
     (hw.plat === "nvidia_uma" || (hw.plat === "apple" && hw.gpus > 1)) && matchedPid && HW_PRESET_BY_ID[matchedPid]
       ? HW_PRESET_BY_ID[matchedPid].label
-      : `${p.short}${hw.gpus > 1 ? ` (${hw.gpus}노드${hw.plat === "apple" ? " TB5" : ""})` : ""}`;
+      : `${platShort}${nodeSuffix}`;
 
   return {
     plat: p,
@@ -257,8 +289,10 @@ export function getHwBudget(hw: HwSpec): HwBudget {
     effectiveGpuLabel: isCpuOnly
       ? `CPU + RAM ${fmtRam(ramTotal)}`
       : isUnified
-        ? `${unifiedPrefix} · 통합 ${fmtRam(ramTotal)} (GPU 할당 ~${usableVram.toFixed(0)}G)`
-        : `${p.short} · ${hw.gpus > 1 ? `${hw.gpus}×` : ""}${hw.vram}G (${vramTotal}G VRAM) + RAM ${fmtRam(ramTotal)}`,
+        ? locale === "en"
+          ? `${unifiedPrefix} · Unified ${fmtRam(ramTotal)} (GPU alloc ~${usableVram.toFixed(0)}G)`
+          : `${unifiedPrefix} · 통합 ${fmtRam(ramTotal)} (GPU 할당 ~${usableVram.toFixed(0)}G)`
+        : `${platShort} · ${hw.gpus > 1 ? `${hw.gpus}×` : ""}${hw.vram}G (${vramTotal}G VRAM) + RAM ${fmtRam(ramTotal)}`,
   };
 }
 
@@ -353,7 +387,7 @@ export function matchRowSearch(row: CatalogRow, rawQuery: string): number {
     if (modelNorm === qNorm || repoNorm === qNorm) return 90;
     if (modelNorm.includes(qNorm) || repoNorm.includes(qNorm)) return 65;
   }
-  const metaLow = `${row.cat} ${row.sub} ${row.mod} ${row.prec} ${row.lic} ${row.arch?.family || ""} ${row.note}`.toLowerCase();
+  const metaLow = `${row.cat} ${row.sub} ${row.mod} ${getModSearchAliases(row.mod)} ${tRole(row.inf?.role, "en")} ${row.inf?.role || ""} ${row.prec} ${row.lic} ${row.arch?.family || ""} ${row.note}`.toLowerCase();
   if (metaLow.includes(q)) return 40;
   if (qNorm.length >= 2 && normalizeSearchKey(metaLow).includes(qNorm)) return 30;
   return 0;
@@ -503,13 +537,14 @@ export function fmtNum(v: number | null | undefined, dec = 1): string {
   return v.toFixed(dec);
 }
 
-export function fmtSecMs(sec: number): string {
+export function fmtSecMs(sec: number, locale: Locale = "ko"): string {
   if (!Number.isFinite(sec) || sec <= 0) return "-";
   if (sec < 1) return `${Math.round(sec * 1000)} ms`;
-  if (sec < 59.95) return `${sec.toFixed(2)} 초`;
+  if (sec < 59.95) return locale === "en" ? `${sec.toFixed(2)} s` : `${sec.toFixed(2)} 초`;
   const totalSec = Math.round(sec);
   const m = Math.floor(totalSec / 60);
   const s = totalSec % 60;
+  if (locale === "en") return s === 0 ? `${m}m` : `${m}m ${s}s`;
   return s === 0 ? `${m}분` : `${m}분 ${s}초`;
 }
 
@@ -527,10 +562,12 @@ export function isHfSearchUrl(url: string | undefined | null): boolean {
   return s.includes("huggingface.co/models?search=") || s.includes("huggingface.co/datasets?search=");
 }
 
-export function getHfLinkLabel(row: CatalogRow): string {
-  if (isHfSearchUrl(row.link_url)) return "HF 검색 ↗";
-  if (row.sheetKey === "s4" || row.link_url.includes("/datasets/")) return "데이터셋 카드 ↗";
-  return "모델 카드 ↗";
+export function getHfLinkLabel(row: CatalogRow, locale: Locale = "ko"): string {
+  if (isHfSearchUrl(row.link_url)) return locale === "en" ? "HF Search ↗" : "HF 검색 ↗";
+  if (row.sheetKey === "s4" || row.link_url.includes("/datasets/")) {
+    return locale === "en" ? "Dataset Card ↗" : "데이터셋 카드 ↗";
+  }
+  return locale === "en" ? "Model Card ↗" : "모델 카드 ↗";
 }
 
 export function getGatedKind(lic: string | undefined | null): "manual" | "auto" | "gated" | null {
