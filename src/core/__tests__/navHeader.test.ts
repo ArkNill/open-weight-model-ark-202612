@@ -320,9 +320,15 @@ describe("Unified 3-App Header Core (DisplayPrefs Width Inheritance, Context-Pre
     ]);
 
     const chromeSrc = fs.readFileSync(path.join(APP_ROOT, "src/components/ArkTopChrome.tsx"), "utf-8");
+    const indexCssSrc = fs.readFileSync(path.join(APP_ROOT, "src/index.css"), "utf-8");
     expect(chromeSrc).toContain('<h1 className="sr-only">{title}</h1>');
     expect(chromeSrc).toContain("buildSiteBridgeLinks");
+    expect(chromeSrc).toContain("ark-chrome-bridge-wide");
     expect(chromeSrc).not.toContain('target="_blank"');
+    // Portal 5-link mode delays inline reveal until 62em (992px) so EN 816-850px WeightDock never truncates
+    expect(indexCssSrc).toContain("@container chrome (min-width: 52em)");
+    expect(indexCssSrc).toContain("@container chrome (min-width: 62em)");
+    expect(indexCssSrc).toContain("header.ark-chrome-bridge-wide .ark-chrome-bridge-nav");
 
     // Portal override mode builds 5 top-level navigation links cleanly
     const portalKo = buildSiteBridgeLinks("/ark/", "ko", {

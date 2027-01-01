@@ -13,6 +13,7 @@ import datetime as dt
 from decimal import Decimal
 import gzip
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -63,6 +64,11 @@ SYNC_SCHEMAS = (
     "community-benchmarks.schema.json",
     "arch-atlas.schema.json",
     "xray.schema.json",
+    "llms-catalog-record.schema.json",
+    "xray-summary-record.schema.json",
+    "manifest.schema.json",
+    "llms-db.schema.json",
+    "structure-neighbors.schema.json",
 )
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 RELEASED_RE = re.compile(r"^20[12][0-9]-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?\Z")
@@ -353,25 +359,163 @@ def render_llms_txt(
     lines = [
         "# Open-Weight Model Ark (2026-12)",
         "",
-        f"> Static archive & click-only PC workbench: {total_items} items ({runnable_items} runnable; {total_tb:.2f} TB, zero probing).",
-        f"License: MITNC-1.0 ({PAGES_BASE}/LICENSE.txt; upstream weights keep own licenses). Crawlers: {PAGES_BASE}/robots.txt (Anthropic disallowed).",
+        f"> Static archive & workbench: {total_items} items ({runnable_items} runnable; {total_tb:.2f} TB, click-only, zero probing).",
+        f"License: MITNC-1.0 ({PAGES_BASE}/LICENSE.txt). Robots: {PAGES_BASE}/robots.txt (Anthropic disallowed).",
         "",
         "## Endpoints",
-        f"- Web: {PAGES_BASE}/ · Atlas({fams_n}f/{atlas_p}p): {PAGES_BASE}/atlas/ · X-Ray({xray_n}): {PAGES_BASE}/xray/",
-        f"- Repo: {REPO_URL}",
-        f"- Catalog JSONL({total_items}): {PAGES_BASE}/data/llms-catalog.jsonl",
-        f"- X-Ray JSONL({xray_n}): {PAGES_BASE}/data/xray-summary.jsonl",
-        f"- X-Ray Index: {PAGES_BASE}/data/xray-index.json",
-        f"- Core Data({engines_n}e/{fams_n}f/{hw_n}hw): {PAGES_BASE}/data/catalog.json · {PAGES_BASE}/data/catalog-index.json · {PAGES_BASE}/data/taxonomy.json",
-        f"- Atlas/Bench({cb_n})/Manifest: {PAGES_BASE}/data/arch-atlas.json · {PAGES_BASE}/data/community-benchmarks.json · {PAGES_BASE}/data/manifest.json",
-        f"- Schemas: {PAGES_BASE}/schemas/catalog.schema.json · {PAGES_BASE}/schemas/taxonomy.schema.json · {PAGES_BASE}/schemas/xray.schema.json",
+        f"- Apps: {PAGES_BASE}/ · {PAGES_BASE}/atlas/ · {PAGES_BASE}/xray/ · Repo: {REPO_URL}",
+        f"- LLM DB: {PAGES_BASE}/data/llms-delta.json · {PAGES_BASE}/data/llms-lookup.json",
+        f"- JSONL({total_items}/{xray_n}): {PAGES_BASE}/data/llms-catalog.jsonl · {PAGES_BASE}/data/xray-summary.jsonl",
+        f"- Graph/XRay: {PAGES_BASE}/data/structure-neighbors.v1.json · {PAGES_BASE}/data/xray-index.json",
+        f"- Core: {PAGES_BASE}/data/catalog.json · {PAGES_BASE}/data/catalog-index.json · {PAGES_BASE}/data/taxonomy.json",
+        f"- Atlas/Bench/Manifest: {PAGES_BASE}/data/arch-atlas.json · {PAGES_BASE}/data/community-benchmarks.json · {PAGES_BASE}/data/manifest.json",
+        f"- Schemas: {PAGES_BASE}/schemas/catalog.schema.json · {PAGES_BASE}/schemas/taxonomy.schema.json · {PAGES_BASE}/schemas/llms-db.schema.json",
         "",
-        "## Key Fields",
-        "- llms-catalog.jsonl: id, slug, sheet, model, mod, orig_gb, prec, lic, link_url, inf, released?",
-        "- xray-summary.jsonl: slug, layers, experts, expertLayout, mixers, primaryQuant, routedExpertPct, memoryTableGb, upstreamLicense, isComplete, detailUrl",
+        "## Usage",
+        "- Poll llms-delta.json first; route slugs via llms-lookup.json; fetch JSONL or data/xray/{slug}.json.",
         "",
     ]
     return "\n".join(lines)
+
+
+def _load_structure_graph_module():
+    mod_path = Path(__file__).resolve().parent / "build_structure_graph.py"
+    spec = importlib.util.spec_from_file_location("_ark_build_structure_graph", mod_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load {mod_path}")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _compute_dataset_sha12() -> str:
+    h = hashlib.sha256()
+    for name in ("catalog.json", "xray-index.json", "arch-atlas.json", "taxonomy.json"):
+        h.update((OUT_DATA / name).read_bytes())
+    return h.hexdigest()[:12]
+
+
+def build_llms_delta_and_lookup(
+    cat: dict,
+    cb: dict,
+    atlas: dict,
+    xray: dict,
+) -> tuple[dict[str, object], dict[str, object]]:
+    dataset_sha = _compute_dataset_sha12()
+    xray_ok_slugs = {
+        str(m.get("slug"))
+        for m in (xray.get("models") or [])
+        if isinstance(m, dict) and m.get("status") == "ok" and isinstance(m.get("slug"), str)
+    }
+
+    by_slug: dict[str, list[object]] = {}
+    id_to_slug: dict[str, str] = {}
+    dated_rows: list[tuple[str, float, str, dict[str, object]]] = []
+    latest_ymd = ""
+
+    line_no = 0
+    for sh in cat.get("sheets") or []:
+        skey = str(sh["key"])
+        for row in sh.get("rows") or []:
+            line_no += 1
+            rid = str(row["id"])
+            slug = str(row["slug"])
+            inf = row.get("inf") or {}
+            arch = row.get("arch") or {}
+            fam = arch.get("family") if isinstance(arch, dict) else None
+            rel = row.get("released") if isinstance(row.get("released"), str) and row.get("released") else None
+            has_xray = 1 if slug in xray_ok_slugs else 0
+            params_b = inf.get("params_b") if _is_finite_num(inf.get("params_b"), exclusive_min=0) else None
+            active_b = inf.get("active_b") if _is_finite_num(inf.get("active_b"), exclusive_min=0) else None
+            orig_gb = row["orig_gb"]
+
+            by_slug[slug] = [
+                rid,
+                skey,
+                line_no,
+                fam if isinstance(fam, str) else None,
+                str(inf.get("role") or ""),
+                has_xray,
+                rel,
+                params_b,
+                active_b,
+                orig_gb,
+            ]
+            id_to_slug[rid] = slug
+
+            if rel and len(rel) == 10:
+                if rel > latest_ymd:
+                    latest_ymd = rel
+                dated_rows.append(
+                    (
+                        rel,
+                        float(params_b or 0.0),
+                        rid,
+                        {
+                            "id": rid,
+                            "slug": slug,
+                            "sheet": skey,
+                            "model": str(row["model"]),
+                            "released": rel,
+                            "params_b": params_b,
+                            "active_b": active_b,
+                            "orig_gb": orig_gb,
+                            "family": fam if isinstance(fam, str) else None,
+                            "hasXray": bool(has_xray),
+                        },
+                    )
+                )
+
+    recent_days = 30
+    recent_items: list[dict[str, object]] = []
+    if latest_ymd:
+        latest_d = dt.date.fromisoformat(latest_ymd)
+        cutoff = (latest_d - dt.timedelta(days=recent_days)).isoformat()
+        dated_rows.sort(key=lambda t: (t[0], t[1], t[2]), reverse=True)
+        recent_items = [item for rel, _, _, item in dated_rows if rel >= cutoff]
+
+    stats = cat.get("stats") or {}
+    xstats = xray.get("stats") or {}
+    delta_doc: dict[str, object] = {
+        "schemaVersion": "1.0.0",
+        "kind": "llms_delta",
+        "generatedAt": str(cat.get("generatedAt") or ""),
+        "datasetSha256_12": dataset_sha,
+        "latestReleased": latest_ymd or "2026-12-01",
+        "counts": {
+            "totalItems": int(stats.get("totalItems", 0)),
+            "runnableItems": int(stats.get("runnableItems", 0)),
+            "totalOrigGb": float(stats.get("totalOrigGb", 0.0)),
+            "xrayTargeted": int(xstats.get("totalTargeted", 0)),
+            "xrayDissected": int(xstats.get("dissected", 0)),
+            "archFamilies": len(atlas.get("families") or []),
+            "papers": len(atlas.get("papers") or []),
+            "communityBenchmarks": len(cb.get("entries") or []),
+        },
+        "recentWindowDays": recent_days,
+        "recent": recent_items,
+        "endpoints": {
+            "delta": "data/llms-delta.json",
+            "lookup": "data/llms-lookup.json",
+            "catalogJsonl": "data/llms-catalog.jsonl",
+            "xrayJsonl": "data/xray-summary.jsonl",
+            "structureNeighbors": "data/structure-neighbors.v1.json",
+            "manifest": "data/manifest.json",
+            "sheets": {k: f"data/sheets/{k}.json" for k in REQUIRED_SHEETS},
+            "xrayDetailTemplate": "data/xray/{slug}.json",
+            "schemas": [f"schemas/{name}" for name in SYNC_SCHEMAS],
+        },
+    }
+    lookup_doc: dict[str, object] = {
+        "schemaVersion": "1.0.0",
+        "kind": "llms_lookup",
+        "generatedAt": str(cat.get("generatedAt") or ""),
+        "datasetSha256_12": dataset_sha,
+        "columns": ["id", "sheet", "jsonlLine", "family", "role", "hasXray", "released", "paramsB", "activeB", "origGb"],
+        "bySlug": by_slug,
+        "idToSlug": id_to_slug,
+    }
+    return delta_doc, lookup_doc
 
 
 def _validate_taxonomy_stdlib(tax: dict) -> list[str]:
@@ -980,6 +1124,21 @@ def build_derived_artifacts() -> int:
     jsonl_bytes = jsonl_text.encode("utf-8")
     jsonl_path.write_bytes(jsonl_bytes)
 
+    # 2b) Build offline structure-neighbors.v1.json (strictly separated verifiedLineage vs measuredSimilarity)
+    sg_mod = _load_structure_graph_module()
+    sg_mod.build_and_write(OUT_DATA / "structure-neighbors.v1.json")
+
+    # 2c) Generate LLM Online DB incremental delta & compact lookup indices
+    delta_doc, lookup_doc = build_llms_delta_and_lookup(cat, cb, atlas, xray)
+    for fname, obj in (("llms-delta.json", delta_doc), ("llms-lookup.json", lookup_doc)):
+        txt = json.dumps(obj, ensure_ascii=False, separators=(",", ":")) + "\n"
+        leaks = validate_leaks(f"public/data/{fname}", txt)
+        if leaks:
+            for e in leaks:
+                print(f"ERROR: {e}", file=sys.stderr)
+            return 1
+        (OUT_DATA / fname).write_bytes(txt.encode("utf-8"))
+
     # 3) Sync public/schemas/*.schema.json and public/LICENSE.txt
     PUBLIC_SCHEMAS_DIR.mkdir(parents=True, exist_ok=True)
     for name in SYNC_SCHEMAS:
@@ -997,6 +1156,9 @@ def build_derived_artifacts() -> int:
         "data/xray-index.json",
         "data/xray-summary.jsonl",
         "data/llms-catalog.jsonl",
+        "data/llms-delta.json",
+        "data/llms-lookup.json",
+        "data/structure-neighbors.v1.json",
         *(f"data/sheets/{k}.json" for k in REQUIRED_SHEETS),
     ]
     for rel in gzip_targets:
@@ -1998,6 +2160,9 @@ def validate_existing() -> int:
         OUT_DATA / "community-benchmarks.json",
         OUT_DATA / "arch-atlas.json",
         OUT_DATA / "xray-index.json",
+        OUT_DATA / "llms-delta.json",
+        OUT_DATA / "llms-lookup.json",
+        OUT_DATA / "structure-neighbors.v1.json",
         OUT_DATA / "manifest.json",
         *(OUT_DATA / "sheets" / f"{k}.json" for k in REQUIRED_SHEETS),
     ]
@@ -2324,7 +2489,10 @@ def validate_existing() -> int:
             f"{PAGES_BASE}/LICENSE.txt",
             f"{PAGES_BASE}/robots.txt",
             f"{PAGES_BASE}/data/llms-catalog.jsonl",
+            f"{PAGES_BASE}/data/llms-delta.json",
+            f"{PAGES_BASE}/data/llms-lookup.json",
             f"{PAGES_BASE}/data/xray-summary.jsonl",
+            f"{PAGES_BASE}/data/structure-neighbors.v1.json",
             f"{PAGES_BASE}/data/catalog.json",
             f"{PAGES_BASE}/data/catalog-index.json",
             f"{PAGES_BASE}/data/taxonomy.json",
@@ -2459,6 +2627,28 @@ def validate_existing() -> int:
         )
     )
 
+    # Validate llms-delta.json, llms-lookup.json & structure-neighbors.v1.json
+    llms_delta_obj = loaded.get("public/data/llms-delta.json")
+    llms_lookup_obj = loaded.get("public/data/llms-lookup.json")
+    sg_obj = loaded.get("public/data/structure-neighbors.v1.json")
+    if isinstance(xray_idx_obj, dict):
+        exp_delta, exp_lookup = build_llms_delta_and_lookup(cat, cb, atlas, xray_idx_obj)
+        if not _strict_json_eq(llms_delta_obj, exp_delta):
+            errors.append("llms-delta.json: out of sync with catalog/xray/atlas/taxonomy")
+        if not _strict_json_eq(llms_lookup_obj, exp_lookup):
+            errors.append("llms-lookup.json: out of sync with catalog/xray/jsonl sequence")
+    try:
+        sg_mod = _load_structure_graph_module()
+        if isinstance(sg_obj, dict):
+            errors.extend(sg_mod.validate_structure_neighbors(sg_obj, catalog_by_id))
+            sg_gz = len(gzip.compress((OUT_DATA / "structure-neighbors.v1.json").read_bytes(), compresslevel=9))
+            if sg_gz > sg_mod.MAX_GZIP_BYTES:
+                errors.append(f"structure-neighbors.v1.json gzip {sg_gz} B > {sg_mod.MAX_GZIP_BYTES} B")
+        else:
+            errors.append("structure-neighbors.v1.json: root must be an object")
+    except Exception as exc:
+        errors.append(f"structure-neighbors.v1.json validator error: {exc}")
+
     # Validate synced copies: schemas, LICENSE.txt, robots.txt
     for sname in SYNC_SCHEMAS:
         src_sp = SCHEMAS_DIR / sname
@@ -2516,6 +2706,9 @@ def validate_existing() -> int:
             "data/xray-index.json",
             "data/xray-summary.jsonl",
             "data/llms-catalog.jsonl",
+            "data/llms-delta.json",
+            "data/llms-lookup.json",
+            "data/structure-neighbors.v1.json",
             *(f"data/sheets/{k}.json" for k in REQUIRED_SHEETS),
             "llms.txt",
             *(f"schemas/{name}" for name in SYNC_SCHEMAS),

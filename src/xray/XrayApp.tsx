@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom";
 import { ArkTopChrome, type ChromeSectionItem } from "@components/ArkTopChrome";
 import { APP_VERSION } from "@core/i18n";
+import { buildAtlasSubpageUrl } from "@core/archAtlas";
 import { buildShareablePageUrl, resolveXrayCrossLinks } from "@core/navLinks";
 import {
   buildAtlasUrlFromXray,
@@ -990,6 +991,14 @@ export const XrayApp: React.FC = () => {
                             {isEn ? "Papers & Origin ↗" : "도감·논문 원리 ↗"}
                           </a>
                         ) : null}
+                        <a
+                          href={buildAtlasSubpageUrl(baseUrl, { tab: "graph", modelSlug: activeDetail.slug }, locale, {
+                            explicitLang: true,
+                          })}
+                          className="rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-2.5 py-1.5 text-[var(--accent)] hover:border-[var(--accent)]"
+                        >
+                          {isEn ? "Structure Graph ↗" : "구조 유사도 그래프 ↗"}
+                        </a>
                       </div>
                     </div>
 

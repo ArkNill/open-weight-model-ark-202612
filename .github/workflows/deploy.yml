@@ -75,11 +75,19 @@ jobs:
           test -f dist/data/xray-summary.jsonl
           test -f dist/data/community-benchmarks.json
           test -f dist/data/llms-catalog.jsonl
+          test -f dist/data/llms-delta.json
+          test -f dist/data/llms-lookup.json
+          test -f dist/data/structure-neighbors.v1.json
           test -f dist/schemas/catalog.schema.json
           test -f dist/schemas/taxonomy.schema.json
           test -f dist/schemas/arch-atlas.schema.json
           test -f dist/schemas/xray.schema.json
           test -f dist/schemas/community-benchmarks.schema.json
+          test -f dist/schemas/llms-catalog-record.schema.json
+          test -f dist/schemas/xray-summary-record.schema.json
+          test -f dist/schemas/manifest.schema.json
+          test -f dist/schemas/llms-db.schema.json
+          test -f dist/schemas/structure-neighbors.schema.json
           pnpm data:validate:dist
 
       - name: Upload Pages artifact

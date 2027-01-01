@@ -2919,7 +2919,7 @@ export function selectGuideFamilies(
 }
 
 /* Dedicated Hash Router for /open-weight-model-ark-202612/atlas/ */
-export type AtlasTab = "arch" | "matrix" | "models" | "orgs" | "roadmap" | "papers";
+export type AtlasTab = "arch" | "matrix" | "models" | "orgs" | "roadmap" | "papers" | "graph";
 
 export interface AtlasRouteState {
   tab: AtlasTab;
@@ -3012,6 +3012,17 @@ export function parseAtlasHash(hashStr: string): AtlasRouteState {
     return st;
   }
 
+  if (head === "graph") {
+    const st: AtlasRouteState = { tab: "graph" };
+    if (segs[1]) {
+      const dec = safeDecodeSegment(segs[1]);
+      if (dec === null) return { tab: "arch" };
+      st.modelSlug = dec;
+    }
+    if (slugParam) st.modelSlug = slugParam;
+    return st;
+  }
+
   if (head === "papers" || head === "paper") {
     const st: AtlasRouteState = { tab: "papers" };
     if (segs[1]) {
@@ -3066,6 +3077,9 @@ export function buildAtlasHash(state: AtlasRouteState): string {
     if (state.trackId) qs.set("track", state.trackId);
     const q = qs.toString();
     return `#/roadmap${q ? `?${q}` : ""}`;
+  }
+  if (state.tab === "graph") {
+    return state.modelSlug ? `#/graph/${encodeURIComponent(state.modelSlug)}` : "#/graph";
   }
   if (state.tab === "papers") {
     if (state.paperModelId) qs.set("model", state.paperModelId);

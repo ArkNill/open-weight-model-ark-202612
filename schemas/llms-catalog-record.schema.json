@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arknill.github.io/open-weight-model-ark-202612/schemas/llms-catalog-record.schema.json",
+  "title": "Open-Weight Model Ark — LLMs Catalog JSONL Record",
+  "description": "Strict schema for each NDJSON line in public/data/llms-catalog.jsonl.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "slug", "sheet", "model", "mod", "orig_gb", "prec", "lic", "link_url", "inf"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[1-4]_[0-9]+$" },
+    "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+    "sheet": { "type": "string", "enum": ["s1", "s2", "s3", "s4"] },
+    "model": { "type": "string", "minLength": 1 },
+    "mod": { "type": "string", "minLength": 1 },
+    "orig_gb": { "type": "number", "minimum": 0 },
+    "prec": { "type": "string" },
+    "lic": { "type": "string" },
+    "link_url": { "type": "string", "pattern": "^https://" },
+    "released": { "type": "string", "pattern": "^20[12][0-9]-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?$" },
+    "inf": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["runnable", "role"],
+      "properties": {
+        "runnable": { "type": "boolean" },
+        "role": { "type": "string", "minLength": 1 },
+        "params_b": { "type": "number", "exclusiveMinimum": 0 },
+        "active_b": { "type": "number", "exclusiveMinimum": 0 },
+        "max_ctx_k": { "type": "number", "exclusiveMinimum": 0 },
+        "native_ctx_k": { "type": "number", "exclusiveMinimum": 0 },
+        "is_moe": { "type": "boolean" }
+      }
+    }
+  }
+}

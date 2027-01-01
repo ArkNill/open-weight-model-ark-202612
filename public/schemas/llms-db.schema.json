@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arknill.github.io/open-weight-model-ark-202612/schemas/llms-db.schema.json",
+  "title": "Open-Weight Model Ark — LLM Online DB Delta & Lookup Indices",
+  "description": "Token-efficient incremental change-detection feed (llms-delta.json) and compact single-record routing map (llms-lookup.json).",
+  "oneOf": [
+    { "$ref": "#/$defs/llmsDelta" },
+    { "$ref": "#/$defs/llmsLookup" }
+  ],
+  "$defs": {
+    "llmsDelta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "kind", "generatedAt", "datasetSha256_12", "latestReleased", "counts", "recentWindowDays", "recent", "endpoints"],
+      "properties": {
+        "schemaVersion": { "const": "1.0.0" },
+        "kind": { "const": "llms_delta" },
+        "generatedAt": { "type": "string" },
+        "datasetSha256_12": { "type": "string", "pattern": "^[0-9a-f]{12}$" },
+        "latestReleased": { "type": "string", "pattern": "^20[12][0-9]-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$" },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["totalItems", "runnableItems", "totalOrigGb", "xrayTargeted", "xrayDissected", "archFamilies", "papers", "communityBenchmarks"],
+          "properties": {
+            "totalItems": { "type": "integer", "minimum": 1 },
+            "runnableItems": { "type": "integer", "minimum": 1 },
+            "totalOrigGb": { "type": "number", "minimum": 0 },
+            "xrayTargeted": { "type": "integer", "minimum": 0 },
+            "xrayDissected": { "type": "integer", "minimum": 0 },
+            "archFamilies": { "type": "integer", "minimum": 1 },
+            "papers": { "type": "integer", "minimum": 1 },
+            "communityBenchmarks": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "recentWindowDays": { "type": "integer", "minimum": 1 },
+        "recent": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "slug", "sheet", "model", "released", "orig_gb", "hasXray"],
+            "properties": {
+              "id": { "type": "string" },
+              "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+              "sheet": { "type": "string", "enum": ["s1", "s2", "s3", "s4"] },
+              "model": { "type": "string" },
+              "released": { "type": "string" },
+              "params_b": { "type": ["number", "null"] },
+              "active_b": { "type": ["number", "null"] },
+              "orig_gb": { "type": "number", "minimum": 0 },
+              "family": { "type": ["string", "null"] },
+              "hasXray": { "type": "boolean" }
+            }
+          }
+        },
+        "endpoints": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["delta", "lookup", "catalogJsonl", "xrayJsonl", "structureNeighbors", "manifest", "sheets", "xrayDetailTemplate", "schemas"],
+          "properties": {
+            "delta": { "type": "string" },
+            "lookup": { "type": "string" },
+            "catalogJsonl": { "type": "string" },
+            "xrayJsonl": { "type": "string" },
+            "structureNeighbors": { "type": "string" },
+            "manifest": { "type": "string" },
+            "sheets": {
+              "type": "object",
+              "additionalProperties": { "type": "string" }
+            },
+            "xrayDetailTemplate": { "type": "string" },
+            "schemas": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "llmsLookup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "kind", "generatedAt", "datasetSha256_12", "columns", "bySlug", "idToSlug"],
+      "properties": {
+        "schemaVersion": { "const": "1.0.0" },
+        "kind": { "const": "llms_lookup" },
+        "generatedAt": { "type": "string" },
+        "datasetSha256_12": { "type": "string", "pattern": "^[0-9a-f]{12}$" },
+        "columns": {
+          "type": "array",
+          "const": ["id", "sheet", "jsonlLine", "family", "role", "hasXray", "released", "paramsB", "activeB", "origGb"]
+        },
+        "bySlug": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 10,
+            "maxItems": 10,
+            "prefixItems": [
+              { "type": "string" },
+              { "type": "string", "enum": ["s1", "s2", "s3", "s4"] },
+              { "type": "integer", "minimum": 1 },
+              { "type": ["string", "null"] },
+              { "type": "string" },
+              { "type": "integer", "enum": [0, 1] },
+              { "type": ["string", "null"] },
+              { "type": ["number", "null"] },
+              { "type": ["number", "null"] },
+              { "type": "number", "minimum": 0 }
+            ]
+          }
+        },
+        "idToSlug": {
+          "type": "object",
+          "additionalProperties": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" }
+        }
+      }
+    }
+  }
+}

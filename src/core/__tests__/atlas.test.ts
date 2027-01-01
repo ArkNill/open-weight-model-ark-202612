@@ -32,6 +32,12 @@ import {
   scanPublicLeaks,
 } from "../privacyGuard";
 import { compareRowsByLatest, formatReleaseBadge } from "../recency";
+import {
+  StructureNeighborsSchema,
+  buildExploreSubgraph,
+  buildGraphExportSnapshot,
+  computeExploreGraphLayout,
+} from "../structureGraph";
 import { buildBlueprintLayout, resolveRowBlueprintArch, stageImpactExplain } from "../blueprint";
 import {
   bumpClipboardReq,
@@ -4655,5 +4661,81 @@ describe("Open-Weight Architecture & Papers Atlas (/atlas/)", () => {
     const cmdMacAuto = buildWorkbenchCommands(flux1, cfgMacAuto, estimatePerformance(flux1, cfgMacAuto, taxonomy, "en"), taxonomy, "en")[0].code;
     expect(cmdMacAuto, "Apple Auto omits hardcoded PyTorch SDPA").not.toContain("PyTorch SDPA");
     expect(cmdMacAuto, "Apple Auto notes ComfyUI default auto-selected attention").toContain("ComfyUI default auto-selected attention");
+  });
+
+  it("enforces structure similarity vs verified lineage separation, #/graph routing, and gallery/SVG export UX guards", () => {
+    // 1) Parse and validate static structure-neighbors.v1.json via strict Zod discriminated schemas
+    const rawGraph = JSON.parse(
+      fs.readFileSync(path.join(APP_ROOT, "public/data/structure-neighbors.v1.json"), "utf-8"),
+    );
+    const sg = StructureNeighborsSchema.parse(rawGraph);
+    expect(sg.nodes.length).toBeGreaterThanOrEqual(129);
+    expect(sg.stats.verifiedLineageEdges).toBe(sg.verifiedLineage.length);
+    expect(sg.verifiedLineage.length).toBeGreaterThanOrEqual(10);
+    // Strict boundary: every exact_shape pair uses all_shards only (never propagated representative_shards)
+    for (const e of sg.measuredSimilarity) {
+      expect(e.aId < e.bId).toBe(true);
+      if (e.scope === "exact_shape") {
+        expect(e.observedCoverage.aCoverage).toBe("all_shards");
+        expect(e.observedCoverage.bCoverage).toBe("all_shards");
+      }
+    }
+    // Reject tampering: directed field injected into measuredSimilarity must fail Zod strict parse
+    expect(
+      StructureNeighborsSchema.safeParse({
+        ...rawGraph,
+        measuredSimilarity: [{ ...rawGraph.measuredSimilarity[0], parentId: "1_160" }],
+      }).success,
+    ).toBe(false);
+
+    // 2) #/graph/<slug> hash parsing & building + 1->2-hop subgraph + layout + strictly separated JSON export
+    const parsedGraph = parseAtlasHash("#/graph/qwen3-5-27b");
+    expect(parsedGraph).toEqual({ tab: "graph", modelSlug: "qwen3-5-27b" });
+    expect(buildAtlasHash(parsedGraph)).toBe("#/graph/qwen3-5-27b");
+
+    const sub1 = buildExploreSubgraph({
+      seedSlug: "qwen3-5-27b",
+      neighborsDoc: sg,
+      atlas,
+      indexes: idx,
+      allRows,
+      toggles: {
+        showVerifiedLineage: true,
+        showExactShape: true,
+        showTopologyDist: true,
+        showMechLiterature: true,
+      },
+      locale: "en",
+    });
+    expect(sub1.nodes.length).toBeGreaterThan(3);
+    expect(sub1.nodes.length).toBeLessThanOrEqual(40);
+    expect(sub1.edges.length).toBeLessThanOrEqual(80);
+    expect(sub1.edges.some((e) => e.kind === "exact_shape")).toBe(true);
+    expect(sub1.edges.some((e) => e.kind === "verified_lineage" && e.directed)).toBe(true);
+
+    const lay = computeExploreGraphLayout(sub1);
+    expect(lay.nodes.length).toBe(sub1.nodes.length);
+
+    const exported = buildGraphExportSnapshot(sub1) as {
+      verifiedLineage: unknown[];
+      measuredSimilarity: unknown[];
+      mechanismAndLiterature: unknown[];
+    };
+    expect(Array.isArray(exported.verifiedLineage)).toBe(true);
+    expect(Array.isArray(exported.measuredSimilarity)).toBe(true);
+    expect(Array.isArray(exported.mechanismAndLiterature)).toBe(true);
+
+    // 3) Raschka UX 4 items: SVG/PNG uses data:image/svg+xml (never blob: img under strict CSP),
+    //    gallery & YAML/JSONL client export exist, and Further Reading footer cites external links cleanly
+    const topoSrc = fs.readFileSync(path.join(APP_ROOT, "src/atlas/TopologySvg.tsx"), "utf-8");
+    const modelsSrc = fs.readFileSync(path.join(APP_ROOT, "src/atlas/ModelsSection.tsx"), "utf-8");
+    const atlasSrc = fs.readFileSync(path.join(APP_ROOT, "src/atlas/AtlasApp.tsx"), "utf-8");
+    expect(topoSrc).toContain("data:image/svg+xml;charset=utf-8,");
+    expect(topoSrc).not.toContain("createObjectURL");
+    expect(modelsSrc).toContain('viewMode === "gallery"');
+    expect(modelsSrc).toContain("open-weight-model-ark-models.yml");
+    expect(modelsSrc).toContain("/blob/main/config.json");
+    expect(atlasSrc).toContain("React.lazy");
+    expect(atlasSrc).toContain("sebastianraschka.com/llm-architecture-gallery/");
   });
 });

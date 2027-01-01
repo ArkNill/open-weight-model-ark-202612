@@ -10,8 +10,9 @@ import {
   type AtlasIndexes,
 } from "@core/archAtlas";
 import { buildOrgSummaries, resolveRowOrg } from "@core/orgs";
-import { fmtGB, fmtTB, fmtTiB } from "@core/presets";
+import { fmtGB, fmtTB, fmtTiB, isConstantStateRow, isLlmRole } from "@core/presets";
 import { compareRowsByLatest, formatReleaseBadge } from "@core/recency";
+import { buildXraySubpageUrl, type XrayIndexModel } from "@core/xray";
 import type { ArchFamily, CatalogRow, Locale } from "@core/types";
 
 interface Props {
@@ -21,6 +22,7 @@ interface Props {
   taxFamilies: Record<string, ArchFamily>;
   locale: Locale;
   baseUrl: string;
+  xrayBySlug?: Map<string, XrayIndexModel>;
   initialFamilyId?: string;
   initialGroup?: AtlasFamilyGroup;
   initialMechId?: string;
@@ -30,9 +32,31 @@ interface Props {
   onSelectFamilyArch: (familyId: string, slug?: string) => void;
   onOpenPaperGuide: (familyId: string, slug?: string) => void;
   onSelectMechanism: (mechId: string) => void;
+  onOpenGraph?: (slug: string) => void;
 }
 
 const PAGE_SIZE = 30;
+
+function buildHfConfigUrl(linkUrl: string): string | null {
+  const m = (linkUrl || "").trim().match(/^https:\/\/huggingface\.co\/([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)\/?$/);
+  if (!m) return null;
+  if (m[1].startsWith("datasets/") || m[1].startsWith("spaces/")) return null;
+  return `https://huggingface.co/${m[1]}/blob/main/config.json`;
+}
+
+function formatKvPerToken(row: CatalogRow, isEn: boolean): string {
+  if (!row.inf || !isLlmRole(row.inf.role)) return isEn ? "N/A" : "해당 없음";
+  if (isConstantStateRow(row)) return isEn ? "0 KB/tok (Const)" : "0 KB/tok (고정)";
+  const kvKb = row.inf.kv_mb;
+  if (typeof kvKb !== "number" || kvKb <= 0) return "-";
+  return `${kvKb} KB/tok`;
+}
+
+function yamlScalar(val: string | number | boolean | null | undefined): string {
+  if (val === null || val === undefined) return "null";
+  if (typeof val === "number" || typeof val === "boolean") return String(val);
+  return JSON.stringify(val);
+}
 
 export const ModelsSection: React.FC<Props> = ({
   atlas,
@@ -41,6 +65,7 @@ export const ModelsSection: React.FC<Props> = ({
   taxFamilies,
   locale,
   baseUrl,
+  xrayBySlug,
   initialFamilyId,
   initialGroup,
   initialMechId,
@@ -50,10 +75,11 @@ export const ModelsSection: React.FC<Props> = ({
   onSelectFamilyArch,
   onOpenPaperGuide,
   onSelectMechanism,
+  onOpenGraph,
 }) => {
   const isEn = locale === "en";
 
-  const [viewMode, setViewMode] = useState<"grouped" | "table">("grouped");
+  const [viewMode, setViewMode] = useState<"grouped" | "gallery" | "table">("grouped");
   const [sortMode, setSortMode] = useState<"latest" | "orig_gb" | "name">("latest");
   const [query, setQuery] = useState("");
   const [groupFilter, setGroupFilter] = useState<AtlasFamilyGroup | "all">(initialGroup || "all");
@@ -208,26 +234,110 @@ export const ModelsSection: React.FC<Props> = ({
               <option value="name">{isEn ? "Sort: Name (A–Z)" : "정렬: 모델명순"}</option>
             </select>
 
+          <div className="inline-flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                const lines: string[] = [
+                  "# Open-Weight Model Ark — Filtered Architecture Models Snapshot (MITNC-1.0)",
+                  `# Generated client-side from primary catalog metadata (${sortedFiltered.length} models)`,
+                  "models:",
+                ];
+                for (const { row, fam } of sortedFiltered) {
+                  const rowAtlas = resolveAtlasFamilyForRow(fam, row, "en", taxFamilies[fam.familyId]?.shortTag);
+                  const hfCfg = buildHfConfigUrl(row.link_url);
+                  lines.push(`  - slug: ${yamlScalar(row.slug)}`);
+                  lines.push(`    model: ${yamlScalar(row.model)}`);
+                  lines.push(`    released: ${yamlScalar(row.released || null)}`);
+                  lines.push(`    family: ${yamlScalar(fam.familyId)}`);
+                  lines.push(`    params_b: ${yamlScalar(row.inf?.params_b ?? null)}`);
+                  lines.push(`    active_b: ${yamlScalar(row.inf?.active_b ?? null)}`);
+                  lines.push(`    layers: ${yamlScalar(row.arch?.layers ?? null)}`);
+                  lines.push(`    decoder: ${yamlScalar(row.inf?.is_moe ? "MoE" : "Dense")}`);
+                  lines.push(`    attn_mixer: ${yamlScalar(rowAtlas.family.specs.attnPattern)}`);
+                  lines.push(`    kv_fp16_kb_per_tok: ${yamlScalar(isLlmRole(row.inf?.role) ? (isConstantStateRow(row) ? 0 : row.inf?.kv_mb ?? null) : null)}`);
+                  lines.push(`    repo_url: ${yamlScalar(row.link_url)}`);
+                  if (hfCfg) lines.push(`    hf_config_url: ${yamlScalar(hfCfg)}`);
+                }
+                const a = document.createElement("a");
+                a.href = `data:text/yaml;charset=utf-8,${encodeURIComponent(lines.join("\n") + "\n")}`;
+                a.download = "open-weight-model-ark-models.yml";
+                a.click();
+              }}
+              className="min-h-[34px] rounded-xl border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1 text-2xs font-bold text-[var(--text)] hover:border-[var(--accent)]"
+            >
+              models.yml ↓
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const body =
+                  sortedFiltered
+                    .map(({ row, fam }) => {
+                      const rowAtlas = resolveAtlasFamilyForRow(fam, row, "en", taxFamilies[fam.familyId]?.shortTag);
+                      return JSON.stringify({
+                        id: row.id,
+                        slug: row.slug,
+                        model: row.model,
+                        released: row.released || null,
+                        family: fam.familyId,
+                        params_b: row.inf?.params_b ?? null,
+                        active_b: row.inf?.active_b ?? null,
+                        layers: row.arch?.layers ?? null,
+                        decoder: row.inf?.is_moe ? "MoE" : "Dense",
+                        attn_mixer: rowAtlas.family.specs.attnPattern,
+                        kv_fp16_kb_per_tok: isLlmRole(row.inf?.role)
+                          ? isConstantStateRow(row)
+                            ? 0
+                            : row.inf?.kv_mb ?? null
+                          : null,
+                        repo_url: row.link_url,
+                        hf_config_url: buildHfConfigUrl(row.link_url),
+                        has_xray: xrayBySlug?.get(row.slug)?.status === "ok",
+                      });
+                    })
+                    .join("\n") + "\n";
+                const a = document.createElement("a");
+                a.href = `data:application/x-ndjson;charset=utf-8,${encodeURIComponent(body)}`;
+                a.download = "open-weight-model-ark-models.jsonl";
+                a.click();
+              }}
+              className="min-h-[34px] rounded-xl border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1 text-2xs font-bold text-[var(--text)] hover:border-[var(--accent)]"
+            >
+              JSONL ↓
+            </button>
+          </div>
+
           <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-0.5 text-xs font-bold">
             <button
               type="button"
               onClick={() => setViewMode("grouped")}
               aria-pressed={viewMode === "grouped"}
-              className={`rounded-lg px-3 py-1.5 ${
+              className={`rounded-lg px-2.5 py-1.5 ${
                 viewMode === "grouped" ? "bg-[var(--accent)] text-[var(--on-accent)]" : "text-[var(--muted)]"
               }`}
             >
-              {isEn ? "Grouped by Arch" : "아키텍처 계열별"}
+              {isEn ? "Grouped" : "계열별"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("gallery")}
+              aria-pressed={viewMode === "gallery"}
+              className={`rounded-lg px-2.5 py-1.5 ${
+                viewMode === "gallery" ? "bg-[var(--accent)] text-[var(--on-accent)]" : "text-[var(--muted)]"
+              }`}
+            >
+              {isEn ? "Card Gallery" : "카드 갤러리"}
             </button>
             <button
               type="button"
               onClick={() => setViewMode("table")}
               aria-pressed={viewMode === "table"}
-              className={`rounded-lg px-3 py-1.5 ${
+              className={`rounded-lg px-2.5 py-1.5 ${
                 viewMode === "table" ? "bg-[var(--accent)] text-[var(--on-accent)]" : "text-[var(--muted)]"
               }`}
             >
-              {isEn ? "Flat Table" : "전체 표 보기"}
+              {isEn ? "Table" : "전체 표"}
             </button>
           </div>
           </div>
@@ -581,6 +691,177 @@ export const ModelsSection: React.FC<Props> = ({
                 className="min-h-[34px] rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--text)]"
               >
                 {isEn ? `Expand All (${filtered.length})` : `전체 ${filtered.length}종 펼치기 (Ctrl+F)`}
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+      {viewMode === "gallery" && (
+        <section className="space-y-3" aria-label={isEn ? "Uniform Architecture Card Gallery" : "균일 아키텍처 카드 갤러리"}>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {sortedFiltered.slice(0, visibleCount).map(({ row, fam, org }) => {
+              const rowAtlas = resolveAtlasFamilyForRow(fam, row, locale, taxFamilies[fam.familyId]?.shortTag);
+              const primaryPaper =
+                fam.paperIds
+                  .map((pid) => indexes.paperById.get(pid))
+                  .find((p) => p && /arxiv\.org/i.test(p.url)) ||
+                fam.paperIds.map((pid) => indexes.paperById.get(pid)).find(Boolean) ||
+                null;
+              const hfConfigUrl = buildHfConfigUrl(row.link_url);
+              const xrayEntry = xrayBySlug?.get(row.slug);
+              const hasXray = xrayEntry?.status === "ok";
+              const totalAct = row.inf?.params_b
+                ? row.inf.active_b
+                  ? `${row.inf.params_b}B / A${row.inf.active_b}B`
+                  : `${row.inf.params_b}B`
+                : `${fmtGB(row.orig_gb)} GB`;
+              const decoderTxt = `${row.inf?.is_moe ? "MoE" : "Dense"}${row.arch?.layers ? ` · ${row.arch.layers}L` : ""}`;
+              return (
+                <article
+                  key={row.id}
+                  className="ark-card flex flex-col justify-between rounded-2xl p-3.5 transition hover:border-[var(--accent)]/60"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-3xs font-bold text-[var(--muted)]">
+                          {isEn ? org.orgName.split(" (")[0] : org.orgNameKo.split(" (")[0]} · {rowAtlas.shortTag}
+                        </div>
+                        <h3 className="mt-0.5 truncate text-sm font-extrabold text-[var(--text)]" title={row.model}>
+                          {row.model}
+                        </h3>
+                      </div>
+                      <span className="shrink-0 rounded-md border border-[var(--border)] bg-[var(--surface2)] px-1.5 py-0.5 font-mono text-3xs font-bold text-[var(--muted)]">
+                        {formatReleaseBadge(row.released) || "-"}
+                      </span>
+                    </div>
+
+                    {/* 5 Uniform Core Architecture Metrics */}
+                    <dl className="mt-3 grid grid-cols-2 gap-1.5 text-2xs">
+                      <div className="rounded-lg border border-[var(--border)]/70 bg-[var(--surface2)]/60 px-2 py-1.5">
+                        <dt className="text-3xs text-[var(--muted)]">{isEn ? "Total / Active" : "총 / 활성"}</dt>
+                        <dd className="mt-0.5 font-mono font-bold text-[var(--text)] truncate">{totalAct}</dd>
+                      </div>
+                      <div className="rounded-lg border border-[var(--border)]/70 bg-[var(--surface2)]/60 px-2 py-1.5">
+                        <dt className="text-3xs text-[var(--muted)]">{isEn ? "Decoder / Layers" : "디코더 · 층"}</dt>
+                        <dd className="mt-0.5 font-mono font-bold text-[var(--text)] truncate">{decoderTxt}</dd>
+                      </div>
+                      <div className="rounded-lg border border-[var(--border)]/70 bg-[var(--surface2)]/60 px-2 py-1.5">
+                        <dt className="text-3xs text-[var(--muted)]">{isEn ? "KV Cache (FP16)" : "토큰당 KV (FP16)"}</dt>
+                        <dd className="mt-0.5 font-mono font-bold text-[var(--text)] truncate">
+                          {formatKvPerToken(row, isEn)}
+                        </dd>
+                      </div>
+                      <div className="rounded-lg border border-[var(--border)]/70 bg-[var(--surface2)]/60 px-2 py-1.5">
+                        <dt className="text-3xs text-[var(--muted)]">{isEn ? "Release" : "출시일"}</dt>
+                        <dd className="mt-0.5 font-mono font-bold text-[var(--text)] truncate">{row.released || "-"}</dd>
+                      </div>
+                      <div className="col-span-2 rounded-lg border border-[var(--border)]/70 bg-[var(--surface2)]/60 px-2 py-1.5">
+                        <dt className="text-3xs text-[var(--muted)]">{isEn ? "Attention / Mixer" : "어텐션 · 믹서"}</dt>
+                        <dd className="mt-0.5 font-semibold text-[var(--text)] truncate" title={rowAtlas.family.specs.attnPattern}>
+                          {rowAtlas.family.specs.attnPattern}
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+
+                  {/* Aligned 3 Primary-Source Direct Links (arXiv · HF config.json · X-Ray) + Actions */}
+                  <div className="mt-3 space-y-2 border-t border-[var(--border)]/70 pt-2.5">
+                    <div className="grid grid-cols-3 gap-1 text-center text-3xs font-bold">
+                      {primaryPaper ? (
+                        <a
+                          href={primaryPaper.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-1.5 py-1 text-[var(--text)] hover:border-[var(--accent)]"
+                        >
+                          {/arxiv\.org/i.test(primaryPaper.url) ? "arXiv ↗" : isEn ? "Paper ↗" : "논문 ↗"}
+                        </a>
+                      ) : (
+                        <span className="rounded-lg border border-[var(--border)]/40 bg-[var(--surface2)]/30 px-1.5 py-1 text-[var(--muted)]">
+                          arXiv -
+                        </span>
+                      )}
+                      {hfConfigUrl ? (
+                        <a
+                          href={hfConfigUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-1.5 py-1 text-[var(--text)] hover:border-[var(--accent)]"
+                        >
+                          config.json ↗
+                        </a>
+                      ) : (
+                        <a
+                          href={row.link_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-1.5 py-1 text-[var(--text)] hover:border-[var(--accent)]"
+                        >
+                          {isEn ? "Repo ↗" : "원본 ↗"}
+                        </a>
+                      )}
+                      {hasXray ? (
+                        <a
+                          href={buildXraySubpageUrl(baseUrl, { tab: "inspect", slug: row.slug }, locale)}
+                          className="rounded-lg border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-1.5 py-1 text-[var(--accent)]"
+                        >
+                          X-Ray ↗
+                        </a>
+                      ) : (
+                        <span className="rounded-lg border border-[var(--border)]/40 bg-[var(--surface2)]/30 px-1.5 py-1 text-[var(--muted)]">
+                          X-Ray -
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center justify-between gap-1 text-3xs font-bold">
+                      <button
+                        type="button"
+                        onClick={() => onSelectFamilyArch(fam.familyId, row.slug)}
+                        className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 text-[var(--text)] hover:border-[var(--accent)]"
+                      >
+                        {isEn ? "Diagram" : "구조도"}
+                      </button>
+                      {onOpenGraph && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenGraph(row.slug)}
+                          className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 text-[var(--text)] hover:border-[var(--accent)]"
+                        >
+                          {isEn ? "Graph" : "유사도 그래프"}
+                        </button>
+                      )}
+                      <a
+                        href={buildMainArkUrl(baseUrl, `#/wb/${encodeURIComponent(row.slug)}`, locale, {
+                          explicitLang: true,
+                        })}
+                        className="rounded-lg bg-[var(--accent)] px-2 py-1 text-[var(--on-accent)]"
+                      >
+                        {isEn ? "Ark ↗" : "방주 ↗"}
+                      </a>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+          {visibleCount < sortedFiltered.length && (
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}
+                className="min-h-[34px] rounded-xl border border-[var(--border)] bg-[var(--surface2)] px-4 py-1.5 text-xs font-bold hover:border-[var(--accent)]"
+              >
+                {isEn
+                  ? `Load ${Math.min(PAGE_SIZE, sortedFiltered.length - visibleCount)} More (${visibleCount}/${sortedFiltered.length})`
+                  : `${Math.min(PAGE_SIZE, sortedFiltered.length - visibleCount)}종 더 보기 (${visibleCount}/${sortedFiltered.length})`}
+              </button>
+              <button
+                type="button"
+                onClick={() => setVisibleCount(sortedFiltered.length)}
+                className="min-h-[34px] rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--text)]"
+              >
+                {isEn ? `Expand All (${sortedFiltered.length})` : `전체 ${sortedFiltered.length}종 펼치기`}
               </button>
             </div>
           )}

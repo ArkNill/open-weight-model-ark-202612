@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { buildTopologyLayout, type AtlasFamily } from "@core/archAtlas";
 import type { Locale } from "@core/types";
 
@@ -23,6 +23,53 @@ export const TopologySvg: React.FC<Props> = ({
   const isEn = locale === "en";
   const layout = useMemo(() => buildTopologyLayout(family, locale), [family, locale]);
   const [showMobileSvg, setShowMobileSvg] = useState(false);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+
+  const serializeStandaloneSvg = (): string | null => {
+    const el = svgRef.current;
+    if (!el) return null;
+    const clone = el.cloneNode(true) as SVGSVGElement;
+    clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    clone.setAttribute("width", String(layout.totalW));
+    clone.setAttribute("height", String(layout.totalH));
+    clone.removeAttribute("style");
+    clone.removeAttribute("class");
+    return `<?xml version="1.0" encoding="UTF-8"?>\n${new XMLSerializer().serializeToString(clone)}`;
+  };
+
+  const handleDownloadSvg = () => {
+    const xml = serializeStandaloneSvg();
+    if (!xml) return;
+    const a = document.createElement("a");
+    a.href = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(xml)}`;
+    a.download = `${family.familyId}-topology.svg`;
+    a.click();
+  };
+
+  const handleDownloadPng = () => {
+    const xml = serializeStandaloneSvg();
+    if (!xml) return;
+    // Strict CSP (img-src 'self' data:): load serialized SVG via data: URI instead of blob: URL
+    const dataUri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(xml)}`;
+    const img = new Image();
+    img.onload = () => {
+      const scale = 2;
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(layout.totalW * scale));
+      canvas.height = Math.max(1, Math.round(layout.totalH * scale));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.fillStyle = isDark ? "#0c1322" : "#f8fafc";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.scale(scale, scale);
+      ctx.drawImage(img, 0, 0, layout.totalW, layout.totalH);
+      const a = document.createElement("a");
+      a.href = canvas.toDataURL("image/png");
+      a.download = `${family.familyId}-topology.png`;
+      a.click();
+    };
+    img.src = dataUri;
+  };
 
   const activeIdx = Math.max(
     0,
@@ -129,6 +176,24 @@ export const TopologySvg: React.FC<Props> = ({
             <span className="inline-block h-0.5 w-3.5 border-t-2 border-dashed border-[#ea580c]" />
             {isEn ? "Loop" : "루프"}
           </span>
+          <div className="inline-flex items-center gap-1">
+            <button
+              type="button"
+              onClick={handleDownloadSvg}
+              aria-label={isEn ? `Download ${familyName} SVG diagram` : `${familyName} SVG 구조도 다운로드`}
+              className="min-h-[30px] rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2 py-0.5 text-3xs font-bold text-[var(--text)] hover:border-[var(--accent)]"
+            >
+              SVG ↓
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadPng}
+              aria-label={isEn ? `Download ${familyName} PNG diagram` : `${familyName} PNG 구조도 다운로드`}
+              className="min-h-[30px] rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2 py-0.5 text-3xs font-bold text-[var(--text)] hover:border-[var(--accent)]"
+            >
+              PNG ↓
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => setShowMobileSvg((v) => !v)}
@@ -194,6 +259,7 @@ export const TopologySvg: React.FC<Props> = ({
       {/* Desktop Always + Mobile Opt-In: Clean Scalable 2D Topology SVG (Zero Right-Edge Clipping on Desktop) */}
       <div className={`${showMobileSvg ? "block overflow-x-auto" : "hidden md:block"} pb-1`}>
         <svg
+          ref={svgRef}
           viewBox={`0 0 ${layout.totalW} ${layout.totalH}`}
           style={{
             width: "100%",

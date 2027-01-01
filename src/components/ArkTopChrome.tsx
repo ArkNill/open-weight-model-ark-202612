@@ -401,6 +401,15 @@ export const ArkTopChrome: React.FC<Props> = ({
       ? "Open section menu"
       : "섹션 메뉴 열기";
 
+  const hasWideBridge = siteBridgeLinks.length > 3;
+  const bridgeAriaLabel = hasWideBridge
+    ? isEn
+      ? "ArkNill portal switcher"
+      : "ArkNill 포털 이동"
+    : isEn
+      ? "ArkNill 3-site switcher"
+      : "ArkNill 3사이트 이동";
+
   return (
     <>
       {/* 0. Keyboard Skip Link (focuses <main tabIndex={-1}> without mutating hash router) */}
@@ -408,8 +417,12 @@ export const ArkTopChrome: React.FC<Props> = ({
         {isEn ? "Skip to main content" : "본문 바로가기"}
       </button>
 
-      {/* 1. Normal-Flow Row 1: App Switcher + 3-Site Public Web Bridge + Unified Utilities */}
-      <header className="border-b border-[var(--border)] bg-[var(--surface)]">
+      {/* 1. Normal-Flow Row 1: App Switcher + Public Web Bridge + Unified Utilities */}
+      <header
+        className={`border-b border-[var(--border)] bg-[var(--surface)]${
+          hasWideBridge ? " ark-chrome-bridge-wide" : ""
+        }`}
+      >
         <div className="ark-chrome-shell ark-chrome-pad flex min-h-[50px] items-center justify-between gap-2 py-1">
           {/* Left-Pinned 3-App Switcher (Identical order & x-coordinates across Ark / Atlas / X-Ray) */}
           <nav
@@ -447,9 +460,9 @@ export const ArkTopChrome: React.FC<Props> = ({
           {/* Page H1 preserved as sr-only for landmark/heading accessibility */}
           <h1 className="sr-only">{title}</h1>
 
-          {/* Center Slot: 3-Site Public Web Bridge (>=48em inline; <48em inside [⋯] menu; never adds a 3rd row) */}
+          {/* Center Slot: Public Web Bridge (>=52em for 3 links, >=62em for 5 portal links; below threshold inside [⋯] menu) */}
           <nav
-            aria-label={isEn ? "ArkNill 3-site switcher" : "ArkNill 3사이트 이동"}
+            aria-label={bridgeAriaLabel}
             className="ark-chrome-bridge-nav min-w-0 flex-1 items-center justify-center px-1"
           >
             <div className="inline-flex max-w-full items-center gap-0.5 overflow-hidden rounded-lg border border-[var(--border)]/80 bg-[var(--surface2)]/40 p-0.5 text-2xs font-semibold">
@@ -463,13 +476,13 @@ export const ArkTopChrome: React.FC<Props> = ({
                       e.preventDefault();
                     }
                   }}
-                  className={`ark-chrome-focus ark-chrome-bridge-link inline-flex min-h-[30px] min-w-0 items-center whitespace-nowrap rounded-md py-0.5 transition ${
+                  className={`ark-chrome-focus ark-chrome-bridge-link inline-flex min-h-[30px] shrink-0 items-center whitespace-nowrap rounded-md py-0.5 transition ${
                     site.current
                       ? "bg-[var(--accent-soft)] font-bold text-[var(--accent)]"
                       : "text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--text)]"
                   }`}
                 >
-                  <span className="truncate">{site.label}</span>
+                  <span>{site.label}</span>
                 </a>
               ))}
             </div>
@@ -493,8 +506,8 @@ export const ArkTopChrome: React.FC<Props> = ({
               appId={appId}
             />
 
-            {/* >=48em Direct Utilities */}
-            <div className="ark-chrome-mid-up items-center gap-1.5">
+            {/* >=52em (3 links) / >=62em (5 portal links) Direct Utilities */}
+            <div className="ark-chrome-row1-mid-up items-center gap-1.5">
               <div
                 role="group"
                 aria-label={isEn ? "Switch language (Korean / English)" : "언어 전환 (한국어 / English)"}
@@ -545,7 +558,7 @@ export const ArkTopChrome: React.FC<Props> = ({
               </button>
             </div>
 
-            {/* <48em Compact Overflow Button ([⋯]) */}
+            {/* Compact Overflow Button ([⋯]) below Row 1 inline bridge threshold */}
             <button
               ref={moreBtnRef}
               type="button"
@@ -564,7 +577,7 @@ export const ArkTopChrome: React.FC<Props> = ({
               aria-controls="ark-chrome-more-menu"
               aria-haspopup="dialog"
               aria-label={isEn ? "Sites, Language, Share, Theme" : "사이트 이동, 언어, 공유, 테마"}
-              className={`ark-chrome-focus ark-chrome-narrow-only ark-chrome-icon-btn items-center justify-center rounded-lg border text-sm font-extrabold transition ${
+              className={`ark-chrome-focus ark-chrome-row1-narrow-only ark-chrome-icon-btn items-center justify-center rounded-lg border text-sm font-extrabold transition ${
                 moreOpen
                   ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
                   : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--accent)] hover:bg-[var(--surface2)]"
@@ -725,7 +738,7 @@ export const ArkTopChrome: React.FC<Props> = ({
             }}
             className="z-50 w-56 max-w-[calc(100vw-16px)] space-y-2 overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 text-xs shadow-2xl"
           >
-            <nav aria-label={isEn ? "ArkNill 3-site switcher" : "ArkNill 3사이트 이동"}>
+            <nav aria-label={bridgeAriaLabel}>
               <div className="mb-1 text-3xs font-bold text-[var(--muted)]">
                 {isEn ? "Sites" : "연결 사이트"}
               </div>

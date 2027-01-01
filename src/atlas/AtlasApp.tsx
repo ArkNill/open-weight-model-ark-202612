@@ -43,6 +43,8 @@ import { useLocale } from "../i18n";
 import { MatrixSection, type MatrixSubMode } from "./MatrixSection";
 import { ModelsSection } from "./ModelsSection";
 import { OrgsSection } from "./OrgsSection";
+
+const StructureGraphSection = React.lazy(() => import("./StructureGraphSection"));
 import { PaperRow } from "./PaperRow";
 import { PapersSection } from "./PapersSection";
 import { RoadmapSection } from "./RoadmapSection";
@@ -776,6 +778,20 @@ export const AtlasApp: React.FC = () => {
         navigate({ tab: "papers", paperModelId: nextPaperModelId, modelSlug: nextSlug });
       },
     },
+    {
+      id: "graph",
+      label: isEn ? "Structure Graph" : "구조 탐색 그래프",
+      shortLabel: isEn ? "Graph" : "그래프",
+      compactLabel: isEn ? "Graph" : "그래프",
+      active: route.tab === "graph",
+      onSelect: () => {
+        const preferred =
+          route.modelSlug ||
+          (isModelScoped && selectedRow ? selectedRow.slug : undefined) ||
+          "qwen3-5-27b";
+        navigate({ tab: "graph", modelSlug: preferred });
+      },
+    },
   ];
 
   const atlasContextActions =
@@ -1356,6 +1372,7 @@ export const AtlasApp: React.FC = () => {
             taxFamilies={taxFamilies}
             locale={locale}
             baseUrl={baseUrl}
+            xrayBySlug={xrayBySlug}
             initialFamilyId={route.familyId}
             initialGroup={route.group}
             initialMechId={route.mechanismId}
@@ -1376,6 +1393,7 @@ export const AtlasApp: React.FC = () => {
             onSelectFamilyArch={(fid, slug) => selectFamily(fid, slug)}
             onOpenPaperGuide={(fid, slug) => navigate({ tab: "papers", paperModelId: fid, modelSlug: slug })}
             onSelectMechanism={(mid) => selectMechanism(mid)}
+            onOpenGraph={(slug) => navigate({ tab: "graph", modelSlug: slug })}
           />
         )}
 
@@ -1436,6 +1454,74 @@ export const AtlasApp: React.FC = () => {
             onSelectMechanism={(mid) => selectMechanism(mid)}
           />
         )}
+        {/* ================================================================= */}
+        {/* TAB 7: STRUCTURE SIMILARITY & VERIFIED LINEAGE GRAPH (#/graph)    */}
+        {/* ================================================================= */}
+        {route.tab === "graph" && (
+          <React.Suspense
+            fallback={
+              <div className="ark-card rounded-2xl p-8 text-center text-sm text-[var(--muted)]">
+                {isEn ? "Loading structure exploration graph..." : "구조 유사도·계보 그래프 불러오는 중..."}
+              </div>
+            }
+          >
+            <StructureGraphSection
+              atlas={atlas}
+              indexes={indexes}
+              allRows={arkData.allRows}
+              locale={locale}
+              baseUrl={baseUrl}
+              initialSlug={route.modelSlug}
+              onChangeSeedSlug={(slug) => navigate({ tab: "graph", modelSlug: slug })}
+              onSelectFamilyArch={(fid, slug) => selectFamily(fid, slug)}
+              onSelectMechanism={(mid) => selectMechanism(mid)}
+              onOpenPaper={(pid) => openPaperReader(pid)}
+            />
+          </React.Suspense>
+        )}
+
+        {/* Further Reading / Inspiration (External References Only — Zero Copied Diagrams or Text) */}
+        <footer
+          aria-label={isEn ? "Further Reading and Inspiration" : "참고 자료 · 영감"}
+          className="mt-8 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/70 p-4 text-xs text-[var(--muted)]"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-extrabold text-[var(--text)]">
+              {isEn ? "Further Reading & UX Inspiration" : "더 읽을거리 · 참고 레퍼런스 (Further Reading)"}
+            </span>
+            <span className="text-3xs">
+              {isEn
+                ? "All SVG diagrams, metrics, and code on this site are 100% original from primary public configs & papers."
+                : "본 사이트의 모든 SVG 도식·수치·코드는 1차 공개 config/논문 기반 100% 자체 제작입니다."}
+            </span>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-3 text-2xs">
+            <a
+              href="https://sebastianraschka.com/llm-architecture-gallery/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-[var(--accent)] hover:underline"
+            >
+              Sebastian Raschka — LLM Architecture Gallery ↗
+            </a>
+            <a
+              href="https://www.researchrabbit.ai/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-[var(--accent)] hover:underline"
+            >
+              ResearchRabbit — Citation Graph UX ↗
+            </a>
+            <a
+              href="https://huggingface.co/docs/transformers"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-[var(--accent)] hover:underline"
+            >
+              Hugging Face Transformers Docs ↗
+            </a>
+          </div>
+        </footer>
       </main>
     </div>
   );

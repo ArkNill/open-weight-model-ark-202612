@@ -1,18 +1,16 @@
 # Open-Weight Model Ark (2026-12)
 
-> Static archive & click-only PC workbench: 526 items (417 runnable; 70.64 TB, zero probing).
-License: MITNC-1.0 (https://arknill.github.io/open-weight-model-ark-202612/LICENSE.txt; upstream weights keep own licenses). Crawlers: https://arknill.github.io/open-weight-model-ark-202612/robots.txt (Anthropic disallowed).
+> Static archive & workbench: 526 items (417 runnable; 70.64 TB, click-only, zero probing).
+License: MITNC-1.0 (https://arknill.github.io/open-weight-model-ark-202612/LICENSE.txt). Robots: https://arknill.github.io/open-weight-model-ark-202612/robots.txt (Anthropic disallowed).
 
 ## Endpoints
-- Web: https://arknill.github.io/open-weight-model-ark-202612/ · Atlas(42f/102p): https://arknill.github.io/open-weight-model-ark-202612/atlas/ · X-Ray(129): https://arknill.github.io/open-weight-model-ark-202612/xray/
-- Repo: https://github.com/ArkNill/open-weight-model-ark-202612
-- Catalog JSONL(526): https://arknill.github.io/open-weight-model-ark-202612/data/llms-catalog.jsonl
-- X-Ray JSONL(129): https://arknill.github.io/open-weight-model-ark-202612/data/xray-summary.jsonl
-- X-Ray Index: https://arknill.github.io/open-weight-model-ark-202612/data/xray-index.json
-- Core Data(22e/42f/43hw): https://arknill.github.io/open-weight-model-ark-202612/data/catalog.json · https://arknill.github.io/open-weight-model-ark-202612/data/catalog-index.json · https://arknill.github.io/open-weight-model-ark-202612/data/taxonomy.json
-- Atlas/Bench(20)/Manifest: https://arknill.github.io/open-weight-model-ark-202612/data/arch-atlas.json · https://arknill.github.io/open-weight-model-ark-202612/data/community-benchmarks.json · https://arknill.github.io/open-weight-model-ark-202612/data/manifest.json
-- Schemas: https://arknill.github.io/open-weight-model-ark-202612/schemas/catalog.schema.json · https://arknill.github.io/open-weight-model-ark-202612/schemas/taxonomy.schema.json · https://arknill.github.io/open-weight-model-ark-202612/schemas/xray.schema.json
+- Apps: https://arknill.github.io/open-weight-model-ark-202612/ · https://arknill.github.io/open-weight-model-ark-202612/atlas/ · https://arknill.github.io/open-weight-model-ark-202612/xray/ · Repo: https://github.com/ArkNill/open-weight-model-ark-202612
+- LLM DB: https://arknill.github.io/open-weight-model-ark-202612/data/llms-delta.json · https://arknill.github.io/open-weight-model-ark-202612/data/llms-lookup.json
+- JSONL(526/129): https://arknill.github.io/open-weight-model-ark-202612/data/llms-catalog.jsonl · https://arknill.github.io/open-weight-model-ark-202612/data/xray-summary.jsonl
+- Graph/XRay: https://arknill.github.io/open-weight-model-ark-202612/data/structure-neighbors.v1.json · https://arknill.github.io/open-weight-model-ark-202612/data/xray-index.json
+- Core: https://arknill.github.io/open-weight-model-ark-202612/data/catalog.json · https://arknill.github.io/open-weight-model-ark-202612/data/catalog-index.json · https://arknill.github.io/open-weight-model-ark-202612/data/taxonomy.json
+- Atlas/Bench/Manifest: https://arknill.github.io/open-weight-model-ark-202612/data/arch-atlas.json · https://arknill.github.io/open-weight-model-ark-202612/data/community-benchmarks.json · https://arknill.github.io/open-weight-model-ark-202612/data/manifest.json
+- Schemas: https://arknill.github.io/open-weight-model-ark-202612/schemas/catalog.schema.json · https://arknill.github.io/open-weight-model-ark-202612/schemas/taxonomy.schema.json · https://arknill.github.io/open-weight-model-ark-202612/schemas/llms-db.schema.json
 
-## Key Fields
-- llms-catalog.jsonl: id, slug, sheet, model, mod, orig_gb, prec, lic, link_url, inf, released?
-- xray-summary.jsonl: slug, layers, experts, expertLayout, mixers, primaryQuant, routedExpertPct, memoryTableGb, upstreamLicense, isComplete, detailUrl
+## Usage
+- Poll llms-delta.json first; route slugs via llms-lookup.json; fetch JSONL or data/xray/{slug}.json.

@@ -1524,4 +1524,78 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
     const summariesDefault = buildBenchmarkedModelSummaries(parsed, allRows, null);
     expect(summariesDefault[0].count).toBeGreaterThanOrEqual(summariesDefault[1].count);
   });
+
+  it("verifies LLM Online DB incremental delta, compact lookup map, and 10 synced JSON Schemas", () => {
+    const llmsTxt = fs.readFileSync(path.join(APP_ROOT, "llms.txt"), "utf-8");
+    expect(Buffer.byteLength(llmsTxt, "utf-8")).toBeLessThan(2048);
+    expect(llmsTxt).toContain("llms-delta.json");
+    expect(llmsTxt).toContain("llms-lookup.json");
+    expect(llmsTxt).toContain("structure-neighbors.v1.json");
+
+    const delta = JSON.parse(
+      fs.readFileSync(path.join(APP_ROOT, "public/data/llms-delta.json"), "utf-8"),
+    ) as {
+      schemaVersion: string;
+      kind: string;
+      datasetSha256_12: string;
+      latestReleased: string;
+      counts: { totalItems: number; runnableItems: number; xrayDissected: number };
+      recent: { id: string; slug: string; released: string }[];
+      endpoints: { schemas: string[] };
+    };
+    expect(delta.schemaVersion).toBe("1.0.0");
+    expect(delta.kind).toBe("llms_delta");
+    expect(delta.datasetSha256_12).toMatch(/^[0-9a-f]{12}$/);
+    expect(delta.counts.totalItems).toBe(catalog.stats.totalItems);
+    expect(delta.counts.runnableItems).toBe(catalog.stats.runnableItems);
+    expect(delta.recent.length).toBeGreaterThan(0);
+    expect(delta.recent[0].released).toBe(delta.latestReleased);
+    expect(delta.endpoints.schemas.length).toBe(10);
+
+    const lookup = JSON.parse(
+      fs.readFileSync(path.join(APP_ROOT, "public/data/llms-lookup.json"), "utf-8"),
+    ) as {
+      kind: string;
+      datasetSha256_12: string;
+      columns: string[];
+      bySlug: Record<string, unknown[]>;
+      idToSlug: Record<string, string>;
+    };
+    expect(lookup.kind).toBe("llms_lookup");
+    expect(lookup.datasetSha256_12).toBe(delta.datasetSha256_12);
+    expect(Object.keys(lookup.bySlug).length).toBe(catalog.stats.totalItems);
+    expect(Object.keys(lookup.idToSlug).length).toBe(catalog.stats.totalItems);
+    // Single-record lookup routes River-1-Base cleanly to exact JSONL line and X-Ray flag
+    const r1Tuple = lookup.bySlug["river-ai-river-1-base-2-66t-a52-8b"];
+    expect(r1Tuple).toBeDefined();
+    expect(r1Tuple[0]).toBe("1_323");
+    expect(r1Tuple[1]).toBe("s1");
+    expect(r1Tuple[5]).toBe(1);
+    const jsonlLines = fs
+      .readFileSync(path.join(APP_ROOT, "public/data/llms-catalog.jsonl"), "utf-8")
+      .trim()
+      .split("\n");
+    const r1Jsonl = JSON.parse(jsonlLines[Number(r1Tuple[2]) - 1]) as { id: string; slug: string };
+    expect(r1Jsonl.id).toBe("1_323");
+    expect(r1Jsonl.slug).toBe("river-ai-river-1-base-2-66t-a52-8b");
+
+    // All 10 schemas match 1:1 between schemas/ and public/schemas/
+    const expectedSchemas = [
+      "catalog.schema.json",
+      "taxonomy.schema.json",
+      "community-benchmarks.schema.json",
+      "arch-atlas.schema.json",
+      "xray.schema.json",
+      "llms-catalog-record.schema.json",
+      "xray-summary-record.schema.json",
+      "manifest.schema.json",
+      "llms-db.schema.json",
+      "structure-neighbors.schema.json",
+    ];
+    for (const sname of expectedSchemas) {
+      const src = fs.readFileSync(path.join(APP_ROOT, "schemas", sname));
+      const pub = fs.readFileSync(path.join(APP_ROOT, "public/schemas", sname));
+      expect(src.equals(pub), `Schema mismatch for ${sname}`).toBe(true);
+    }
+  });
 });

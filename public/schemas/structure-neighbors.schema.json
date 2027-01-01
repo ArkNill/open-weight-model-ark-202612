@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arknill.github.io/open-weight-model-ark-202612/schemas/structure-neighbors.schema.json",
+  "title": "Open-Weight Model Ark — Structure Similarity & Verified Lineage Graph (v1)",
+  "description": "Strict separation between curated directed Verified Lineage (official primary sources only) and undirected Measured Structural Similarity (offline static tensor-shape/topology analysis).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "algorithmVersion", "generatedAt", "inputDigests", "stats", "nodes", "verifiedLineage", "measuredSimilarity"],
+  "properties": {
+    "schemaVersion": { "const": "1.0.0" },
+    "algorithmVersion": { "type": "string", "minLength": 1 },
+    "generatedAt": { "type": "string" },
+    "inputDigests": {
+      "type": "object",
+      "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{12}$" }
+    },
+    "stats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["totalNodes", "exactEligibleNodes", "exactPairs", "topologyPairs", "verifiedLineageEdges"],
+      "properties": {
+        "totalNodes": { "type": "integer", "minimum": 0 },
+        "exactEligibleNodes": { "type": "integer", "minimum": 0 },
+        "exactPairs": { "type": "integer", "minimum": 0 },
+        "topologyPairs": { "type": "integer", "minimum": 0 },
+        "verifiedLineageEdges": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "slug", "model", "family", "headerCoverage", "isComplete", "isHelper", "isMoe", "numLayers", "hiddenSize", "directPct", "exactEligible", "excludedReason", "mixers"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+          "model": { "type": "string", "minLength": 1 },
+          "family": { "type": ["string", "null"] },
+          "headerCoverage": { "type": "string", "enum": ["all_shards", "representative_shards", "config_only", "none"] },
+          "isComplete": { "type": "boolean" },
+          "isHelper": { "type": "boolean" },
+          "isMoe": { "type": "boolean" },
+          "numLayers": { "type": "integer", "minimum": 0 },
+          "hiddenSize": { "type": ["integer", "null"] },
+          "directPct": { "type": "number", "minimum": 0, "maximum": 100 },
+          "exactEligible": { "type": "boolean" },
+          "excludedReason": { "type": ["string", "null"] },
+          "mixers": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "verifiedLineage": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["edgeKind", "parentId", "childId", "parentSlug", "childSlug", "relation", "sourceUrl", "locator", "evidenceBasis", "checkedAt", "reviewStatus"],
+        "properties": {
+          "edgeKind": { "const": "verified_lineage" },
+          "parentId": { "type": "string", "minLength": 1 },
+          "childId": { "type": "string", "minLength": 1 },
+          "parentSlug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+          "childSlug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+          "relation": {
+            "type": "string",
+            "enum": [
+              "fine_tuned_from",
+              "continued_pretraining",
+              "quantized_from",
+              "merged_from",
+              "distilled_from",
+              "abliterated_from"
+            ]
+          },
+          "sourceUrl": { "type": "string", "pattern": "^https://" },
+          "locator": { "type": "string", "minLength": 1 },
+          "evidenceBasis": {
+            "type": "string",
+            "enum": ["official_declaration", "verified_checkpoint_lineage"]
+          },
+          "checkedAt": { "type": "string", "pattern": "^20[12][0-9]-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$" },
+          "reviewStatus": { "const": "verified" }
+        }
+      }
+    },
+    "measuredSimilarity": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["edgeKind", "aId", "bId", "aSlug", "bSlug", "scope", "score", "observedCoverage", "sharedSummary", "differences"],
+        "properties": {
+          "edgeKind": { "const": "measured_similarity" },
+          "aId": { "type": "string", "minLength": 1 },
+          "bId": { "type": "string", "minLength": 1 },
+          "aSlug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+          "bSlug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+          "scope": { "type": "string", "enum": ["exact_shape", "topology_dist"] },
+          "score": { "type": "number", "minimum": 0, "maximum": 1 },
+          "observedCoverage": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["aCoverage", "bCoverage", "aDirectPct", "bDirectPct"],
+            "properties": {
+              "aCoverage": { "type": "string", "enum": ["all_shards", "representative_shards"] },
+              "bCoverage": { "type": "string", "enum": ["all_shards", "representative_shards"] },
+              "aDirectPct": { "type": "number", "minimum": 0, "maximum": 100 },
+              "bDirectPct": { "type": "number", "minimum": 0, "maximum": 100 }
+            }
+          },
+          "sharedSummary": { "type": "string", "minLength": 1 },
+          "differences": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}

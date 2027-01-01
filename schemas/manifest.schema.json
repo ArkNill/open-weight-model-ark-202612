@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arknill.github.io/open-weight-model-ark-202612/schemas/manifest.schema.json",
+  "title": "Open-Weight Model Ark — Static Data Manifest",
+  "description": "Integrity manifest (exact byte lengths, gzip sizes, and SHA-256 prefixes) for public static files.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "generatedAt", "stats", "taxonomyCounts", "files"],
+  "properties": {
+    "schemaVersion": { "const": "3.0.0" },
+    "generatedAt": { "type": "string" },
+    "stats": {
+      "type": "object",
+      "required": ["totalItems", "runnableItems", "totalOrigGb"],
+      "properties": {
+        "totalItems": { "type": "integer", "minimum": 1 },
+        "runnableItems": { "type": "integer", "minimum": 1 },
+        "totalOrigGb": { "type": "number", "minimum": 0 }
+      }
+    },
+    "taxonomyCounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["engines", "specDecoders", "attentionKernels", "archFamilies", "roadmapTracks", "hwRoofline"],
+      "properties": {
+        "engines": { "type": "integer", "minimum": 1 },
+        "specDecoders": { "type": "integer", "minimum": 1 },
+        "attentionKernels": { "type": "integer", "minimum": 1 },
+        "archFamilies": { "type": "integer", "minimum": 1 },
+        "roadmapTracks": { "type": "integer", "minimum": 1 },
+        "hwRoofline": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "files": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["bytes", "sha256_12"],
+        "properties": {
+          "bytes": { "type": "integer", "minimum": 0 },
+          "sha256_12": { "type": "string", "pattern": "^[0-9a-f]{12}$" },
+          "gzipBytes": { "type": "integer", "minimum": 0 }
+        }
+      }
+    }
+  }
+}
