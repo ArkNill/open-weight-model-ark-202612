@@ -1,0 +1,104 @@
+<!doctype html>
+<html
+  lang="ko"
+  data-theme="dark"
+  data-font-scale="auto"
+  data-layout-width="auto"
+  data-density="standard"
+  data-font-face="system"
+  data-mono-font="system"
+>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    __ARK_CSP_META__
+    <title>2026-12 오픈웨이트 모델 레이어 · 전문가 해부도 (X-Ray) — 모델 방주</title>
+    <meta
+      name="description"
+      content="Hugging Face 공개 config.json·인덱스·safetensors 바이너리 헤더(전 샤드 또는 대표 샤드, 부분 실측 별도 표기)에서 추출한 오픈웨이트 AI 모델 레이어·MoE 전문가·혼합 정밀도 해부도 및 재양자화·오프로드 시뮬레이터"
+    />
+    <link rel="icon" type="image/svg+xml" href="__ARK_BASE__og/favicon-xray.svg" />
+    <link rel="canonical" href="__ARK_ABS_XRAY__" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Open-Weight Model Ark" />
+    <meta property="og:title" content="Open-Weight Model Layer &amp; Expert X-Ray (103 Safetensors Dissections)" />
+    <meta
+      property="og:description"
+      content="Real-weight layer, MoE expert, and mixed-precision anatomy extracted from public safetensors headers with surgery and re-quantization simulation."
+    />
+    <meta property="og:url" content="__ARK_ABS_XRAY__" />
+    <meta property="og:image" content="__ARK_ABS_BASE__og/og-xray.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Open-Weight Model Layer & Expert X-Ray — 103 safetensors dissections and surgery simulator" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Open-Weight Model Layer &amp; Expert X-Ray (103 Safetensors Dissections)" />
+    <meta
+      name="twitter:description"
+      content="Real-weight layer, MoE expert, and mixed-precision anatomy from public safetensors headers with surgery simulator."
+    />
+    <meta name="twitter:image" content="__ARK_ABS_BASE__og/og-xray.png" />
+    <link rel="alternate" type="text/plain" href="__ARK_BASE__llms.txt" title="LLMs Guide" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Dataset",
+        "name": "Open-Weight Model Layer & Expert X-Ray (2026-12)",
+        "alternateName": "2026-12 오픈웨이트 모델 레이어 · 전문가 해부도",
+        "description": "Layer-by-layer and MoE expert anatomy extracted from public Hugging Face config.json, safetensors index, and safetensors binary headers (full or representative shards with explicit partial-coverage indicators) — including mixed-precision maps, split vs fused expert layouts, re-quantization/offload/pruning calculators, and compact LLM-ready JSONL summaries.",
+        "url": "__ARK_ABS_XRAY__",
+        "version": "1.0.0",
+        "inLanguage": ["ko", "en"],
+        "license": "__ARK_ABS_BASE__LICENSE.txt",
+        "isAccessibleForFree": true,
+        "creator": {
+          "@type": "Person",
+          "name": "ArkNill",
+          "url": "https://github.com/ArkNill"
+        },
+        "distribution": [
+          {
+            "@type": "DataDownload",
+            "name": "Model Layer & Expert X-Ray Index JSON",
+            "encodingFormat": "application/json",
+            "contentUrl": "__ARK_ABS_BASE__data/xray-index.json"
+          },
+          {
+            "@type": "DataDownload",
+            "name": "Model Layer & Expert X-Ray Compact JSONL (LLM/Agent Feed)",
+            "encodingFormat": "application/x-ndjson",
+            "contentUrl": "__ARK_ABS_BASE__data/xray-summary.jsonl"
+          },
+          {
+            "@type": "DataDownload",
+            "name": "X-Ray JSON Schema",
+            "encodingFormat": "application/schema+json",
+            "contentUrl": "__ARK_ABS_BASE__schemas/xray.schema.json"
+          }
+        ]
+      }
+    </script>
+    <script src="/boot.js" data-app="xray" data-base="__ARK_BASE__"></script>
+  </head>
+  <body class="bg-[var(--bg)] text-[var(--text)] antialiased">
+    <noscript>
+      <main class="ark-noscript">
+        <h1>Open-Weight Model Layer &amp; Expert X-Ray (2026-12)</h1>
+        <p>
+          Real-weight layer-by-layer and MoE expert anatomy extracted directly from public Hugging Face config.json and safetensors headers.
+          JavaScript is required for the interactive X-Ray UI; machine-readable datasets are directly accessible below:
+        </p>
+        <ul>
+          <li><a href="__ARK_BASE__">Open-Weight Model Ark (Main Workbench)</a></li>
+          <li><a href="__ARK_ATLAS_PATH__">Open-Weight Architecture &amp; Papers Atlas</a></li>
+          <li><a href="__ARK_BASE__data/xray-index.json">data/xray-index.json (Model X-Ray Index)</a></li>
+          <li><a href="__ARK_BASE__data/xray-summary.jsonl">data/xray-summary.jsonl (Compact LLM/Agent Feed)</a></li>
+          <li><a href="__ARK_BASE__schemas/xray.schema.json">schemas/xray.schema.json</a></li>
+          <li><a href="__ARK_BASE__llms.txt">llms.txt (LLM / Agent Index)</a></li>
+        </ul>
+      </main>
+    </noscript>
+    <div id="root"></div>
+    <script type="module" src="/src/xray/main.tsx"></script>
+  </body>
+</html>

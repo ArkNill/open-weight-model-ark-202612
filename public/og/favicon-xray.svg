@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="72 72 456 456">
+  <defs>
+    <linearGradient id="tileBgX" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#271E17"/>
+      <stop offset="100%" stop-color="#12101A"/>
+    </linearGradient>
+    <linearGradient id="tileRimX" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDE68A" stop-opacity="0.55"/>
+      <stop offset="45%" stop-color="#F59E0B" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#92400E" stop-opacity="0.18"/>
+    </linearGradient>
+    <radialGradient id="tileGlowX" cx="56%" cy="50%" r="60%">
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="layerDim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#475569"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+    <linearGradient id="layerTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#94A3B8"/>
+    </linearGradient>
+    <linearGradient id="layerHot" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF3C7"/>
+      <stop offset="50%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#EA580C"/>
+    </linearGradient>
+  </defs>
+
+    <rect x="76" y="76" width="448" height="448" rx="104" fill="url(#tileBgX)" stroke="url(#tileRimX)" stroke-width="3.5"/>
+    <rect x="78" y="78" width="444" height="444" rx="102" fill="url(#tileGlowX)"/>
+
+  <!-- Bottom Layer (Centered-Left, calm slate) -->
+  <path d="M 262 326 Q 274 320 286 326 L 388 378 Q 400 384 388 390 L 286 442 Q 274 448 262 442 L 160 390 Q 148 384 160 378 Z"
+        fill="url(#layerDim)" stroke="#64748B" stroke-width="3"/>
+
+  <!-- Middle Layer (Slid Out to Right & Illuminated in Warm Amber — Dissected!) -->
+  <g>
+    <path d="M 314 238 Q 326 232 338 238 L 444 292 Q 456 298 444 304 L 338 358 Q 326 364 314 358 L 208 304 Q 196 298 208 292 Z"
+          fill="url(#layerHot)"/>
+    <!-- Crisp Isometric Tensor Grid (2x2 clean tiles on the extracted amber slice) -->
+    <g opacity="0.94">
+      <path d="M 326 266 L 354 280 L 326 294 L 298 280 Z" fill="#FFFBEB"/>
+      <path d="M 362 284 L 390 298 L 362 312 L 334 298 Z" fill="#FEF3C7" opacity="0.72"/>
+      <path d="M 290 284 L 318 298 L 290 312 L 262 298 Z" fill="#FEF3C7" opacity="0.72"/>
+      <path d="M 326 302 L 354 316 L 326 330 L 298 316 Z" fill="#7C2D12" opacity="0.34"/>
+    </g>
+  </g>
+
+  <!-- Top Layer (Centered-Left, clean light frosted slab) -->
+  <g>
+    <path d="M 262 152 Q 274 146 286 152 L 388 204 Q 400 210 388 216 L 286 268 Q 274 274 262 268 L 160 216 Q 148 210 160 204 Z"
+          fill="url(#layerTop)"/>
+  </g>
+</svg>

@@ -1,0 +1,699 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--ark-font-sans);
+  --font-mono: var(--ark-font-mono);
+  --text-3xs: calc(0.75rem + var(--ark-font-add) * 0.6);
+  --text-3xs--line-height: 1.45;
+  --text-2xs: calc(0.8125rem + var(--ark-font-add) * 0.7);
+  --text-2xs--line-height: 1.5;
+  --text-xs: calc(0.84375rem + var(--ark-font-add) * 0.8);
+  --text-xs--line-height: 1.52;
+  --text-sm: calc(0.9375rem + var(--ark-font-add) * 0.9);
+  --text-sm--line-height: 1.58;
+  --text-base: calc(1rem + var(--ark-font-add));
+  --text-base--line-height: 1.65;
+  --text-lg: calc(1.1875rem + var(--ark-font-add) * 1.05);
+  --text-lg--line-height: 1.45;
+  --text-xl: calc(1.375rem + var(--ark-font-add) * 1.15);
+  --text-xl--line-height: 1.35;
+  --text-2xl: calc(1.625rem + var(--ark-font-add) * 1.25);
+  --text-2xl--line-height: 1.28;
+  --text-3xl: calc(1.875rem + var(--ark-font-add) * 1.3);
+  --text-3xl--line-height: 1.22;
+}
+
+:root {
+  /* Display & typography tokens (root html stays 16px so layout spacing/breakpoints never drift) */
+  --ark-font-add: 0.125rem;
+  --ark-limit: 80rem;
+  --ark-cell-y: 0.625rem;
+  --dock-h: 48px;
+  --dock-gap: 8px;
+  --content-top: calc(var(--dock-h) + var(--dock-gap));
+  --ark-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  --ark-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+
+  /* Light palette (clear figure-ground surface step + WCAG >=4.5:1 verified text) */
+  --bg: #eef2f7;
+  --surface: #ffffff;
+  --surface2: #f4f7fb;
+  --border: #d4dde8;
+  --text: #0f172a;
+  --muted: #475569;
+  --accent: #1d4ed8;
+  --on-accent: #ffffff;
+  --accent-soft: #eff6ff;
+  --ok: #15803d;
+  --warn: #b45309;
+  --err: #b91c1c;
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.03);
+
+  /* Semantic badge tokens (Light >= 4.86:1 on both --surface and --surface2) */
+  --b-ok-bg: rgba(22, 163, 74, 0.14);
+  --b-ok-fg: #166534;
+  --b-nat-bg: rgba(37, 99, 235, 0.14);
+  --b-nat-fg: #1e40af;
+  --b-warn-bg: rgba(217, 119, 6, 0.16);
+  --b-warn-fg: #92400e;
+  --b-err-bg: rgba(220, 38, 38, 0.14);
+  --b-err-fg: #991b1b;
+  --b-custom-bg: rgba(139, 92, 246, 0.14);
+  --b-custom-fg: #5b21b6;
+  --b-audio-bg: rgba(6, 182, 212, 0.14);
+  --b-audio-fg: #155e75;
+  --b-img-bg: rgba(236, 72, 153, 0.14);
+  --b-img-fg: #9d174d;
+  --b-3d-bg: rgba(20, 184, 166, 0.14);
+  --b-3d-fg: #115e59;
+  --b-sci-bg: rgba(249, 115, 22, 0.14);
+  --b-sci-fg: #9a3412;
+  --b-data-bg: rgba(100, 116, 139, 0.14);
+  --b-data-fg: #334155;
+
+  /* Custom slim scrollbar tokens (Light) */
+  color-scheme: light;
+  --sb-thumb: rgba(100, 116, 139, 0.34);
+  --sb-thumb-hover: rgba(71, 85, 105, 0.58);
+  --sb-thumb-active: rgba(29, 78, 216, 0.68);
+  --sb-track: transparent;
+}
+
+[data-theme="dark"] {
+  --bg: #070c17;
+  --surface: #111927;
+  --surface2: #1a2538;
+  --border: #2a3a52;
+  --text: #f1f5f9;
+  --muted: #9aa9be;
+  --accent: #60a5fa;
+  --on-accent: #0b1120;
+  --accent-soft: #172554;
+  --ok: #4ade80;
+  --warn: #fbbf24;
+  --err: #f87171;
+  --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+
+  /* Semantic badge tokens (Dark >= 5.18:1 on both --surface and --surface2) */
+  --b-ok-bg: rgba(22, 163, 74, 0.18);
+  --b-ok-fg: #4ade80;
+  --b-nat-bg: rgba(37, 99, 235, 0.20);
+  --b-nat-fg: #93c5fd;
+  --b-warn-bg: rgba(217, 119, 6, 0.20);
+  --b-warn-fg: #fbbf24;
+  --b-err-bg: rgba(220, 38, 38, 0.20);
+  --b-err-fg: #fecaca;
+  --b-custom-bg: rgba(139, 92, 246, 0.20);
+  --b-custom-fg: #c4b5fd;
+  --b-audio-bg: rgba(6, 182, 212, 0.20);
+  --b-audio-fg: #67e8f9;
+  --b-img-bg: rgba(236, 72, 153, 0.20);
+  --b-img-fg: #fbcfe8;
+  --b-3d-bg: rgba(20, 184, 166, 0.20);
+  --b-3d-fg: #5eead4;
+  --b-sci-bg: rgba(249, 115, 22, 0.20);
+  --b-sci-fg: #fed7aa;
+  --b-data-bg: rgba(100, 116, 139, 0.22);
+  --b-data-fg: #cbd5e1;
+
+  /* Custom slim scrollbar tokens (Dark) */
+  color-scheme: dark;
+  --sb-thumb: rgba(148, 163, 184, 0.26);
+  --sb-thumb-hover: rgba(148, 163, 184, 0.5);
+  --sb-thumb-active: rgba(96, 165, 250, 0.72);
+  --sb-track: transparent;
+}
+
+/* Display preference data-attribute overrides
+ * Default "auto" adds +2px typography offset on desktop (+1.5px mobile, +3px QHD/4K) via pure CSS @media (0 JS probing)
+ */
+:root,
+:root[data-font-scale="auto"] {
+  --ark-font-add: 0.09375rem; /* +1.5px (<640px mobile) */
+}
+@media (min-width: 40rem) {
+  :root[data-font-scale="auto"],
+  :root:not([data-font-scale]) {
+    --ark-font-add: 0.125rem; /* +2px (640px+ laptop / FHD) */
+  }
+}
+@media (min-width: 140rem) {
+  :root[data-font-scale="auto"],
+  :root:not([data-font-scale]) {
+    --ark-font-add: 0.1875rem; /* +3px (2240px+ QHD / 4K / UW) */
+  }
+}
+:root[data-font-scale="base"] {
+  --ark-font-add: 0rem; /* +0px */
+}
+:root[data-font-scale="lg"] {
+  --ark-font-add: 0.1875rem; /* +3px */
+}
+:root[data-font-scale="xl"] {
+  --ark-font-add: 0.25rem; /* +4px */
+}
+
+[data-layout-width="focused"] {
+  --ark-limit: 80rem;
+}
+[data-layout-width="auto"] {
+  --ark-limit: 112rem;
+}
+[data-layout-width="wide"] {
+  --ark-limit: min(96vw, 138rem);
+}
+
+[data-density="compact"] {
+  --ark-cell-y: 0.35rem;
+}
+
+[data-font-face="pretendard"] {
+  --ark-font-sans: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+
+[data-mono-font="jetbrains"] {
+  --ark-font-mono: "JetBrains Mono Variable", "D2Coding", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+pre code {
+  font-family: inherit;
+  font-variant-ligatures: none;
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --border: #64748b;
+    --muted: #334155;
+    --sb-thumb: rgba(51, 65, 85, 0.58);
+    --sb-thumb-hover: rgba(15, 23, 42, 0.78);
+  }
+  [data-theme="dark"] {
+    --border: #64748b;
+    --muted: #cbd5e1;
+    --sb-thumb: rgba(203, 213, 225, 0.48);
+    --sb-thumb-hover: rgba(241, 245, 249, 0.75);
+  }
+}
+
+/* Custom floating pill scrollbars across Model Ark & /atlas/ (zero default OS chrome)
+ * WebKit/Chromium uses ::-webkit-scrollbar; Firefox falls back cleanly via @supports not selector(...)
+ */
+html {
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+html::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--sb-track);
+}
+
+html::-webkit-scrollbar-track {
+  background: var(--bg);
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--sb-thumb);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+  transition: background-color 0.15s ease;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--sb-thumb-hover);
+}
+
+*::-webkit-scrollbar-thumb:active {
+  background-color: var(--sb-thumb-active);
+}
+
+/* Always-dark code blocks (e.g. CLI snippets in light theme) keep dark-surface scrollbar thumb */
+pre.bg-slate-950,
+.bg-slate-950 {
+  --sb-thumb: rgba(148, 163, 184, 0.34);
+  --sb-thumb-hover: rgba(148, 163, 184, 0.62);
+  --sb-thumb-active: rgba(96, 165, 250, 0.8);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--sb-thumb) var(--sb-track);
+  }
+
+  html {
+    scrollbar-color: var(--sb-thumb) var(--bg);
+  }
+}
+
+html,
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--ark-font-sans);
+  margin: 0;
+  min-height: 100vh;
+  scroll-padding-top: var(--content-top);
+}
+
+@media (max-height: 420px) {
+  :root {
+    --dock-h: 0px;
+    --dock-gap: 8px;
+  }
+  .ark-sticky-dock {
+    position: static !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@layer components {
+  .ark-shell {
+    width: 100%;
+    max-width: var(--ark-limit);
+    margin-inline: auto;
+  }
+
+  /* Unified 3-App Top Chrome Shell (fixed 112rem max width, 0px horizontal shift across Ark / Atlas / X-Ray) */
+  .ark-chrome-shell {
+    width: 100%;
+    max-width: 112rem;
+    margin-inline: auto;
+    container: chrome / inline-size;
+    font-size: calc(1rem + var(--ark-font-add));
+  }
+
+  .ark-chrome-pad {
+    padding-inline: 0.5rem;
+  }
+
+  .ark-chrome-narrow-only {
+    display: inline-flex;
+  }
+  .ark-chrome-mid-up {
+    display: none;
+  }
+  .ark-chrome-mid-only {
+    display: none;
+  }
+  .ark-chrome-wide-only {
+    display: none;
+  }
+  .ark-chrome-bridge-nav {
+    display: none;
+  }
+  .ark-chrome-title-slot {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border-width: 0;
+  }
+
+  .ark-chrome-app-nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 15rem;
+  }
+
+  .ark-chrome-app-link {
+    min-height: 44px;
+    padding-inline: 0.25rem;
+  }
+
+  .ark-chrome-icon-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline: 0.5rem;
+  }
+
+  .ark-chrome-dock-btn {
+    min-height: 44px;
+  }
+
+  @container chrome (min-width: 48em) {
+    .ark-chrome-pad {
+      padding-inline: 1rem;
+    }
+    .ark-chrome-narrow-only {
+      display: none;
+    }
+    .ark-chrome-mid-up {
+      display: inline-flex;
+    }
+    .ark-chrome-mid-only {
+      display: inline-flex;
+    }
+    .ark-chrome-bridge-nav {
+      display: flex;
+    }
+    .ark-chrome-bridge-link {
+      padding-inline: 0.25rem;
+      font-size: 0.6875rem;
+    }
+    .ark-chrome-app-nav {
+      flex: 0 0 auto;
+      width: 15rem;
+    }
+    .ark-chrome-app-link {
+      min-height: 36px;
+      padding-inline: 0.5rem;
+    }
+    .ark-chrome-icon-btn {
+      min-width: auto;
+      min-height: 36px;
+      padding-inline: 0.625rem;
+    }
+    .ark-chrome-dock-btn {
+      min-height: 34px;
+    }
+  }
+
+  @container chrome (min-width: 56em) {
+    .ark-chrome-bridge-link {
+      padding-inline: 0.5rem;
+      font-size: 0.75rem;
+    }
+  }
+
+  @container chrome (min-width: 68em) {
+    .ark-chrome-mid-only {
+      display: none;
+    }
+    .ark-chrome-wide-only {
+      display: inline-flex;
+    }
+    .ark-chrome-title-slot {
+      position: static;
+      width: auto;
+      height: auto;
+      padding: 0;
+      margin: 0;
+      overflow: hidden;
+      clip: auto;
+      white-space: nowrap;
+      border-width: 0;
+      display: block;
+    }
+  }
+
+  /* Dense 2-row docks (Model Ark: 6 tabs + 4 actions) keep mid labels until 78em and Ctrl+K until 84em */
+  .ark-dock-xwide .ark-chrome-mid-only,
+  .ark-dock-xwide .ark-chrome-wide-only,
+  .ark-dock-xwide .ark-chrome-kbd-only {
+    display: none;
+  }
+  @container chrome (min-width: 48em) {
+    .ark-dock-xwide .ark-chrome-mid-only {
+      display: inline-flex;
+    }
+  }
+  @container chrome (min-width: 78em) {
+    .ark-dock-xwide .ark-chrome-mid-only {
+      display: none;
+    }
+    .ark-dock-xwide .ark-chrome-wide-only {
+      display: inline-flex;
+    }
+  }
+  @container chrome (min-width: 84em) {
+    .ark-dock-xwide .ark-chrome-kbd-only {
+      display: inline-flex;
+    }
+  }
+
+  .ark-chrome-focus:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  .ark-skip-link {
+    position: fixed;
+    top: -100px;
+    left: 0.5rem;
+    z-index: 60;
+    border-radius: 0.5rem;
+    border: 2px solid var(--accent);
+    background-color: var(--surface);
+    color: var(--text);
+    padding: 0.5rem 0.875rem;
+    font-size: 0.8125rem;
+    font-weight: 800;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  }
+  .ark-skip-link:focus,
+  .ark-skip-link:focus-visible {
+    top: 0.5rem;
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .ark-card {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: var(--card-shadow);
+  }
+
+  .ark-reading {
+    max-width: 66ch;
+    line-height: 1.72;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+
+  .ark-dock {
+    container: dock / inline-size;
+    font-size: calc(1rem + var(--ark-font-add));
+  }
+
+  .ark-dock-compact {
+    display: block;
+  }
+  .ark-dock-full {
+    display: none;
+  }
+
+  @container dock (min-width: 58em) {
+    .ark-dock-compact {
+      display: none;
+    }
+    .ark-dock-full {
+      display: block;
+    }
+  }
+
+  .ark-catalog-scope {
+    container: catalog / inline-size;
+    font-size: calc(1rem + var(--ark-font-add));
+  }
+
+  .ark-cat-note {
+    max-width: 22rem;
+  }
+
+  @container catalog (min-width: 84em) {
+    .ark-cat-note {
+      max-width: 36rem;
+    }
+  }
+
+  .ark-cat-summary-auto {
+    display: block;
+  }
+  .ark-cat-table-auto {
+    display: none;
+  }
+
+  @container catalog (min-width: 56em) {
+    .ark-cat-summary-auto {
+      display: none;
+    }
+    .ark-cat-table-auto {
+      display: block;
+    }
+  }
+
+  /* Double safety against horizontal scroll clipping on inline expanded catalog detail */
+  .ark-cat-inline-inner {
+    position: sticky;
+    left: 0;
+    max-width: calc(100cqi - 1.5rem);
+  }
+
+  /* v3.3 Ultrawide Sticky Detail Panel: strictly opt-in for wide/auto >= 96em (~1536px+); 0% effect on focused/<=1280px */
+  .ark-cat-side-panel {
+    display: none;
+  }
+
+  @container catalog (min-width: 1500px) {
+    :root[data-layout-width="auto"] .ark-cat-split,
+    :root[data-layout-width="wide"] .ark-cat-split {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 25rem;
+      gap: 0.875rem;
+      align-items: start;
+    }
+
+    :root[data-layout-width="auto"] .ark-cat-side-panel,
+    :root[data-layout-width="wide"] .ark-cat-side-panel {
+      display: block;
+      position: sticky;
+      top: var(--content-top);
+      max-height: calc(100dvh - var(--content-top) - 1rem);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+
+    :root[data-layout-width="auto"] .ark-cat-inline-exp,
+    :root[data-layout-width="wide"] .ark-cat-inline-exp {
+      display: none;
+    }
+
+    :root[data-layout-width="auto"] .ark-cat-note,
+    :root[data-layout-width="wide"] .ark-cat-note {
+      max-width: 26rem;
+    }
+  }
+
+  /* v3.4 RecommenderView Ultrawide Sticky Detail Panel: strictly opt-in for wide/auto >= 1500px; 0% effect on focused/<=1280px */
+  .ark-rec-scope {
+    container: rec / inline-size;
+    font-size: calc(1rem + var(--ark-font-add));
+  }
+
+  .ark-rec-side-panel {
+    display: none;
+  }
+
+  .ark-rec-side-cue {
+    display: none;
+  }
+
+  :root[data-layout-width="auto"] .ark-rec-split,
+  :root[data-layout-width="wide"] .ark-rec-split {
+    display: block;
+  }
+
+  @container rec (min-width: 1500px) {
+    :root[data-layout-width="auto"] .ark-rec-split,
+    :root[data-layout-width="wide"] .ark-rec-split {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 25rem;
+      gap: 0.875rem;
+      align-items: start;
+    }
+
+    :root[data-layout-width="auto"] .ark-rec-side-panel,
+    :root[data-layout-width="wide"] .ark-rec-side-panel {
+      display: block;
+      position: sticky;
+      top: var(--content-top);
+      max-height: calc(100dvh - var(--content-top) - 1rem);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+
+    :root[data-layout-width="auto"] .ark-rec-side-cue,
+    :root[data-layout-width="wide"] .ark-rec-side-cue {
+      display: inline-flex;
+    }
+
+    :root[data-layout-width="auto"] .ark-rec-inline-exp,
+    :root[data-layout-width="wide"] .ark-rec-inline-exp {
+      display: none;
+    }
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .nvme-hatch {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      rgba(239, 68, 68, 0.85),
+      rgba(239, 68, 68, 0.85) 5px,
+      rgba(185, 28, 28, 0.45) 5px,
+      rgba(185, 28, 28, 0.45) 10px
+    );
+  }
+
+  /* Semantic badge classes shared with core engine cls tokens */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 9999px;
+    font-size: calc(0.72rem + var(--ark-font-add) * 0.85);
+    line-height: 1.35;
+    font-weight: 700;
+    white-space: nowrap;
+    max-width: 100%;
+  }
+
+  .badge-wrap {
+    white-space: normal;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+
+  .b-ok { background: var(--b-ok-bg); color: var(--b-ok-fg); }
+  .b-bf16 { background: var(--b-data-bg); color: var(--b-data-fg); }
+  .b-nat, .b-text { background: var(--b-nat-bg); color: var(--b-nat-fg); }
+  .b-warn, .b-priv { background: var(--b-warn-bg); color: var(--b-warn-fg); }
+  .b-err { background: var(--b-err-bg); color: var(--b-err-fg); }
+  .b-custom, .b-mm { background: var(--b-custom-bg); color: var(--b-custom-fg); }
+  .b-audio { background: var(--b-audio-bg); color: var(--b-audio-fg); }
+  .b-img { background: var(--b-img-bg); color: var(--b-img-fg); }
+  .b-3d { background: var(--b-3d-bg); color: var(--b-3d-fg); }
+  .b-sci { background: var(--b-sci-bg); color: var(--b-sci-fg); }
+  .b-data { background: var(--b-data-bg); color: var(--b-data-fg); }
+}
+
+/* Compact density override for data cells only (preserves font size, button targets, and empty-state colSpan padding) */
+[data-density="compact"] .ark-table :is(th, td):not([colspan]) {
+  padding-top: var(--ark-cell-y);
+  padding-bottom: var(--ark-cell-y);
+}
+
+.ark-noscript {
+  max-width: 52rem;
+  margin: 2rem auto;
+  padding: 1.25rem;
+  font-family: system-ui, sans-serif;
+  line-height: 1.6;
+}

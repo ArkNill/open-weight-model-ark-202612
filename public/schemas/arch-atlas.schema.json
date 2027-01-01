@@ -1,0 +1,222 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arknill.github.io/open-weight-model-ark-202612/schemas/arch-atlas.schema.json",
+  "title": "Open-Weight Model Ark — Architecture & Papers Atlas v1",
+  "type": "object",
+  "required": ["schemaVersion", "generatedAt", "papers", "mechanisms", "families"],
+  "properties": {
+    "schemaVersion": { "type": "string", "const": "1.0.0" },
+    "generatedAt": { "type": "string", "minLength": 1 },
+    "papers": {
+      "type": "array",
+      "minItems": 20,
+      "items": { "$ref": "#/$defs/atlasPaper" }
+    },
+    "mechanisms": {
+      "type": "array",
+      "minItems": 10,
+      "items": { "$ref": "#/$defs/atlasMechanism" }
+    },
+    "families": {
+      "type": "array",
+      "minItems": 41,
+      "items": { "$ref": "#/$defs/atlasFamily" }
+    }
+  },
+  "$defs": {
+    "categoryId": {
+      "type": "string",
+      "enum": [
+        "attention",
+        "linear_ssm",
+        "moe_memory",
+        "depth_residual",
+        "decoding",
+        "multimodal"
+      ]
+    },
+    "paperKind": {
+      "type": "string",
+      "enum": ["foundational", "model_report", "kernel_system", "analysis"]
+    },
+    "nodeKind": {
+      "type": "string",
+      "enum": ["input", "memory", "mixer", "attn", "residual", "moe", "dense", "head"]
+    },
+    "atlasPaper": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "shortTitle",
+        "year",
+        "org",
+        "kind",
+        "category",
+        "url",
+        "summaryKo",
+        "summaryEn",
+        "keyInsightKo",
+        "keyInsightEn"
+      ],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+        "title": { "type": "string", "minLength": 1 },
+        "shortTitle": { "type": "string", "minLength": 1 },
+        "year": { "type": "integer", "minimum": 2015, "maximum": 2030 },
+        "month": { "type": "integer", "minimum": 1, "maximum": 12 },
+        "org": { "type": "string", "minLength": 1 },
+        "kind": { "$ref": "#/$defs/paperKind" },
+        "category": { "$ref": "#/$defs/categoryId" },
+        "arxivId": { "type": "string", "pattern": "^[0-9]{4}\\.[0-9]{4,5}$" },
+        "url": { "type": "string", "pattern": "^https://" },
+        "codeUrl": { "type": "string", "pattern": "^https://" },
+        "summaryKo": { "type": "string", "minLength": 1 },
+        "summaryEn": { "type": "string", "minLength": 1 },
+        "keyInsightKo": { "type": "string", "minLength": 1 },
+        "keyInsightEn": { "type": "string", "minLength": 1 }
+      }
+    },
+    "atlasMechanism": {
+      "type": "object",
+      "required": [
+        "id",
+        "nameKo",
+        "nameEn",
+        "shortLabel",
+        "category",
+        "complexity",
+        "summaryKo",
+        "summaryEn",
+        "whyAdoptedKo",
+        "whyAdoptedEn",
+        "paperIds"
+      ],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+        "nameKo": { "type": "string", "minLength": 1 },
+        "nameEn": { "type": "string", "minLength": 1 },
+        "shortLabel": { "type": "string", "minLength": 1 },
+        "category": { "$ref": "#/$defs/categoryId" },
+        "complexity": { "type": "string", "minLength": 1 },
+        "summaryKo": { "type": "string", "minLength": 1 },
+        "summaryEn": { "type": "string", "minLength": 1 },
+        "whyAdoptedKo": { "type": "string", "minLength": 1 },
+        "whyAdoptedEn": { "type": "string", "minLength": 1 },
+        "paperIds": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "diagramNode": {
+      "type": "object",
+      "required": ["id", "kind", "col", "row", "labelKo", "labelEn", "subKo", "subEn", "badge"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+        "kind": { "$ref": "#/$defs/nodeKind" },
+        "col": { "type": "integer", "minimum": 0, "maximum": 5 },
+        "row": { "type": "integer", "minimum": 0, "maximum": 2 },
+        "spanCols": { "type": "integer", "minimum": 1, "maximum": 3 },
+        "spanRows": { "type": "integer", "minimum": 1, "maximum": 2 },
+        "labelKo": { "type": "string", "minLength": 1 },
+        "labelEn": { "type": "string", "minLength": 1 },
+        "subKo": { "type": "string" },
+        "subEn": { "type": "string" },
+        "badge": { "type": "string", "minLength": 1 },
+        "mechanismId": { "type": "string", "minLength": 1 },
+        "paperIds": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "loopBadge": { "type": "string" }
+      }
+    },
+    "diagramEdge": {
+      "type": "object",
+      "required": ["from", "to"],
+      "properties": {
+        "from": { "type": "string", "minLength": 1 },
+        "to": { "type": "string", "minLength": 1 },
+        "label": { "type": "string" },
+        "style": { "type": "string", "enum": ["solid", "dashed", "accent", "loop"] }
+      }
+    },
+    "atlasFamily": {
+      "type": "object",
+      "required": [
+        "familyId",
+        "tier",
+        "group",
+        "headlineKo",
+        "headlineEn",
+        "mechanismIds",
+        "paperIds",
+        "specs",
+        "diagram",
+        "adoptionNotesKo",
+        "adoptionNotesEn",
+        "relatedFamilyIds"
+      ],
+      "properties": {
+        "familyId": { "type": "string", "minLength": 1 },
+        "tier": { "type": "string", "enum": ["flagship", "domain"] },
+        "group": {
+          "type": "string",
+          "enum": ["hybrid_linear", "mla_sparse", "swa_global", "frontier_alt", "media_audio", "frontier_science"]
+        },
+        "headlineKo": { "type": "string", "minLength": 1 },
+        "headlineEn": { "type": "string", "minLength": 1 },
+        "mechanismIds": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "partialMechanismIds": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "paperIds": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "specs": {
+          "type": "object",
+          "required": ["attnPattern", "ffnPattern", "kvTrait", "posEncoding"],
+          "properties": {
+            "attnPattern": { "type": "string", "minLength": 1 },
+            "ffnPattern": { "type": "string", "minLength": 1 },
+            "kvTrait": { "type": "string", "minLength": 1 },
+            "posEncoding": { "type": "string", "minLength": 1 }
+          }
+        },
+        "diagram": {
+          "type": "object",
+          "required": ["captionKo", "captionEn", "nodes", "edges"],
+          "properties": {
+            "captionKo": { "type": "string", "minLength": 1 },
+            "captionEn": { "type": "string", "minLength": 1 },
+            "nodes": {
+              "type": "array",
+              "minItems": 3,
+              "items": { "$ref": "#/$defs/diagramNode" }
+            },
+            "edges": {
+              "type": "array",
+              "minItems": 2,
+              "items": { "$ref": "#/$defs/diagramEdge" }
+            }
+          }
+        },
+        "adoptionNotesKo": { "type": "string", "minLength": 1 },
+        "adoptionNotesEn": { "type": "string", "minLength": 1 },
+        "relatedFamilyIds": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

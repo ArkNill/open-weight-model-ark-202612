@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arknill.github.io/open-weight-model-ark-202612/schemas/xray.schema.json",
+  "title": "Open-Weight Model Layer & Expert X-Ray Schema v1",
+  "description": "Public static metadata dissected from Hugging Face config.json, safetensors index, and safetensors binary headers (metadata headers only; no weight payloads stored, zero private data).",
+  "type": "object",
+  "required": ["schemaVersion", "generatedAt", "stats", "models"],
+  "properties": {
+    "schemaVersion": { "const": "1.0.0" },
+    "generatedAt": { "type": "string", "minLength": 10, "format": "date-time" },
+    "stats": {
+      "type": "object",
+      "required": ["totalTargeted", "dissected", "moeCount", "denseCount", "skippedCount", "allShardsCount", "repShardsCount", "configOnlyCount"],
+      "properties": {
+        "totalTargeted": { "type": "integer", "minimum": 0 },
+        "dissected": { "type": "integer", "minimum": 0 },
+        "moeCount": { "type": "integer", "minimum": 0 },
+        "denseCount": { "type": "integer", "minimum": 0 },
+        "skippedCount": { "type": "integer", "minimum": 0 },
+        "allShardsCount": { "type": "integer", "minimum": 0 },
+        "repShardsCount": { "type": "integer", "minimum": 0 },
+        "configOnlyCount": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "model",
+          "repoId",
+          "repoUrl",
+          "cat",
+          "isMoe",
+          "isHelper",
+          "isComplete",
+          "directTensors",
+          "propagatedTensors",
+          "unprobedTensors",
+          "unprobedByRole",
+          "shardOverflowCount",
+          "status",
+          "headerCoverage",
+          "totalTensors",
+          "totalBytes",
+          "repoSafetensorsBytes",
+          "numLayers",
+          "denseLayers",
+          "moeLayers",
+          "mtpLayers",
+          "expertLayout",
+          "roleBytes",
+          "quantProfile"
+        ],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "slug": { "type": "string", "minLength": 1 },
+          "model": { "type": "string", "minLength": 1 },
+          "repoId": { "type": "string", "minLength": 3 },
+          "repoUrl": { "type": "string", "pattern": "^https://huggingface\\.co/" },
+          "cat": { "type": "string" },
+          "archFamily": { "type": ["string", "null"] },
+          "modelType": { "type": ["string", "null"] },
+          "architectures": { "type": "array", "items": { "type": "string" } },
+          "isMoe": { "type": "boolean" },
+          "isVlm": { "type": "boolean" },
+          "hasAudio": { "type": "boolean" },
+          "paramsB": { "type": ["number", "null"] },
+          "activeB": { "type": ["number", "null"] },
+          "origGb": { "type": "number", "minimum": 0 },
+          "prec": { "type": "string" },
+          "lic": { "type": "string" },
+          "released": {
+            "anyOf": [
+              { "type": "string", "pattern": "^\\d{4}(-\\d{2}(-\\d{2})?)?$" },
+              { "type": "null" }
+            ]
+          },
+          "status": { "enum": ["ok", "gated", "gguf_only", "non_safetensors", "error"] },
+          "statusNote": { "type": ["string", "null"] },
+          "commitSha": { "type": ["string", "null"] },
+          "probedAt": { "type": ["string", "null"] },
+          "headerCoverage": { "enum": ["all_shards", "representative_shards", "config_only", "none"] },
+          "totalShards": { "type": "integer", "minimum": 0 },
+          "probedShards": { "type": "integer", "minimum": 0 },
+          "totalTensors": { "type": "integer", "minimum": 0 },
+          "totalBytes": { "type": "integer", "minimum": 0 },
+          "repoSafetensorsBytes": { "type": "integer", "minimum": 0 },
+          "byteBalancePct": { "type": ["number", "null"] },
+          "numLayers": { "type": "integer", "minimum": 0 },
+          "denseLayers": { "type": "integer", "minimum": 0 },
+          "moeLayers": { "type": "integer", "minimum": 0 },
+          "mtpLayers": { "type": "integer", "minimum": 0 },
+          "hiddenSize": { "type": ["integer", "null"] },
+          "vocabSize": { "type": ["integer", "null"] },
+          "tieWordEmbeddings": { "type": ["boolean", "null"] },
+          "numExperts": { "type": ["integer", "null"] },
+          "numActiveExperts": { "type": ["integer", "null"] },
+          "numSharedExperts": { "type": ["integer", "null"] },
+          "firstKDense": { "type": ["integer", "null"] },
+          "expertLayout": { "enum": ["split", "fused_3d", "fused_4d", "fused_2d", "mixed", "none"] },
+          "isHelper": { "type": "boolean" },
+          "isComplete": { "type": "boolean" },
+          "directTensors": { "type": "integer", "minimum": 0 },
+          "propagatedTensors": { "type": "integer", "minimum": 0 },
+          "unprobedTensors": { "type": "integer", "minimum": 0 },
+          "unprobedByRole": {
+            "type": "object",
+            "additionalProperties": { "type": "integer", "minimum": 1 }
+          },
+          "shardOverflowCount": { "type": "integer", "minimum": 0 },
+          "configuredLayers": { "type": ["integer", "null"] },
+          "routerSlots": { "type": ["integer", "null"] },
+          "mixerKinds": { "type": "array", "items": { "type": "string" } },
+          "quantProfile": {
+            "type": "object",
+            "required": ["primary", "method", "dtypes", "isMixedPrecision"],
+            "properties": {
+              "primary": { "type": "string" },
+              "method": { "type": ["string", "null"] },
+              "dtypes": { "type": "array", "items": { "type": "string" } },
+              "isMixedPrecision": { "type": "boolean" },
+              "routerDtypes": { "type": "array", "items": { "type": "string" } },
+              "expertDtypes": { "type": "array", "items": { "type": "string" } },
+              "attnDtypes": { "type": "array", "items": { "type": "string" } }
+            }
+          },
+          "roleBytes": {
+            "type": "object",
+            "required": [
+              "embed",
+              "lm_head",
+              "norm",
+              "attn",
+              "linear_mixer",
+              "router",
+              "shared_expert",
+              "routed_expert",
+              "dense_ffn",
+              "memory_table",
+              "mtp",
+              "vision",
+              "audio",
+              "other"
+            ],
+            "additionalProperties": { "type": "integer", "minimum": 0 }
+          },
+          "scaleBytes": { "type": "integer", "minimum": 0 },
+          "detailPath": { "type": ["string", "null"] }
+        }
+      }
+    }
+  }
+}

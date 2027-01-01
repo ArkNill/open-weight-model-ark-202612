@@ -1,0 +1,80 @@
+name: Verify PR & Branch Build
+
+on:
+  pull_request:
+    branches: ["main", "v3"]
+  push:
+    branches: ["v3"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "ci-${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate public catalog data & leak rules
+        run: pnpm data:validate:strict
+
+      - name: Typecheck & Core Regression Tests
+        run: |
+          pnpm xray:test
+          pnpm typecheck
+          pnpm test
+
+      - name: Build static bundle (smoke check)
+        env:
+          VITE_BASE_PATH: "/open-weight-model-ark-202612/"
+        run: |
+          pnpm exec vite build
+          test -f dist/index.html
+          test -f dist/atlas/index.html
+          test -f dist/xray/index.html
+          test -f dist/robots.txt
+          test -f dist/llms.txt
+          test -f dist/LICENSE.txt
+          test -f dist/data/catalog.json
+          test -f dist/data/catalog-index.json
+          test -f dist/data/manifest.json
+          test -f dist/data/sheets/s1.json
+          test -f dist/data/sheets/s2.json
+          test -f dist/data/sheets/s3.json
+          test -f dist/data/sheets/s4.json
+          test -f dist/data/taxonomy.json
+          test -f dist/data/arch-atlas.json
+          test -f dist/data/xray-index.json
+          test -f dist/data/xray-summary.jsonl
+          test -f dist/data/community-benchmarks.json
+          test -f dist/data/llms-catalog.jsonl
+          test -f dist/schemas/catalog.schema.json
+          test -f dist/schemas/taxonomy.schema.json
+          test -f dist/schemas/arch-atlas.schema.json
+          test -f dist/schemas/xray.schema.json
+          test -f dist/schemas/community-benchmarks.schema.json
+          pnpm data:validate:dist

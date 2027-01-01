@@ -1,0 +1,54 @@
+name: "💬 일반 피드백 · UI/기능 제안 · 번역 제보"
+description: "코딩 없이 UI·기능 개선 제안, 오탈자·영문 번역 제보, 화면 오류, 일반 질문 또는 기여자 목록 수정 요청을 남깁니다."
+title: "[피드백] "
+labels: ["feedback", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        코딩이나 Git을 몰라도 UI·기능 개선 제안, 오탈자·번역 오류, 일반 질문을 한국어 또는 영어로 자유롭게 남겨 주세요.
+        *(Feel free to write in Korean or English for UI/UX suggestions, typo/translation fixes, bug reports, or general questions.)*
+
+        **안내**: 스크린샷이나 로그에 개인 로컬 경로, API 키·토큰, 사설 IP 등 민감한 정보가 포함되지 않도록 주의해 주세요.
+  - type: dropdown
+    id: category
+    attributes:
+      label: "문의 · 제안 유형 (Category)"
+      options:
+        - "UI · 가독성 · 사용성 개선 제안 (UI / UX Improvement)"
+        - "신규 기능 · 워크벤치 · PC 프리셋 제안 (Feature Request)"
+        - "오탈자 · 영문(EN) 번역 개선 제보 (Typo / Translation)"
+        - "버그 · 화면 깨짐 제보 (Bug Report)"
+        - "일반 질문 · 사용법 문의 (Question)"
+        - "기여자 목록(CONTRIBUTORS.md) 수정·삭제 요청 (Contributor Credit)"
+        - "기타 (Other)"
+    validations:
+      required: true
+  - type: input
+    id: page_context
+    attributes:
+      label: "관련 화면 · URL 또는 환경 (선택 / Optional)"
+      description: "관련 탭(요약 / PC 맞춤 추천 / 워크벤치 / VS 비교 / 카탈로그 / 로드맵), 언어(KO/EN), 데스크톱·모바일 여부를 적어 주시면 확인이 빠릅니다."
+      placeholder: "예: 모델 워크벤치 (#/wb/...) · 영문 UI (?lang=en) · 모바일 브라우저"
+    validations:
+      required: false
+  - type: textarea
+    id: details
+    attributes:
+      label: "상세 내용 (Details)"
+      description: "오탈자·번역 제보는 '현재 문구 → 제안 문구' 형태로 적어 주시면 바로 반영하기 쉽습니다."
+      placeholder: |
+        - 현재 상황 / 문의 내용:
+        - 개선 제안 / 기대 동작:
+        - 참고 근거 또는 재현 방법 (선택):
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: "제보 전 확인 (Checklist)"
+      options:
+        - label: "작성 내용·스크린샷·로그에 개인 로컬 경로, API 키/토큰, 사설 IP 등 민감 정보가 없음을 확인했습니다."
+          required: true
+        - label: "본 피드백·제안 내용이 저장소의 MITNC-1.0 라이선스 조건에 따라 프로젝트 개선에 반영됨에 동의합니다."
+          required: true

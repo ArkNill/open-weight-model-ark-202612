@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="72 72 456 456">
+  <defs>
+    <linearGradient id="tileBgAt" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#112B2B"/>
+      <stop offset="100%" stop-color="#09161B"/>
+    </linearGradient>
+    <linearGradient id="tileRimAt" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A7F3D0" stop-opacity="0.55"/>
+      <stop offset="45%" stop-color="#34D399" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#065F46" stop-opacity="0.18"/>
+    </linearGradient>
+    <radialGradient id="tileGlowAt" cx="50%" cy="22%" r="65%">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#34D399" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="pageLeft" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#D1FAE5"/>
+    </linearGradient>
+    <linearGradient id="pageRight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6EE7B7"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+  </defs>
+
+    <rect x="76" y="76" width="448" height="448" rx="104" fill="url(#tileBgAt)" stroke="url(#tileRimAt)" stroke-width="3.5"/>
+    <rect x="78" y="78" width="444" height="444" rx="102" fill="url(#tileGlowAt)"/>
+
+  <!-- Open Atlas Book: Left & Right Pages -->
+  <path d="M 292 212 C 254 188 192 188 154 208 C 146 212 142 220 142 229 L 142 396 C 142 406 151 413 160 409 C 198 392 254 392 292 414 Z" fill="url(#pageLeft)"/>
+  <path d="M 308 212 C 346 188 408 188 446 208 C 454 212 458 220 458 229 L 458 396 C 458 406 449 413 440 409 C 402 392 346 392 308 414 Z" fill="url(#pageRight)"/>
+
+  <!-- Subtle Book Cover Base Accent -->
+  <path d="M 148 432 C 196 414 252 416 300 436 C 348 416 404 414 452 432" fill="none" stroke="#34D399" stroke-width="11" stroke-linecap="round" opacity="0.82"/>
+
+  <!-- Left Page: Clean Spec/Index Lines -->
+  <g fill="#0F766E" opacity="0.45">
+    <rect x="174" y="250" width="84" height="14" rx="7"/>
+    <rect x="174" y="286" width="66" height="14" rx="7"/>
+    <rect x="174" y="322" width="76" height="14" rx="7"/>
+  </g>
+
+  <!-- Right Page: Clean 3-Node Architecture Topology Diagram -->
+  <g stroke="#064E3B" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.72">
+    <path d="M 352 260 L 414 294 L 360 342"/>
+    <path d="M 352 260 L 360 342"/>
+  </g>
+  <circle cx="352" cy="260" r="15" fill="#ECFDF5" stroke="#064E3B" stroke-width="6"/>
+  <circle cx="414" cy="294" r="15" fill="#ECFDF5" stroke="#064E3B" stroke-width="6"/>
+  <circle cx="360" cy="342" r="15" fill="#ECFDF5" stroke="#064E3B" stroke-width="6"/>
+</svg>
