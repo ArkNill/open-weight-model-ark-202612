@@ -482,20 +482,20 @@ def _extract_layer_index(tensor_name: str, num_hidden_layers: int | None) -> tup
     """Isolate non-backbone component prefixes BEFORE extracting backbone layer indices."""
     low = tensor_name.lower()
 
-    # 1. Vision / image / VAE components (incl. bare vision.* and visual_model.*)
+    # 1. Vision / image / VAE components (incl. bare vision.*, visual_model.*, MiniCPM vpm/resampler)
     if re.search(
         r"(?:^|\.)(vision|visual|visual_model|vision_tower|vision_model|vision_encoder|vision_embedder|vision_aligner|"
         r"image_encoder|image_embed|img_processor|aligner|vae|vit_large_projector|"
         r"multi_modal_projector|mm_projector|vision_projector|visual_projector|"
-        r"vit|patch_embed|merger|image_newline|image_start|image_end|embed_vision)(?:\.|$)",
+        r"vit|patch_embed|merger|image_newline|image_start|image_end|embed_vision|vpm|resampler)(?:\.|$)",
         low,
     ):
         return "vision", None
 
-    # 2. Audio / speech / ASR components (incl. Nemotron asr_encoder & Zonos3 wave/refcomp/depth/ctc)
+    # 2. Audio / speech / ASR components (incl. Nemotron asr_encoder, Zonos3 wave/refcomp/depth/ctc, MiniCPM apm/tts)
     if re.search(
-        r"(?:^|\.)(audio|audio_tower|audio_encoder|audio_model|audio_projector|audio_embed|"
-        r"asr_encoder|perception|speech_encoder|speech_tokenizer|talker|code2wav|conformer|embed_audio|"
+        r"(?:^|\.)(audio|audio_tower|audio_encoder|audio_model|audio_projector|audio_embed|audio_projection_layer|"
+        r"asr_encoder|perception|speech_encoder|speech_tokenizer|talker|code2wav|conformer|embed_audio|apm|tts|"
         r"wave_encoder|refcomp_transformer|refcomp_projection|depth_decoder|depth_queries|ctc_timestamp)(?:\.|$)",
         low,
     ):
@@ -535,16 +535,16 @@ def _extract_layer_index(tensor_name: str, num_hidden_layers: int | None) -> tup
     if re.search(r"(?:^|\.)(per_layer_model_projection|per_layer_projection_norm)(?:\.|$)", low):
         return "embedding", None
 
-    # 7. Token embeddings (incl. Nemotron backbone.embeddings)
+    # 7. Token embeddings (incl. Nemotron backbone.embeddings & River-1 token_embed)
     if re.search(
-        r"(?:^|\.)(embed_tokens|embeddings|embed_table|embed|wte|word_embeddings|tok_embeddings|shared\.weight)(?:\.|$)",
+        r"(?:^|\.)(embed_tokens|embeddings|embed_table|embed|token_embed|wte|word_embeddings|tok_embeddings|shared\.weight)(?:\.|$)",
         low,
     ):
         return "embedding", None
 
-    # 8. Output head / final norm / hyper-connection mixer / attn_res (incl. Inkling unembed & Zonos3 text_lm_head!)
+    # 8. Output head / final norm / hyper-connection mixer / attn_res (incl. Inkling unembed, Zonos3 text_lm_head, River-1 output_proj)
     if re.search(
-        r"(?:^|\.)(lm_head|text_lm_head|unembed|output_head|diffusion_output_layer|diffusion_markov_head|output|classifier|head|"
+        r"(?:^|\.)(lm_head|text_lm_head|unembed|output_head|output_proj|diffusion_output_layer|diffusion_markov_head|output|classifier|head|"
         r"norm|ln_f|final_layernorm|norm_f|hidden_norm|hyper_connection_mixer|attn_res)(?:\.|$)",
         low,
     ):
@@ -905,7 +905,7 @@ def classify_tensor(
     if block == "layer":
         # Split O(1) lookup tables vs linear projections inside Engram/PLE modules!
         if re.search(r"(?:^|\.)(engram|engram_layer|ple|ple_embedding)(?:\.|$)", low):
-            if re.search(r"(?:^|\.)(embed|embedding|ngram_embedding|multi_head_embedding|embed_tokens_per_layer)(?:\.|$)", low):
+            if re.search(r"(?:^|\.)(embed|embedding|ngram_embedding|multi_head_embedding|embed_tokens_per_layer|table)(?:\.|$)", low):
                 return "memory_table"
             if re.search(r"norm", low):
                 return "norm"
@@ -941,16 +941,17 @@ def classify_tensor(
         ):
             return "norm"
 
-        # Shared experts (incl. StepFun share_expert & Amazon Ergo shared_{up,down,gate}_proj; shared_mlp ONLY on MoE layers!)
+        # Shared experts (incl. StepFun share_expert, Amazon Ergo shared_*_proj, River-1 shared.N.w_*; shared_mlp ONLY on MoE layers!)
         if (
             re.search(r"(?:^|\.)(shared_experts?|share_experts?|shared_ffn|shared_(?:up|down|gate|gate_up)_proj)(?:\.|$)", low)
+            or re.search(r"(?:^|\.)shared\.\d+\.w_(?:down|gate|up)$", low)
             or (layer_has_moe and re.search(r"(?:^|\.)shared_mlp(?:\.|$)", low))
         ):
             return "shared_expert"
 
-        # Routed experts (split or fused, incl. StepFun.moe.*, Amazon Ergo 3D feed_forward.*, NemoChonk routed_expert_{up,down}_proj)
+        # Routed experts (split or fused, incl. StepFun.moe.*, Amazon Ergo 3D feed_forward.*, NemoChonk, River-1 expert_mlp, MAGI-2 moe_mlp)
         if (
-            re.search(r"(?:^|\.)(experts|routed_experts|switch_mlp|moe_experts|block_sparse_moe\.experts|routed_expert_(?:up|down)_proj)(?:\.|$)", low)
+            re.search(r"(?:^|\.)(experts|routed_experts|switch_mlp|moe_experts|block_sparse_moe\.experts|routed_expert_(?:up|down)_proj|expert_mlp|moe_mlp)(?:\.|$)", low)
             or re.search(r"(?:^|\.)moe\.(?:gate_proj|up_proj|down_proj|gate_up_proj|w1|w2|w3)", low)
             or (
                 layer_has_moe
@@ -1112,7 +1113,10 @@ def _infer_mixer_kind(layer_idx: int, layer_tensors: list[str], tcfg: dict[str, 
             dsa_idx = layer_idx if dsa_is_zero else (layer_idx + 1)
             in_dsa_cfg = dsa_idx in dsa_l
 
-    has_mla = any(k in low_all for k in ("q_a_proj", "kv_a_proj", "wkv_a_with_mqa", "wkv_b", "wo_a"))
+    has_mla = any(k in low_all for k in ("q_a_proj", "kv_a_proj", "wkv_a_with_mqa", "wkv_b", "wo_a")) or (
+        ".attn.w_c" in low_all
+        and (bool(tcfg.get("global_mla_projected")) or tcfg.get("global_mla_latent_dim") is not None)
+    )
     has_dsa = "indexer" in low_all or "sparse_indexer" in low_all or in_dsa_cfg
     has_linear_attn = "linear_attn" in low_all or "gdn" in low_all or "delta_net" in low_all
     # Gated DeltaProduct (GDP, e.g. Mistral 5 NemoChonk) uses attention.decay.A_log + w_beta/w_decay + q/k/v_conv1d
@@ -1208,10 +1212,16 @@ def _infer_mixer_kind(layer_idx: int, layer_tensors: list[str], tcfg: dict[str, 
             tcfg.get("sliding_window_pattern")
             or tcfg.get("full_attention_interval")
             or tcfg.get("global_attention_every_n_layers")
+            or tcfg.get("global_every")
         )
         sw = tcfg.get("sliding_window") or tcfg.get("local_attention_window")
         if isinstance(swp, int) and swp > 1 and sw:
-            if (layer_idx + 1) % swp != 0:
+            final_global = (
+                bool(tcfg.get("final_layer_global"))
+                and isinstance(tcfg.get("num_hidden_layers"), int)
+                and layer_idx == tcfg["num_hidden_layers"] - 1
+            )
+            if not final_global and (layer_idx + 1) % swp != 0:
                 return "swa_attn"
         # Compressor-only layers without MLA/DSA indexer keys (e.g. ERNIE 5.5 37 compressed layers) are distinct from MLA+DSA
         if "compressor" in low_all:
@@ -1254,7 +1264,7 @@ def _infer_expert_info(
             continue
         shape = meta.get("shape") or []
         is_explicit_exp = (
-            (re.search(r"(?:^|\.)(experts|routed_experts|switch_mlp)(?:\.|$)", low) and "shared_expert" not in low)
+            (re.search(r"(?:^|\.)(experts|routed_experts|switch_mlp|expert_mlp|moe_mlp)(?:\.|$)", low) and "shared_expert" not in low and "router" not in low)
             or re.search(r"(?:^|\.)moe\.(?:gate_proj|up_proj|down_proj|gate_up_proj|w1|w2|w3)", low)
             # Amazon Ergo: layers.L.feed_forward.{down,up,gate}_proj with 3D shape [256, H, I] (or UNPROBED with MoE router/shared keys ->)
             or (
@@ -1285,7 +1295,7 @@ def _infer_expert_info(
     if fused_3d_experts:
         return "moe", max(fused_3d_experts), "fused_3d"
     if has_expert_tensor:
-        moe_cfg = tcfg.get("moe") if isinstance(tcfg.get("moe"), dict) else {}
+        moe_cfg = tcfg.get("moe") if isinstance(tcfg.get("moe"), dict) else (tcfg.get("moe_config") if isinstance(tcfg.get("moe_config"), dict) else {})
         cfg_e = (
             tcfg.get("num_local_experts")
             or tcfg.get("n_routed_experts")
@@ -3246,7 +3256,7 @@ def run_self_test() -> int:
     if CATALOG_PATH.exists():
         live_cat = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
         base_targets = select_target_rows(live_cat)
-        assert len(base_targets) == 110, f"Expected 110 X-Ray targets, got {len(base_targets)}"
+        assert len(base_targets) == 138, f"Expected 138 X-Ray targets, got {len(base_targets)}"
         # Simulate parallel catalog update setting is_moe=True on 1_197 and 1_203
         for sh in live_cat.get("sheets", []):
             if sh.get("key") == "s1":
@@ -3254,7 +3264,7 @@ def run_self_test() -> int:
                     if r.get("id") in ("1_197", "1_203"):
                         r.setdefault("inf", {})["is_moe"] = True
         mut_targets = select_target_rows(live_cat)
-        assert [r["id"] for r in mut_targets] == [r["id"] for r in base_targets], "RAG MoE broke 110-target contract!"
+        assert [r["id"] for r in mut_targets] == [r["id"] for r in base_targets], "RAG MoE broke 138-target contract!"
 
     # Test 9: Multi-stack submodule collision (Boltz-2 pattern) isolates primary stack
     # into layers[] and preserves secondary stacks in auxBlocks without dropping bytes/tensors!
@@ -3362,7 +3372,13 @@ def run_self_test() -> int:
     assert _infer_mixer_kind(0, ["model.layers.0.self_attn.core_attention.compressor.linear_wkv.weight", "model.layers.0.self_attn.q_proj.weight"], {}) == "compressed_attn"
     assert _infer_mixer_kind(7, ["model.layers.7.self_attn.kv_a_proj_with_mqa.weight", "model.layers.7.self_attn.core_attention.indexer.wk.weight"], {}) == "mla_dsa"
 
-    print("SELF-TEST PASS (16/16 suites: DS-V4-Hybrid, Ergo+Gemma-PLE, Range-206, Coverage-Guard, Missing-Cache-Guard, MLP-Idx, VLM/MoE/Released, 110-Target-Scope, MultiStack, LocalLayerIds, GLM-Kimi-DSA, DSpark-Backbone, DFly-Other, Mixers, IndexerActiveVsCfg, CompressorVsMLA)")
+    # Test 17: Hybrid local SWA + projected global MLA (global_every + final_layer_global + attn.w_c)
+    r1_cfg = {"num_hidden_layers": 62, "global_every": 4, "final_layer_global": True, "sliding_window": 2048, "global_mla_projected": True, "global_mla_latent_dim": 512}
+    assert _infer_mixer_kind(0, ["layers.0.attn.w_q", "layers.0.attn.w_k", "layers.0.attn.w_v"], r1_cfg) == "swa_attn"
+    assert _infer_mixer_kind(3, ["layers.3.attn.w_q", "layers.3.attn.w_c", "layers.3.attn.w_k"], r1_cfg) == "mla"
+    assert _infer_mixer_kind(61, ["layers.61.attn.w_q", "layers.61.attn.w_c", "layers.61.attn.w_k"], r1_cfg) == "mla"
+
+    print("SELF-TEST PASS (17/17 suites: DS-V4-Hybrid, Ergo+Gemma-PLE, Range-206, Coverage-Guard, Missing-Cache-Guard, MLP-Idx, VLM/MoE/Released, 110-Target-Scope, MultiStack, LocalLayerIds, GLM-Kimi-DSA, DSpark-Backbone, DFly-Other, Mixers, IndexerActiveVsCfg, CompressorVsMLA, HybridSwaGlobalMla)")
     return 0
 
 

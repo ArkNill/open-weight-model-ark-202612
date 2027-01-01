@@ -2,7 +2,7 @@
 
 export const ko = {
   // Document & Header
-  docTitle: "2026-12 오픈웨이트 AI 모델 방주 · 워크벤치 & PC 맞춤 추천 (464종)",
+  docTitle: "2027-01 오픈웨이트 AI 모델 방주 · 워크벤치 & PC 맞춤 추천 (526종)",
   appTitle: "2026-12 오픈웨이트 AI 모델 방주 · 워크벤치",
   headerItemsCount: "{n}종",
   headerClickOnly: "100% 클릭식",
@@ -11,7 +11,7 @@ export const ko = {
   themeLight: "라이트",
   themeDark: "다크",
   langToggleAria: "언어 전환 (한국어 / English)",
-  loadingData: "464종 아카이브 & 워크벤치 데이터 로딩 중...",
+  loadingData: "526종 아카이브 & 워크벤치 데이터 로딩 중...",
   loadError: "데이터 로드 오류: {msg}",
 
   // Navigation & Dock
@@ -130,7 +130,7 @@ export const ko = {
 
   // Summary View
   sumHeroTitle: "오픈웨이트 AI 모델 원본 가중치 마스터 아카이브",
-  sumHeroDesc: "464종(58.46 TB · 53.17 TiB) 원본 가중치 아카이브, 100% 클릭식 PC·OS 맞춤 추천, 22종 극한 쥐어짜기·AMD 네이티브 추론 엔진 워크벤치, Roofline 성능 시뮬레이터를 한곳에서 탐색하세요.",
+  sumHeroDesc: "526종(70.64 TB · 64.25 TiB) 원본 가중치 아카이브, 100% 클릭식 PC·OS 맞춤 추천, 22종 극한 쥐어짜기·AMD 네이티브 추론 엔진 워크벤치, Roofline 성능 시뮬레이터를 한곳에서 탐색하세요.",
   sumQuickRec: "🛠️ 내 PC 맞춤 추천 바로가기",
   sumQuickWb: "🔬 모델 워크벤치 열기",
   sumQuickCat: "📚 전체 카탈로그 탐색",

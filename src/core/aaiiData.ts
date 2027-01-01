@@ -75,6 +75,12 @@ export const AA_II_V5_VERIFIED_BANDS: Record<string, AaVerifiedEntry> = {
     noteKo: "1.5 체크포인트 기준 (AA II v5.1 = 31 · 40B 미만 오픈웨이트 1위)",
     noteEn: "v1.5 checkpoint standing (AA II v5.1 = 31 · #1 verified sub-40B open-weight)",
   }, // Meta Muse-Glimmer-1.5-30B (29.8B dense · Apache-2.0)
+  "1_327": {
+    arkScore: 86,
+    suite: "v5.1.1",
+    noteKo: "AA II v5.1.1 ≈ 33 (45L MLA+DSA+IndexShare · Terminal-Bench 4.1 ~50%)",
+    noteEn: "AA II v5.1.1 ≈ 33 (45L MLA+DSA+IndexShare · Terminal-Bench 4.1 ~50%)",
+  }, // China Telecom Xing4.1-Flash (286.1B-A17B · Apache-2.0)
   "1_36": { arkScore: 86, suite: "v5.1" }, // Ling-3.2-flash (560B-A22B)
   "1_34": { arkScore: 84, suite: "v5.1" }, // ERNIE-5.5-Flash-Preview (300B-A18B)
   "1_25": {
@@ -148,6 +154,37 @@ export const AA_II_V5_VERIFIED_BANDS: Record<string, AaVerifiedEntry> = {
  */
 export const UNRANKED_LLM_ESTIMATES: Record<string, UnrankedLlmEntry> = {
   "1_27": { arkScore: 88 }, // Qwen3.8-2.4T-A95B (unranked on v5.1; anchored above Qwen3.8-Flash-Next 83)
+  "1_323": {
+    arkScore: 88,
+    noteKo: "순수 사전학습 Base 체크포인트 (AA II v5.1.1 미채점 · 2.66T-A52.8B + 235B Engram)",
+    noteEn: "Raw pretrained base checkpoint (unscored on AA II v5.1.1 · 2.66T-A52.8B + 235B Engram)",
+  }, // River AI River-1-Base
+  "1_339": {
+    arkScore: 87,
+    noteKo: "구 AA II v5 ≈ 47 (현행 v5.1.1 미등재 · 버전 혼용 방지 보수 추정)",
+    noteEn: "Legacy AA II v5 ≈ 47 (unlisted on v5.1.1 · conservative estimate to avoid cross-version mixing)",
+  }, // IFM K2-Horizon-375B-A23B
+  "1_325": {
+    arkScore: 85,
+    noteKo: "AA II v5.1.1 미등재 (198B-A8.3B + 51B RAM n-gram VLM 추정)",
+    noteEn: "Unranked on AA II v5.1.1 (198B-A8.3B + 51B RAM n-gram VLM estimate)",
+  }, // Agnes AI Agnes-3.1-Pro
+  "1_354": { arkScore: 84 }, // Nex-AGI Nex-IC (749B DeepSeek-V4.1 EDA Agent)
+  "1_326": { arkScore: 81 }, // Agnes AI Agnes-3.1-Flash (63.6B-A4.4B + 20B RAM n-gram)
+  "1_355": { arkScore: 80 }, // Nex-AGI Nex-IC-Flash (180B Qwen4-Exp EDA Agent)
+  "1_328": { arkScore: 79 }, // InclusionAI LLaDA3.0-Air-Preview (125B-A5.5B Block-Diffusion MoE)
+  "1_358": { arkScore: 78 }, // InclusionAI Uni-Merge-Qwen4-35B-A3B (10-in-1)
+  "1_347": { arkScore: 77 }, // Cloudflare Clef-2 (56.8B-A3B Single-Pass Decision MoE)
+  "1_340": { arkScore: 76 }, // IFM K2-Horizon-MoVA-36B-A4B (512K)
+  "1_357": { arkScore: 75 }, // OpenMOSS ETA-RL-27B
+  "1_324": { arkScore: 73 }, // River AI river-decider-v0 (26.9B)
+  "1_341": { arkScore: 72 }, // IFM K2-Horizon-32B (512K)
+  "1_342": { arkScore: 60 }, // IFM K2-Horizon-7B (512K)
+  "1_348": { arkScore: 59 }, // HuggingFaceSwarms SmolSwarm-9B
+  "1_349": { arkScore: 56 }, // Nanbeige 4.3 3B (AA Progress Index Tiny top)
+  "1_343": { arkScore: 54 }, // IFM K2-Horizon-3.7B (AA Progress Index Tiny top)
+  "1_359": { arkScore: 50 }, // InclusionAI SingGuard-RSI-4B
+  "1_344": { arkScore: 42 }, // IFM K2-Horizon-0.9B (512K)
   "1_299": {
     arkScore: 86,
     noteKo: "AA II v5.1.1 정식 등재 대기 (DeepSeek-V4-Flash 기반 RLM 에이전트 추정)",
@@ -262,6 +299,10 @@ export const DERIVATIVE_PARENT_ID: Record<string, string> = {
   "2_45": "1_300", // Muse-Glimmer-1.5-30B Uncensored
   "2_46": "1_298", // GLM-5.4 Obliterated
   "2_47": "1_303", // Dory2.0-4B CHiPS Abliterated
+  "2_48": "1_296", // Ling-3.3-flash Obliterated (MIT)
+  "2_49": "1_302", // Hy4.1-flash GSQ-RCO CHiPS Abliterated
+  "2_50": "1_302", // Hy4.1-flash Abliterated (orcarouter)
+  "2_51": "1_330", // MiniCPM-o 5.5 Uncensored
 };
 
 /** Standalone Sheet-2 models without a direct Sheet-1 parent ID. */
@@ -286,31 +327,52 @@ export const DOMAIN_SOTA_SCORES: Record<string, number> = {
   "1_310": 86, // Qwen3.8-27B-Riemann-8K (Lean 4)
   "1_289": 80, // Goedel-Prover-V2-32B
   "1_295": 79, // InternLM Sage-Evolve-35B
+  "1_356": 84, // InternScience Sage-A1.5-27B
+  "1_351": 89, // Google MedGemma 2 26B-A4B Instruct
+  "1_352": 84, // Google MedGemma 2 E4B Instruct
+  "1_360": 80, // MentX-MedGround-9B
   "1_291": 90, // Arc Institute Evo 2 40B
   "1_292": 88, // Boltz-2 (MIT)
   "1_293": 86, // Google AlphaGenome
 
   // GUI / CUA & VLA Robotics
   "1_221": 88, // XLang OpenCUA-72B
+  "1_346": 89, // InclusionAI Agent-Venus-125BA6B
+  "1_345": 86, // InclusionAI Agent-Venus-35BA3B
   "1_225": 85, // H Company Holo4-35B-A3B
   "1_223": 84, // Microsoft Fara 1.5 27B
   "1_222": 82, // XLang OpenCUA-32B
   "1_226": 80, // Alibaba mPLUG GUI-Owl-1.5-32B
   "1_228": 78, // AllenAI MolmoWeb2-27B
   "1_224": 74, // Microsoft Sico-GUI-9B
+  "1_374": 72, // Microsoft Sico-GUI-4B
+  "1_375": 68, // Microsoft Sico-GUI-2B
+  "1_376": 64, // Microsoft Sico-GUI-0.8B
   "1_230": 86, // NVIDIA Cosmos-Reason2-32B
   "1_321": 82, // NVIDIA Cosmos-Reason2-8B
+  "1_377": 83, // NVIDIA GR00T-N1.7-3B
+  "1_350": 82, // MAUM.AI WoRV-0-9B
+  "1_378": 81, // LeRobot Pi0.5 Base
+  "1_380": 80, // Robbyant LingBot-VLA-v2-6B
   "1_232": 78, // NVIDIA GR00T-N1.6-3B
+  "1_379": 76, // LeRobot SmolVLA Base
   "1_231": 75, // AllenAI MolmoAct-7B
 
   // Dedicated OCR
   "1_209": 88, // DeepSeek-OCR-2
+  "1_335": 87, // INF Infinity-Parser3-Preview (2.2B LayoutRL)
   "1_211": 86, // OpenDataLab MinerU2.5-Pro
   "1_308": 86, // InclusionAI FineRich-8B
+  "1_363": 85, // Baidu Qianfan-OCR (4.7B)
   "1_212": 85, // AllenAI olmOCR-2-7B
   "1_213": 84, // LightOnOCR-3-4B
+  "1_334": 83, // InclusionAI DT-OCR-1.0 (0.85B)
+  "1_364": 82, // ZenosAI MonkeyOCRv2-B-Parsing (0.88B)
   "1_309": 82, // InclusionAI FineRich-4B
   "1_210": 82, // Z.ai GLM-OCR
+  "1_365": 80, // FireRedTeam FireRed-OCR
+  "1_366": 79, // ByteDance Dolphin-v2
+  "1_367": 79, // ChatDOC OCRFlux-3B
   "1_208": 80, // PaddleOCR-VL-1.8
   "1_218": 78, // Datalab Chandra OCR 2
   "1_216": 76, // Tencent HunyuanOCR
@@ -336,6 +398,7 @@ export const DOMAIN_SOTA_SCORES: Record<string, number> = {
   "1_104": 76, // FLUX.2-klein-4B
 
   // Video Gen DiT & World Models
+  "1_331": 91, // Sand.ai MAGI-2 (482B-A27B AV)
   "1_123": 90, // MiniMax-H3
   "1_125": 88, // LTX-2.5 (22B)
   "1_121": 87, // Wan 2.2 I2V 14B
@@ -365,6 +428,7 @@ export const DOMAIN_SOTA_SCORES: Record<string, number> = {
   "1_260": 89, // Meta DINOv3 ViT-7B
   "1_256": 88, // ByteDance Depth-Anything-3 Large 1.1
   "1_257": 86, // Meta VGGT-1B
+  "1_332": 89, // Microsoft MoGe-4D
   "1_258": 84, // Microsoft MoGe-3 ViT-G
 
   // Audio (TTS / ASR / Music / Omni / S2S / SFX)
@@ -380,15 +444,20 @@ export const DOMAIN_SOTA_SCORES: Record<string, number> = {
   "1_67": 77, // Kokoro-82M
   "1_76": 89, // NVIDIA-Nemotron-3.5-Transcribe-30B-A4B
   "1_95": 86, // Cohere Transcribe 2.0
+  "1_333": 85, // Telegram TinyASR (75 Languages · CPU/WASM)
   "1_49": 85, // Qwen3-ASR-1.7B
   "1_48": 83, // Whisper Large v3
   "1_79": 82, // Voxtral-Mini-4B-Realtime-2602
   "1_264": 81, // NVIDIA Canary-Qwen-2.5B
   "1_69": 89, // MiniMax-Music3
   "1_68": 88, // ACE-Music-V1-Flash
+  "1_336": 84, // InclusionAI GroovaMusic
   "1_304": 90, // Zyphra ZONOS3-Small (61B Audio MoE)
+  "1_330": 89, // OpenBMB MiniCPM-o 5.5 (35.9B-A3B Full-Duplex)
+  "1_329": 86, // InclusionAI LLaDA3.0-Live (Full-Duplex S2S)
   "1_86": 86, // Qwen3-Omni-30B-A3B-Instruct
   "1_82": 83, // MiniCPM-o-4_5
+  "1_362": 79, // LiquidAI LFM3-Audio-2B
   "1_312": 83, // Meta GSLM2-6.5B (Spoken LM)
   "1_280": 84, // NVIDIA Audio Flamingo 3
   "1_94": 82, // Sophon-Realtime-v2-29B
@@ -408,8 +477,17 @@ export const DOMAIN_SOTA_SCORES: Record<string, number> = {
   "1_199": 79, // BAAI BGE-M3
   "1_44": 78, // Snowflake Arctic Embed L v2.0
   "1_195": 77, // Google EmbeddingGemma 2
+  "1_368": 85, // NVIDIA Nemotron-3.5-Embed-1B
+  "1_370": 85, // UCSC-VLAA OpenEmbed-9B
+  "1_371": 81, // UCSC-VLAA OpenEmbed-4B
+  "1_353": 80, // Google EmbeddingGemma Biomedicine
+  "1_372": 79, // Konan-Embedding-21
+  "1_373": 78, // LightOn Agent-ModernColBERT
   "1_42": 74, // Qwen3-Embedding-0.6B
+  "1_337": 90, // Kreflux-Reward-27B
+  "1_369": 89, // NVIDIA Nemotron-3.5-Rerank-8B
   "1_193": 88, // Qwen3-VL-Reranker-8B
+  "1_338": 86, // Kreflux-Reward-9B
   "1_41": 86, // Qwen3-Reranker-8B
   "1_45": 80, // BGE Reranker v2-m3
   "1_43": 76, // Qwen3-Reranker-0.6B

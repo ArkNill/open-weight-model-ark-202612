@@ -1,8 +1,8 @@
-# 2026-12 Open-Weight Model Ark (v4.1)
+# 2027-01 Open-Weight Model Ark (v4.2)
 
-🇺🇸 **English (Current)** | 🇰🇷 [한국어 (README.md)](./README.md) · **License**: [MITNC-1.0 (Source-Available)](./LICENSE) · **Data Snapshot**: `2026-12-28` (`464` items · `356` runnable · `58.46 TB` · `OS ≈ 53.17 TiB`)
+🇺🇸 **English (Current)** | 🇰🇷 [한국어 (README.md)](./README.md) · **License**: [MITNC-1.0 (Source-Available)](./LICENSE) · **Data Snapshot**: `2027-01-02` (`526` items · `417` runnable · `70.64 TB` · `OS ≈ 64.25 TiB`)
 
-> A static-first archive of **464** open-weight AI models, adapters, and datasets paired with a **100% click-based** (zero browser probing) PC Hardware Matcher, Model Workbench, Roofline Performance Simulator, Side-by-Side VS Comparator, Interactive SVG Architecture Blueprints, **2D Architecture & Papers Atlas (`/atlas/`)**, **Safetensors Layer & Expert X-Ray (`/xray/`)**, and **LLM/Agent-ready static datasets**.
+> A static-first archive of **526** open-weight AI models, adapters, and datasets paired with a **100% click-based** (zero browser probing) PC Hardware Matcher, Model Workbench, Roofline Performance Simulator, Side-by-Side VS Comparator, Interactive SVG Architecture Blueprints, **2D Architecture & Papers Atlas (`/atlas/`)**, **Safetensors Layer & Expert X-Ray (`/xray/`)**, and **LLM/Agent-ready static datasets**.
 
 ---
 
@@ -10,15 +10,15 @@
 
 - **🌐 Live Web Viewer (English UI)**: [https://arknill.github.io/open-weight-model-ark-202612/?lang=en](https://arknill.github.io/open-weight-model-ark-202612/?lang=en)
 - **📐 Open-Weight Architecture & Papers Atlas (`/atlas/` · 42 families · 102 papers)**: [English (?lang=en)](https://arknill.github.io/open-weight-model-ark-202612/atlas/?lang=en) · [Korean Default](https://arknill.github.io/open-weight-model-ark-202612/atlas/)
-- **🧬 Model Anatomy X-Ray (`/xray/` · 103 real safetensors layer/expert dissections)**: [English (?lang=en)](https://arknill.github.io/open-weight-model-ark-202612/xray/?lang=en) · [Korean Default](https://arknill.github.io/open-weight-model-ark-202612/xray/)
+- **🧬 Model Anatomy X-Ray (`/xray/` · 129 real safetensors layer/expert dissections)**: [English (?lang=en)](https://arknill.github.io/open-weight-model-ark-202612/xray/?lang=en) · [Korean Default](https://arknill.github.io/open-weight-model-ark-202612/xray/)
 - **🇰🇷 Live Web Viewer (Korean Default)**: [https://arknill.github.io/open-weight-model-ark-202612/](https://arknill.github.io/open-weight-model-ark-202612/)
 - **📥 Original Master Spreadsheet**: [OPEN-WEIGHT-MODEL-ARK-20261218.xlsx](./public/OPEN-WEIGHT-MODEL-ARK-20261218.xlsx)
 - **🤝 Community & Contributions**: [CONTRIBUTING.md](./CONTRIBUTING.md) · [CONTRIBUTORS.md](./CONTRIBUTORS.md) · [Open a GitHub Issue](../../issues/new/choose)
 
-### 9 Core Capabilities (v4.1)
+### 9 Core Capabilities (v4.2)
 
-1. **🌐 Full-Domain Catalog & 🏢 Organization Directory (`464` items · `58.46 TB / 53.17 TiB` · 6 modalities)**
-   Top-level Ark storage summary (`TB`/`TiB`) with an always-visible selection capacity bar, normalized developer **By Organization tab (`#/orgs`)** preserving raw Hugging Face namespaces, covering `356` runnable models across frontier MoE/Dense/Diffusion LLMs, VLM/OCR, GUI/CUA, media/audio, 3D/world, and math/bio plus `13` LoRAs, `82` datasets, and `13` helpers.
+1. **🌐 Full-Domain Catalog & 🏢 Organization Directory (`526` items · `70.64 TB / 64.25 TiB` · 6 modalities)**
+   Top-level Ark storage summary (`TB`/`TiB`) with an always-visible selection capacity bar, normalized developer **By Organization tab (`#/orgs`)** preserving raw Hugging Face namespaces, covering `417` runnable models across frontier MoE/Dense/Diffusion LLMs, VLM/OCR, GUI/CUA, media/audio, 3D/world, and math/bio plus `13` LoRAs, `82` datasets, and `14` helpers.
 2. **🛠️ 100% Click-Based PC & OS Matcher (`43` Presets + Apple Silicon `M1–M5` 4-Step Builder)**
    Match desktop/server GPUs, **NVIDIA DGX/RTX Spark, Jetson Thor, AMD Strix Halo**, and a dedicated **Apple Silicon M1–M5 builder (generation · GPU core bin · valid RAM · TB5 RDMA JACCL / TB4 EXO·RPC / 10GbE clustering)** alongside click-based **OS selection (Windows · Linux · macOS)**. Zero browser probing and zero third-party CDN requests.
 3. **🔬 Model Workbench (`4` Scenarios · `22` Hardware-Squeeze, AMD-Native & Standard Engines · OS-Aware CLI)**
@@ -31,10 +31,10 @@
    Copy recommendations, workbench analyses, VS comparison tables, or basket summaries as clean structured Markdown (with active PC assumptions, official source links, estimate disclaimers, and license scope) directly to your local clipboard *(zero external API calls or auto-uploads)*. The storage basket displays both decimal `GB/TB` and OS binary `TiB`, with CSV/JSON export and URL deep-link sharing.
 7. **📈 Community Real-World Benchmark References (ArcaLive AI Homelab ↗ · Link-Out / Corrections & Opt-Out Always Supported)**
    Alongside physics-based Roofline estimates, browse user-reported measurements (`20` pilot entries) linked directly to original **ArcaLive AI Homelab** posts (`https://arca.live/b/aihomelab/...`). Rights to original posts remain with their respective authors and are excluded from this repository's `MITNC-1.0` license. Corrections and opt-out/removal requests are accepted at any time via [GitHub Issues](../../issues/new/choose).
-8. **📐 Open-Weight Architecture & Papers Atlas (`/atlas/` 6-Tab MPA · `42` 2D Diagrams · `356` Applied Models · By Company · `5`-Track Roadmap · `102` Papers)**
-   A dedicated MPA sub-page (`/atlas/`) featuring **2D SVG architecture diagrams** (`#/arch`), **24-mechanism matrix & 1:1 diff** (`#/matrix`), **full 356-model applied directory** (`#/models`), **company architecture adoption** (`#/orgs`), **migrated 5-track evolution roadmap** (`#/roadmap`), and **model-first paper guides & 102-source library** (`#/papers`).
-9. **🧬 Model Anatomy X-Ray (`/xray/` MPA · `110`-Model Directory · `103` Safetensors Layer/Expert Dissections & Surgery/Quant Simulator)**
-   Visualizes byte breakdowns extracted from upstream Hugging Face `safetensors` headers and `config.json` across **103 dissected models (110-target directory; includes 3 partial-shard models & propagated layer profiles)** covering attention/linear mixers, routed & shared MoE experts, Engram/PLE memory tables, MTP, and vision encoders via an interactive **Layer Strip SVG**, plus a **layer/expert surgery & mixed-precision quant simulator**, **2-model side-by-side comparison**, and **searchable 110-model directory**.
+8. **📐 Open-Weight Architecture & Papers Atlas (`/atlas/` 6-Tab MPA · `42` 2D Diagrams · `417` Applied Models · By Company · `5`-Track Roadmap · `102` Papers)**
+   A dedicated MPA sub-page (`/atlas/`) featuring **2D SVG architecture diagrams** (`#/arch`), **24-mechanism matrix & 1:1 diff** (`#/matrix`), **full 417-model applied directory** (`#/models`), **company architecture adoption** (`#/orgs`), **migrated 5-track evolution roadmap** (`#/roadmap`), and **model-first paper guides & 102-source library** (`#/papers`).
+9. **🧬 Model Anatomy X-Ray (`/xray/` MPA · `138`-Model Directory · `129` Safetensors Layer/Expert Dissections & Surgery/Quant Simulator)**
+   Visualizes byte breakdowns extracted from upstream Hugging Face `safetensors` headers and `config.json` across **129 dissected models (138-target directory)** covering attention/linear mixers, routed & shared MoE experts, Engram/PLE memory tables, MTP, and vision encoders via an interactive **Layer Strip SVG**, plus a **layer/expert surgery & mixed-precision quant simulator**, **2-model side-by-side comparison**, and **searchable 138-model directory**.
 
 ---
 
@@ -48,13 +48,13 @@ Consume static JSON/JSONL files and JSON Schemas directly with zero browser rend
 | Repository Path | GitHub Pages Public URL | Purpose & Size |
 |---|---|---|
 | [`llms.txt`](./llms.txt) | `https://arknill.github.io/open-weight-model-ark-202612/llms.txt` | LLM & agent entry index (scope, endpoints, license notice) |
-| [`public/data/llms-catalog.jsonl`](./public/data/llms-catalog.jsonl) | `https://arknill.github.io/open-weight-model-ark-202612/data/llms-catalog.jsonl` | **464 lines (~155 KB)** line-delimited catalog JSONL for low-token local filtering |
+| [`public/data/llms-catalog.jsonl`](./public/data/llms-catalog.jsonl) | `https://arknill.github.io/open-weight-model-ark-202612/data/llms-catalog.jsonl` | **526 lines (~180 KB)** line-delimited catalog JSONL for low-token local filtering |
 | [`public/data/catalog.json`](./public/data/catalog.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/catalog.json` | Complete 4-sheet catalog snapshot (notes, architecture refs, inference metadata) |
-| [`public/data/catalog-index.json`](./public/data/catalog-index.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/catalog-index.json` | Lightweight flattened index across all 464 items |
+| [`public/data/catalog-index.json`](./public/data/catalog-index.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/catalog-index.json` | Lightweight flattened index across all 526 items |
 | [`public/data/taxonomy.json`](./public/data/taxonomy.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/taxonomy.json` | 22 engines (incl. 7 AMD-native) · 9 spec decoders · 10 attention kernels · 42 blueprints · 5 roadmap tracks · 43 Roofline profiles |
 | [`public/data/arch-atlas.json`](./public/data/arch-atlas.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/arch-atlas.json` | Architecture & Papers Atlas (42 family 2D topologies · 24 mechanisms · 102 primary papers & reports) |
-| [`public/data/xray-index.json`](./public/data/xray-index.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/xray-index.json` | Model Anatomy X-Ray index (110 targets · 103 real safetensors dissections + `data/xray/<slug>.json`) |
-| [`public/data/xray-summary.jsonl`](./public/data/xray-summary.jsonl) | `https://arknill.github.io/open-weight-model-ark-202612/data/xray-summary.jsonl` | **103 lines** compact X-Ray summary JSONL for LLM/agent streaming |
+| [`public/data/xray-index.json`](./public/data/xray-index.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/xray-index.json` | Model Anatomy X-Ray index (138 targets · 129 real safetensors dissections + `data/xray/<slug>.json`) |
+| [`public/data/xray-summary.jsonl`](./public/data/xray-summary.jsonl) | `https://arknill.github.io/open-weight-model-ark-202612/data/xray-summary.jsonl` | **129 lines** compact X-Ray summary JSONL for LLM/agent streaming |
 | [`public/data/community-benchmarks.json`](./public/data/community-benchmarks.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/community-benchmarks.json` | 20 pilot community benchmark references (ArcaLive AI Homelab ↗ link-out · corrections/opt-out supported) |
 | [`public/data/manifest.json`](./public/data/manifest.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/manifest.json` | Schema version, snapshot timestamp, summary counts, file byte sizes & SHA-256 digests |
 | [`public/schemas/*.schema.json`](./schemas/catalog.schema.json) | `https://arknill.github.io/open-weight-model-ark-202612/schemas/catalog.schema.json`<br>`https://arknill.github.io/open-weight-model-ark-202612/schemas/taxonomy.schema.json`<br>`https://arknill.github.io/open-weight-model-ark-202612/schemas/arch-atlas.schema.json`<br>`https://arknill.github.io/open-weight-model-ark-202612/schemas/xray.schema.json`<br>`https://arknill.github.io/open-weight-model-ark-202612/schemas/community-benchmarks.schema.json` | JSON Schema Draft 2020-12 public data contracts |
@@ -87,15 +87,15 @@ print([(r["id"], r["slug"], r["model"], r["orig_gb"], r["inf"]["role"], r["link_
 ```text
 Sheet                              Items       Original (GB)     Original (TB)
 ------------------------------------------------------------------------------
-1. General · Frontier MoE · Omni     322        47,444.76 GB          47.44 TB
-2. Uncensored · Cyber LLM             47        10,467.96 GB          10.47 TB
+1. General · Frontier MoE · Omni     380        58,593.11 GB          58.59 TB
+2. Uncensored · Cyber LLM             51        11,498.82 GB          11.50 TB
 3. Adapters · LoRA                    13            18.36 GB           0.02 TB
 4. Datasets                           82           529.87 GB           0.53 TB
 ------------------------------------------------------------------------------
-Total                                464        58,460.95 GB          58.46 TB
+Total                                526        70,640.16 GB          70.64 TB
 ```
 
-> Note: The decimal total of `58.46 TB` (HDD manufacturer SI convention) equals approximately **`53.17 TiB`** in binary OS units (`1 TiB = 1,024⁴ B`). The web storage basket automatically displays both units. (`2026-12-18` baseline 434 items + 30 items via independent `pipeline/catalog-additions.json` layer)
+> Note: The decimal total of `70.64 TB` (HDD manufacturer SI convention) equals approximately **`64.25 TiB`** in binary OS units (`1 TiB = 1,024⁴ B`). The web storage basket automatically displays both units. (`2026-12-18` baseline 434 items + 92 items via independent `pipeline/catalog-additions.json` layer)
 
 ## 📐 Original-Weight Sizing & License Normalization Policy
 

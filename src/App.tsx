@@ -1918,7 +1918,7 @@ export const App: React.FC = () => {
               <p className="text-xs leading-relaxed text-[var(--muted)]">
                 {locale === "en"
                   ? "The 5 architecture evolution tracks now live alongside the 2D topology diagrams, 24-mechanism matrix, applied models list, and 102 papers in the Atlas. Inference engines & OS compatibility remain directly inside the Ark."
-                  : "5개 아키텍처 진화 트랙은 2D 구조도·24기법 매트릭스·적용 모델 356종·회사별 아키텍처·논문 102편과 함께 아키텍처·논문 도감(/atlas/)에서 통합 제공됩니다. 추론 엔진·OS 쥐어짜기 가이드는 방주 안에서 바로 확인하실 수 있습니다."}
+                  : "5개 아키텍처 진화 트랙은 2D 구조도·24기법 매트릭스·적용 모델 417종·회사별 아키텍처·논문 102편과 함께 아키텍처·논문 도감(/atlas/)에서 통합 제공됩니다. 추론 엔진·OS 쥐어짜기 가이드는 방주 안에서 바로 확인하실 수 있습니다."}
               </p>
               <div className="flex flex-wrap justify-center gap-2">
                 <a

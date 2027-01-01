@@ -995,6 +995,7 @@ describe("Open-Weight Model Layer & Expert X-Ray (/xray/)", () => {
       .sort();
     expect(partialPropSlugs).toEqual([
       "meituan-longcat-2-5-1-78t",
+      "river-ai-river-1-base-2-66t-a52-8b",
       "tencent-hy4-1-flash",
       "tencent-hy4-flash-base",
     ]);
@@ -1021,9 +1022,9 @@ describe("Open-Weight Model Layer & Expert X-Ray (/xray/)", () => {
       }
     }
 
-    // Complete representative-shard models (all 29) disclose rep.+prop. in summary & compare
+    // Complete representative-shard models (all 35) disclose rep.+prop. in summary & compare
     const completeRepModels = index.models.filter((m) => m.status === "ok" && m.isComplete && m.propagatedTensors > 0);
-    expect(completeRepModels.length).toBe(29);
+    expect(completeRepModels.length).toBe(35);
     const kimi = index.models.find((x) => x.slug === "moonshot-kimi-k2-5")!;
     expect(getXrayAccountingBasis(kimi)).toBe("rep_shards_propagated_complete");
     const kimiDet = XrayDetailSchema.parse(JSON.parse(fs.readFileSync(path.join(detailDir, "moonshot-kimi-k2-5.json"), "utf-8")));

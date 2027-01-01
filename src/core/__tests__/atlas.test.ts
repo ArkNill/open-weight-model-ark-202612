@@ -170,7 +170,7 @@ describe("Open-Weight Architecture & Papers Atlas (/atlas/)", () => {
     expect(atlas.papers.length).toBeGreaterThanOrEqual(101);
     const starters = selectGuideFamilies(atlas, idx, { scope: "starter" });
     expect(starters.length).toBe(12);
-    expect(starters[0].familyId).toBe("ling_ring_hybrid_moe");
+    expect(starters[0].familyId).toBe("qwen4_engram_moe");
     const starterSet = new Set(starters.map((f) => f.familyId));
     for (const fid of [
       "deepseek_v4_mla_dsa",
@@ -375,14 +375,14 @@ describe("Open-Weight Architecture & Papers Atlas (/atlas/)", () => {
     expect(taxonomy.archFamilies.qwen38_dense_gdn.specSupport).toContain("mtp");
     expect(taxonomy.archFamilies.glm53_hybrid_mhc.stages[3]?.sub).not.toContain("Pro 753B");
 
-    // 3) Latest-first sorting puts Dec 24 flagships ahead of older entries & preserves undated order
+    // 3) Latest-first sorting puts Dec 31 flagships ahead of older entries & preserves undated order
     const s1Rows = allRows.filter((r) => r.sheetKey === "s1");
     const latestS1 = [...s1Rows].sort(compareRowsByLatest);
-    expect(latestS1[0].released).toBe("2026-12-24");
-    expect(latestS1[0].id).toBe("1_296"); // Ling-3.3-flash (564.5B, 2026-12-24)
-    expect(formatReleaseBadge("2026-12-24")).toBe("26.12.24");
+    expect(latestS1[0].released).toBe("2026-12-31");
+    expect(latestS1[0].id).toBe("1_323"); // River AI River-1-Base (2.66T, 2026-12-31)
+    expect(formatReleaseBadge("2026-12-31")).toBe("26.12.31");
     expect(formatReleaseBadge("2026-04")).toBe("26.04");
-    expect(getFamilyLatestDate("ling_ring_hybrid_moe", idx)).toBe("2026-12-24");
+    expect(getFamilyLatestDate("ling_ring_hybrid_moe", idx)).toBe("2026-12-26");
     const s4Rows = allRows.filter((r) => r.sheetKey === "s4");
     const latestS4 = [...s4Rows].sort(compareRowsByLatest);
     expect(latestS4.map((r) => r.no)).toEqual(s4Rows.map((r) => r.no));
@@ -732,7 +732,11 @@ describe("Open-Weight Architecture & Papers Atlas (/atlas/)", () => {
       .map((r) => r.id)
       .sort();
     expect(engramIds).toEqual(
-      ["1_3", "1_4", "1_16", "1_26", "1_154", "1_173", "1_302", "1_315", "2_7", "2_8", "2_9", "2_10", "2_20", "2_29", "2_35"].sort(),
+      [
+        "1_3", "1_4", "1_16", "1_26", "1_154", "1_173", "1_302", "1_315",
+        "1_323", "1_325", "1_326", "1_345", "1_346", "1_347", "1_352", "1_354", "1_355", "1_358",
+        "2_7", "2_8", "2_9", "2_10", "2_20", "2_29", "2_35", "2_49", "2_50",
+      ].sort(),
     );
 
     const loopIds = mappedRunnable
@@ -1780,7 +1784,7 @@ describe("Open-Weight Architecture & Papers Atlas (/atlas/)", () => {
       ...o,
     });
 
-    // 1.: 249 reachable non-trivial (row, spec) pairs preserved; OFF-only 11 rows never recommend spec decoding;
+    // 1.: 319 reachable non-trivial (row, spec) pairs preserved; OFF-only 11 rows never recommend spec decoding;
     //    head titles/subs clean ('LM Head + MTP', no unreachable engine names), Atlas variant view separates unreachable drafters
     let totalNonTrivialPairs = 0;
     for (const r of runnable) {
@@ -1790,7 +1794,7 @@ describe("Open-Weight Architecture & Papers Atlas (/atlas/)", () => {
         if (sp !== "none" && sp !== "ngram") totalNonTrivialPairs++;
       }
     }
-    expect(totalNonTrivialPairs).toBe(249);
+    expect(totalNonTrivialPairs).toBe(319);
 
     const offOnlyIds = ["1_162", "1_163", "1_164", "1_165", "1_166", "1_316", "1_191", "1_230", "1_231", "1_232", "1_321"];
     for (const rid of offOnlyIds) {
@@ -2336,7 +2340,7 @@ describe("Open-Weight Architecture & Papers Atlas (/atlas/)", () => {
       }
     }
     const nonKvRows = runnable.filter((r) => !hasDecodeKvCache(r, resolveEffectiveRowArch(r, taxonomy)));
-    expect(nonKvRows.length).toBe(184);
+    expect(nonKvRows.length).toBe(204);
     for (const r of nonKvRows) {
       const cfg = resolveWorkbenchConfig(r, hw5090, mkOv({ wbScenario: "optimal", wbKv: "Q4_0" }), taxonomy, "en")!;
       expect(cfg.kv, `B/ ${r.id} ignores wbKv`).toBe("-");
@@ -2751,9 +2755,9 @@ describe("Open-Weight Architecture & Papers Atlas (/atlas/)", () => {
     const auto186 = resolveWorkbenchConfig(byId["1_86"], mac128Hw, mkOv({ wbScenario: "my_rig" }), taxonomy, "en")!;
     expect(stripComments(buildSingleEngineCmd(auto186.engineId, byId["1_86"], auto186, null, taxonomy, "en"))).not.toContain("-8bit");
 
-    // 11.: 115 non-LLM/non-Media × 43 presets × 4 scenarios fit/memory/engine/CLI parity
+    // 11.: 134 non-LLM/non-Media × 43 presets × 4 scenarios fit/memory/engine/CLI parity
     const nonLlmNonMedia = runnable.filter((r) => !isLlmRole(r.inf.role) && !isMediaRole(r.inf.role));
-    expect(nonLlmNonMedia.length).toBe(115);
+    expect(nonLlmNonMedia.length).toBe(134);
     for (const r of nonLlmNonMedia) {
       for (const preset of HW_PRESETS) {
         const evNow = evaluateModel(r, preset.hw, taxonomy, "en");

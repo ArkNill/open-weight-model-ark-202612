@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-28T17:00:00+09:00",
+  "updatedAt": "2027-01-02T00:30:00+09:00",
   "description": "Independent additive catalog layer for open-weight-model-ark-202612 (keeps upstream catalog base read-only). Applied idempotently via pipeline/export_v3_data.py --apply-additions.",
   "additions": [
     {
@@ -18,7 +18,7 @@
         "prec": "FP8 (공식 원본)",
         "p_grp": "native",
         "lic": "mit / Open",
-        "note": "★12/24 신작 · MIT 1M 멀티모달 MoE(텍스트·이미지·영상) · AA II v5.1.1=41 (전체 오픈웨이트 #2 · MIT #1) · DSpark 드래프터 병존",
+        "note": "★12/24 신작 · MIT 1M 멀티모달 MoE(텍스트·이미지·영상) · AA II v5.1.1=41 (전체 오픈웨이트 #2 · MIT #1) · DSpark 드래프터 병존 · 12/30 공식 MXFP4(309.9 GB, inclusionAI/Ling-3.3-flash-mxfp4) 추가 공개",
         "inf": {
           "runnable": true,
           "role": "llm_moe",
@@ -361,7 +361,7 @@
         "prec": "BF16",
         "p_grp": "bf16",
         "lic": "OpenMDW-1.1 / Open",
-        "note": "★12/20 신작 · 4.1B 탄력 루프 하이브리드 GDP+Attn (추론 시 1~4회 동적 반복으로 계산량 확장 · 256K ctx)",
+        "note": "★12/20 신작 · 4.1B 탄력 루프 하이브리드 GDP+Attn (추론 시 1~4회 동적 반복으로 계산량 확장 · 256K ctx) · 12/28 공식 NVFP4-GGUF 추가 공개",
         "inf": {
           "runnable": true,
           "role": "llm_dense",
@@ -1459,6 +1459,3017 @@
           ]
         },
         "released": "2026-12-23"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_323",
+        "no": 323,
+        "cat": "초대형 MoE (T1)",
+        "model": "River AI River-1-Base (2.66T-A52.8B)",
+        "mod": "텍스트",
+        "sub": "초희소 MoE+Engram 2.66T (52.8B)",
+        "link_txt": "riverai-org/River-1-Base",
+        "link_url": "https://huggingface.co/riverai-org/River-1-Base",
+        "orig_gb": 5323.23,
+        "prec": "BF16 (254샤드 · 순수 Base)",
+        "p_grp": "bf16",
+        "lic": "River-1 Open Model License (상업 허용 · 파생명 River 필수) / Open",
+        "note": "★12/31 신작 · 2.66T 총/52.8B 활성(50.4배 희소) 62층 MoE 베이스(1,536E Top-16+2S · SWA+MLA · 1M ctx) · L1/L30 235B Engram(437 GiB CPU 오프로드) · 순수 사전학습 Base",
+        "inf": {
+          "runnable": true,
+          "role": "llm_moe",
+          "domains": [
+            "general",
+            "coding"
+          ],
+          "params_b": 2661.5,
+          "active_b": 52.8,
+          "bf16_eq_gb": 5323.23,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": true,
+          "is_vlm": false,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 96,
+          "tier": 1,
+          "note_hint": "초희소 2.66T-A52.8B + 235B Engram(437GB RAM 오프로드 유리) · 순수 Base 체크포인트",
+          "max_ctx_k": 1024,
+          "has_mtp": false
+        },
+        "arch": {
+          "family": "frontier_moe_1m",
+          "layers": 62,
+          "experts": "1,536E Top-16 (+2S) + 235B Engram (2.66T-A52.8B · 1M)",
+          "ctxK": 1024,
+          "mechanisms": [
+            "gqa",
+            "mla",
+            "engram_ple",
+            "swa_sinks",
+            "mhc_hc"
+          ]
+        },
+        "released": "2026-12-31"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_324",
+        "no": 324,
+        "cat": "공식 LLM",
+        "model": "River AI river-decider-v0 (26.9B)",
+        "mod": "텍스트",
+        "sub": "의사결정 Dense 26.9B",
+        "link_txt": "riverai-org/river-decider-v0",
+        "link_url": "https://huggingface.co/riverai-org/river-decider-v0",
+        "orig_gb": 53.82,
+        "prec": "BF16",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "★12/31 신작 · River AI 동반 공개 Apache-2.0 26.9B 의사결정·라우팅 특화 Dense 모델(Qwen3.5 GDN+Attn 64층 백본)",
+        "inf": {
+          "runnable": true,
+          "role": "llm_dense",
+          "domains": [
+            "general"
+          ],
+          "params_b": 26.9,
+          "active_b": 26.9,
+          "bf16_eq_gb": 53.82,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": false,
+          "is_vlm": false,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 64,
+          "tier": 2,
+          "note_hint": "26.9B Apache-2.0 의사결정 특화 Dense · 24~32GB 단일 GPU Q4~Q6 구동",
+          "max_ctx_k": 128,
+          "has_mtp": false
+        },
+        "arch": {
+          "family": "qwen38_dense_gdn",
+          "layers": 64,
+          "experts": "Dense 26.9B Decision/Router (64L GDN+Attn)",
+          "ctxK": 128
+        },
+        "released": "2026-12-31"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_325",
+        "no": 325,
+        "cat": "초대형 MoE (T1)",
+        "model": "Agnes AI Agnes-3.1-Pro (198B-A8.3B)",
+        "mod": "멀티모달",
+        "sub": "VLM MoE+n-gram 198B (8.3B)",
+        "link_txt": "Agnes-AI/Agnes-3.1-Pro",
+        "link_url": "https://huggingface.co/Agnes-AI/Agnes-3.1-Pro",
+        "orig_gb": 396.28,
+        "prec": "BF16 (139샤드)",
+        "p_grp": "bf16",
+        "lic": "Agnes-3.1 Custom (Qwen Community 1.0 계열) / Open",
+        "note": "★12/31 신작 · 총 198.1B(147B 언어 MoE/8.3B 활성 + 51B[102.4GB] 호스트 RAM n-gram 테이블 + 0.45B 비전 · 56층) · 1M ctx 멀티모달 코딩·에이전트 VLM",
+        "inf": {
+          "runnable": true,
+          "role": "llm_moe",
+          "domains": [
+            "general",
+            "coding",
+            "vlm"
+          ],
+          "params_b": 198.13,
+          "active_b": 8.3,
+          "bf16_eq_gb": 396.28,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.9,
+          "is_moe": true,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 64,
+          "tier": 1,
+          "note_hint": "56L 512E Top-10+1S + 102.4GB RAM n-gram 테이블(호스트 DRAM 오프로드 적합) · 1M ctx",
+          "max_ctx_k": 1024,
+          "has_mtp": false
+        },
+        "arch": {
+          "family": "qwen4_engram_moe",
+          "layers": 56,
+          "experts": "512E Top-10 (+1S) + 102.4GB RAM n-gram (56L · 198.1B-A8.3B · 1M VLM)",
+          "ctxK": 1024,
+          "mechanisms": [
+            "engram_ple",
+            "gdn",
+            "dsa_csa"
+          ]
+        },
+        "released": "2026-12-31"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_326",
+        "no": 326,
+        "cat": "공식 LLM",
+        "model": "Agnes AI Agnes-3.1-Flash (63.6B-A4.4B)",
+        "mod": "멀티모달",
+        "sub": "VLM MoE+n-gram 63.6B (4.4B)",
+        "link_txt": "Agnes-AI/Agnes-3.1-Flash",
+        "link_url": "https://huggingface.co/Agnes-AI/Agnes-3.1-Flash",
+        "orig_gb": 127.27,
+        "prec": "BF16 (37샤드)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "★12/31 신작 · Apache-2.0 1M 멀티모달 MoE VLM · 총 63.6B(42B MoE/4.4B 활성 + 20B[41GB] 호스트 RAM n-gram 테이블 + MTP + 0.45B 비전 · 48층 GDN+Sparse)",
+        "inf": {
+          "runnable": true,
+          "role": "llm_moe",
+          "domains": [
+            "general",
+            "coding",
+            "vlm"
+          ],
+          "params_b": 63.62,
+          "active_b": 4.4,
+          "bf16_eq_gb": 127.27,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.9,
+          "is_moe": true,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 48,
+          "tier": 1,
+          "note_hint": "Apache-2.0 48L 256E Top-8+1S + 41GB RAM n-gram(호스트 RAM 오프로드 적합) · 1M ctx",
+          "max_ctx_k": 1024,
+          "has_mtp": true
+        },
+        "arch": {
+          "family": "qwen4_engram_moe",
+          "layers": 48,
+          "experts": "256E Top-8 (+1S) + 41GB RAM n-gram (48L · 63.6B-A4.4B · 1M VLM)",
+          "ctxK": 1024,
+          "mechanisms": [
+            "engram_ple",
+            "gdn",
+            "dsa_csa"
+          ]
+        },
+        "released": "2026-12-31"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_327",
+        "no": 327,
+        "cat": "초대형 MoE (T1)",
+        "model": "China Telecom Xing4.1-Flash (286B-A17B)",
+        "mod": "텍스트",
+        "sub": "에이전트 MoE 286B (17B)",
+        "link_txt": "XingChen-AGI/Xing4.1-Flash",
+        "link_url": "https://huggingface.co/XingChen-AGI/Xing4.1-Flash",
+        "orig_gb": 572.32,
+        "prec": "BF16 (46샤드)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "★12/30 신작 · Apache-2.0 286.1B-A17B MoE · 45층(42 MoE · 256E Top-8+1S · MTP-1) Wide-and-Shallow · MLA+DSA+IndexShare · 1M ctx · Ascend 910C 8,192장 학습 · AA II v5.1.1≈33",
+        "inf": {
+          "runnable": true,
+          "role": "llm_moe",
+          "domains": [
+            "general",
+            "coding"
+          ],
+          "params_b": 286.11,
+          "active_b": 17.0,
+          "bf16_eq_gb": 572.32,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": true,
+          "is_vlm": false,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 42,
+          "tier": 1,
+          "note_hint": "45L Wide-and-Shallow 256E Top-8+1S MLA+DSA+IndexShare · Apache-2.0 1M 코딩·터미널 에이전트",
+          "max_ctx_k": 1024,
+          "has_mtp": true
+        },
+        "arch": {
+          "family": "deepseek_v4_mla_dsa",
+          "layers": 45,
+          "experts": "256E Top-8 (+1S) · 45L MLA+DSA+IndexShare (286.1B-A17B · 1M)",
+          "ctxK": 1024,
+          "mechanisms": [
+            "mla",
+            "dsa_csa"
+          ]
+        },
+        "released": "2026-12-30"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_328",
+        "no": 328,
+        "cat": "확산 LLM",
+        "model": "InclusionAI LLaDA3.0-Air-Preview (125B-A5.5B)",
+        "mod": "멀티모달",
+        "sub": "블록-디퓨전 VLM MoE 125B (5.5B)",
+        "link_txt": "inclusionAI/LLaDA3.0-Air-Preview",
+        "link_url": "https://huggingface.co/inclusionAI/LLaDA3.0-Air-Preview",
+        "orig_gb": 249.79,
+        "prec": "BF16 (24샤드)",
+        "p_grp": "bf16",
+        "lic": "mit / Open",
+        "note": "★12/30 신작 · MIT 블록-디퓨전 자기추측 디코딩 VLM MoE(124.9B-A5.5B · 42층 · 512E Top-8+1S) · 하이브리드 KDA + Gated MLA 어텐션",
+        "inf": {
+          "runnable": true,
+          "role": "llm_dllm",
+          "domains": [
+            "general",
+            "vlm"
+          ],
+          "params_b": 124.87,
+          "active_b": 5.5,
+          "bf16_eq_gb": 249.79,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 1.0,
+          "is_moe": true,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 48,
+          "tier": 1,
+          "note_hint": "MIT 42L 512E Top-8+1S 블록-디퓨전 자기추측 VLM MoE · KDA+Gated MLA",
+          "max_ctx_k": 128
+        },
+        "arch": {
+          "family": "diffusion_llm_block",
+          "layers": 42,
+          "experts": "512E Top-8 (+1S) Block-Diffusion MoE (42L · 124.9B-A5.5B · KDA+MLA)",
+          "ctxK": 128,
+          "mechanisms": [
+            "kda",
+            "mla",
+            "fine_moe"
+          ]
+        },
+        "released": "2026-12-30"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_329",
+        "no": 329,
+        "cat": "음성/S2S",
+        "model": "InclusionAI LLaDA3.0-Live",
+        "mod": "음성",
+        "sub": "풀듀플렉스 S2S (7.9B-A1.3B)",
+        "link_txt": "inclusionAI/LLaDA3.0-Live",
+        "link_url": "https://huggingface.co/inclusionAI/LLaDA3.0-Live",
+        "orig_gb": 22.1,
+        "prec": "BF16 (2파일 · 별도 GGUF 병존)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "★12/28 신작 · Apache-2.0 중·영 실시간 풀듀플렉스 S2S(~600ms 인터럽트) · 7.9B/1.3B Thinker + 24 kHz Talker · Agent-Venus 위임 연계",
+        "inf": {
+          "runnable": true,
+          "role": "audio_s2s",
+          "domains": [
+            "audio"
+          ],
+          "params_b": 7.9,
+          "active_b": 1.3,
+          "bf16_eq_gb": 22.1,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": false,
+          "is_vlm": false,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 32,
+          "tier": 1,
+          "note_hint": "실시간 풀듀플렉스 음성-음성(~600ms) · 16~24GB GPU 구동",
+          "max_ctx_k": 32
+        },
+        "arch": {
+          "family": "audio_omni",
+          "layers": "Thinker (7.9B-A1.3B) + 24kHz Talker",
+          "experts": "Full-Duplex Speech-to-Speech",
+          "ctxK": 32
+        },
+        "released": "2026-12-28"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_330",
+        "no": 330,
+        "cat": "음성/S2S",
+        "model": "OpenBMB MiniCPM-o 5.5 (35.9B-A3B)",
+        "mod": "멀티모달",
+        "sub": "풀듀플렉스 옴니 MoE 35.9B (3B)",
+        "link_txt": "openbmb/MiniCPM-o-5_5",
+        "link_url": "https://huggingface.co/openbmb/MiniCPM-o-5_5",
+        "orig_gb": 73.25,
+        "prec": "BF16 (21샤드)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "★12/28 신작 · Apache-2.0 35.9B-A3B 풀듀플렉스 옴니 에이전트(MiniCPM-o 4.5 후속) · 실시간 영상·음성·도구 병행(OmniAgent-Flow TDM) · FDB v1.5 ~86.4",
+        "inf": {
+          "runnable": true,
+          "role": "audio_omni",
+          "domains": [
+            "audio",
+            "vlm",
+            "general"
+          ],
+          "params_b": 35.94,
+          "active_b": 3.0,
+          "bf16_eq_gb": 73.25,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 1.2,
+          "is_moe": true,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 48,
+          "tier": 1,
+          "note_hint": "256E Top-8 옴니 MoE + MiniCPM-V 4.7 + TTS · Q4 기준 ~22GB 단일 GPU 실시간 구동",
+          "max_ctx_k": 256,
+          "has_mtp": false
+        },
+        "arch": {
+          "family": "audio_omni",
+          "layers": 40,
+          "experts": "256E Top-8 (+1S) GDN+Attn Omni MoE (40L · 35.9B-A3B · Full-Duplex)",
+          "ctxK": 256,
+          "mechanisms": [
+            "gdn",
+            "fine_moe"
+          ]
+        },
+        "released": "2026-12-28"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_331",
+        "no": 331,
+        "cat": "공식 영상",
+        "model": "Sand.ai MAGI-2 (482B-A27B AV)",
+        "mod": "이미지/영상",
+        "sub": "오디오+영상 MoE DiT 482B (27B)",
+        "link_txt": "sand-ai/MAGI-2",
+        "link_url": "https://huggingface.co/sand-ai/MAGI-2",
+        "orig_gb": 965.09,
+        "prec": "BF16 (42샤드 · TurboVAED 별도)",
+        "p_grp": "bf16",
+        "lic": "MAGI Community v1.0 (비상업 전용 · 상업/증류 금지) / Open",
+        "note": "★12/20~01/01 오픈웨이트 · 482.3B-A27B 40층(36 MoE · 256E Top-8) 동기화 44.1 kHz 스테레오 오디오+540p/720p 영상 동시 생성 · vLLM-Omni/SGLang Diffusion 지원 (비상업 전용)",
+        "inf": {
+          "runnable": true,
+          "role": "vid_dit",
+          "domains": [
+            "video",
+            "audio"
+          ],
+          "params_b": 482.26,
+          "active_b": 27.0,
+          "bf16_eq_gb": 965.09,
+          "native_gb": null,
+          "te_gb": 16.0,
+          "mmproj_gb": 0.0,
+          "is_moe": true,
+          "is_vlm": false,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 96,
+          "tier": 1,
+          "note_hint": "482.3B-A27B 40L(36 MoE) 초대형 AV DiT · FP8/NVFP4 오프로드 또는 멀티 GPU 서버 권장",
+          "max_ctx_k": 0
+        },
+        "arch": {
+          "family": "dit_video_3d",
+          "layers": 40,
+          "experts": "256E Top-8 Joint AV MoE DiT (40L · 482.3B-A27B)",
+          "ctxK": 0,
+          "mechanisms": [
+            "fine_moe"
+          ]
+        },
+        "released": "2026-12-20"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_332",
+        "no": 332,
+        "cat": "비전 기하/분할",
+        "model": "Microsoft MoGe-4D",
+        "mod": "3D/비전",
+        "sub": "통합 4D 기하·트래킹 1.27B",
+        "link_txt": "microsoft/MoGe-4D",
+        "link_url": "https://huggingface.co/microsoft/MoGe-4D",
+        "orig_gb": 2.55,
+        "prec": "FP16 (단일 파일)",
+        "p_grp": "bf16",
+        "lic": "cc-by-nc-4.0 (비상업) / Open",
+        "note": "★12/27 신작 · MoGe-3 후속 · 비보정 RGB 영상에서 실척도 3D 기하·카메라 포즈·밀집 3D 포인트 궤적을 단일 피드포워드로 동시 복원 (1.27B)",
+        "inf": {
+          "runnable": true,
+          "role": "vision_geo",
+          "domains": [
+            "3d"
+          ],
+          "params_b": 1.27,
+          "active_b": 1.27,
+          "bf16_eq_gb": 2.55,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": false,
+          "is_vlm": false,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 0,
+          "tier": 1,
+          "note_hint": "1.27B FP16 2.55GB · 보급형 GPU(8GB+)에서 4D 재구성·트래킹 구동",
+          "max_ctx_k": 0
+        },
+        "arch": {
+          "family": "vision_geo_foundation",
+          "layers": "Context-Query 4D ViT",
+          "experts": "Unified Metric 4D Reconstruction & Tracking",
+          "ctxK": 0
+        },
+        "released": "2026-12-27"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_333",
+        "no": 333,
+        "cat": "음성/ASR",
+        "model": "Telegram TinyASR (75 Languages)",
+        "mod": "음성",
+        "sub": "초경량 CPU/WASM ASR (30~38 MiB/언어)",
+        "link_txt": "TelegramMessenger/TinyASR",
+        "link_url": "https://huggingface.co/TelegramMessenger/TinyASR",
+        "orig_gb": 11.43,
+        "prec": "FP32 체크포인트 + INT4 런타임 팩 (75언어)",
+        "p_grp": "compound",
+        "lic": "apache-2.0 / Open",
+        "note": "★12/17~01/01 · Apache-2.0 전환 · 한국어 포함 75개국어 Zipformer/Zapformer 스트리밍 ASR · 언어당 INT4 30~38 MiB(CPU/ARM/WASM SIMD) · Silero VAD·언어식별 포함",
+        "inf": {
+          "runnable": true,
+          "role": "audio_asr",
+          "domains": [
+            "audio"
+          ],
+          "params_b": 0.1,
+          "active_b": 0.1,
+          "bf16_eq_gb": 1.0,
+          "native_gb": 0.04,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": false,
+          "is_vlm": false,
+          "max_native": "int4",
+          "fixed_quant": null,
+          "kv_mb": 0,
+          "tier": 1,
+          "note_hint": "단일 언어 INT4 30~38 MiB 초경량 CPU/온디바이스 실시간 음성인식(한국어 포함 75언어)",
+          "max_ctx_k": 0
+        },
+        "arch": {
+          "family": "audio_asr_tts",
+          "layers": "Zipformer/Zapformer SIMD",
+          "experts": "75-Language Streaming On-Device ASR",
+          "ctxK": 0
+        },
+        "released": "2026-12-17"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_334",
+        "no": 334,
+        "cat": "전용 OCR",
+        "model": "InclusionAI DT-OCR-1.0 (0.85B)",
+        "mod": "멀티모달",
+        "sub": "초경량 문서 OCR VLM 0.85B",
+        "link_txt": "inclusionAI/DT-OCR-1.0",
+        "link_url": "https://huggingface.co/inclusionAI/DT-OCR-1.0",
+        "orig_gb": 1.73,
+        "prec": "BF16 (단일 파일)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "★12/28 신작 · Apache-2.0 Qwen3.5 기반 0.85B 초경량 문서 OCR · 텍스트·LaTeX 수식·복잡 표 구조 복원 특화 (저VRAM/GGUF 호환)",
+        "inf": {
+          "runnable": true,
+          "role": "vlm_ocr",
+          "domains": [
+            "ocr",
+            "vlm"
+          ],
+          "params_b": 0.85,
+          "active_b": 0.85,
+          "bf16_eq_gb": 1.73,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.3,
+          "is_moe": false,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 16,
+          "tier": 1,
+          "note_hint": "0.85B 초경량 BF16 1.73GB · 4~8GB 저VRAM/노트북 로컬 문서 OCR 최적화",
+          "max_ctx_k": 32
+        },
+        "arch": {
+          "family": "ocr_document_vlm",
+          "layers": "0.85B Compact OCR VLM",
+          "experts": "Text / LaTeX / Table Structure Parsing",
+          "ctxK": 32
+        },
+        "released": "2026-12-28"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_335",
+        "no": 335,
+        "cat": "전용 OCR",
+        "model": "INF Infinity-Parser3-Preview (2.2B)",
+        "mod": "멀티모달",
+        "sub": "LayoutRL 문서 파싱 VLM 2.2B",
+        "link_txt": "infly/Infinity-Parser3-Preview",
+        "link_url": "https://huggingface.co/infly/Infinity-Parser3-Preview",
+        "orig_gb": 4.45,
+        "prec": "BF16 (단일 파일)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "★12/21 신작 · Apache-2.0 Qwen3.5-2B 기반 LayoutRL 강화학습 문서 파싱 VLM · olmOCR-Bench/ParseBench 최상위권 (GGUF 병존)",
+        "inf": {
+          "runnable": true,
+          "role": "vlm_ocr",
+          "domains": [
+            "ocr",
+            "vlm"
+          ],
+          "params_b": 2.21,
+          "active_b": 2.21,
+          "bf16_eq_gb": 4.45,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.4,
+          "is_moe": false,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 24,
+          "tier": 1,
+          "note_hint": "2.21B LayoutRL 문서 파싱 · 8GB 단일 GPU BF16 고속 구동",
+          "max_ctx_k": 32
+        },
+        "arch": {
+          "family": "ocr_document_vlm",
+          "layers": "2.2B LayoutRL Parser VLM",
+          "experts": "End-to-End LayoutRL Document Parsing",
+          "ctxK": 32
+        },
+        "released": "2026-12-21"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_336",
+        "no": 336,
+        "cat": "음성/음악",
+        "model": "InclusionAI GroovaMusic",
+        "mod": "음성",
+        "sub": "음악 생성 Producer 체크포인트",
+        "link_txt": "inclusionAI/GroovaMusic",
+        "link_url": "https://huggingface.co/inclusionAI/GroovaMusic",
+        "orig_gb": 12.39,
+        "prec": "BF16/FP32 (Producer 풀셋)",
+        "p_grp": "bf16",
+        "lic": "GroovaMusic Academic (비상업 학술 전용) / Open",
+        "note": "★12/17~12/31 · Ant Group 음악 생성 Producer 체크포인트 및 추론 코드 공개 (비상업 학술 연구 전용 라이선스 주의)",
+        "inf": {
+          "runnable": true,
+          "role": "audio_music",
+          "domains": [
+            "audio"
+          ],
+          "params_b": 3.0,
+          "active_b": 3.0,
+          "bf16_eq_gb": 12.39,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": false,
+          "is_vlm": false,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 0,
+          "tier": 2,
+          "note_hint": "12.39GB 음악 생성 체크포인트 · 16~24GB GPU 구동 (비상업 학술 전용)",
+          "max_ctx_k": 0
+        },
+        "arch": {
+          "family": "audio_asr_tts",
+          "layers": "Audio Producer Generator",
+          "experts": "Music Generation Producer Pipeline",
+          "ctxK": 0
+        },
+        "released": "2026-12-17"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_337",
+        "no": 337,
+        "cat": "RAG",
+        "model": "Kreflux-Reward-27B (Scalar Reranker)",
+        "mod": "텍스트",
+        "sub": "스칼라 리워드·리랭커 25.6B",
+        "link_txt": "Kreflux-AI/Kreflux-Reward-27B",
+        "link_url": "https://huggingface.co/Kreflux-AI/Kreflux-Reward-27B",
+        "orig_gb": 51.27,
+        "prec": "BF16 (2샤드)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "★12/30 신작 · Apache-2.0 Qwen3.5 파생 25.6B 스칼라 리워드·단일 패스 응답 리랭커 (RewardBench ~79.3)",
+        "inf": {
+          "runnable": true,
+          "role": "rag_rerank",
+          "domains": [
+            "rag",
+            "general"
+          ],
+          "params_b": 25.62,
+          "active_b": 25.62,
+          "bf16_eq_gb": 51.27,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": false,
+          "is_vlm": false,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 48,
+          "tier": 1,
+          "note_hint": "단일 패스 후보 순위화·리워드 채점 25.6B · 24~32GB GPU Q4~Q8 구동",
+          "max_ctx_k": 32
+        },
+        "arch": {
+          "family": "rag_encoder",
+          "layers": "Dense 25.6B Reward Head",
+          "experts": "Single-Pass Scalar Reward & Reranker",
+          "ctxK": 32
+        },
+        "released": "2026-12-30"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_338",
+        "no": 338,
+        "cat": "RAG",
+        "model": "Kreflux-Reward-9B (Scalar Reranker)",
+        "mod": "텍스트",
+        "sub": "스칼라 리워드·리랭커 7.9B",
+        "link_txt": "Kreflux-AI/Kreflux-Reward-9B",
+        "link_url": "https://huggingface.co/Kreflux-AI/Kreflux-Reward-9B",
+        "orig_gb": 15.99,
+        "prec": "BF16 (단일 파일)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "★12/15 신작 · Apache-2.0 Qwen3.5 파생 7.9B 스칼라 리워드·단일 패스 응답 리랭커 (다운로드 33.6k)",
+        "inf": {
+          "runnable": true,
+          "role": "rag_rerank",
+          "domains": [
+            "rag",
+            "general"
+          ],
+          "params_b": 7.94,
+          "active_b": 7.94,
+          "bf16_eq_gb": 15.99,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": false,
+          "is_vlm": false,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 32,
+          "tier": 1,
+          "note_hint": "7.9B 경량 리워드·리랭커 · 16GB 단일 GPU BF16 구동",
+          "max_ctx_k": 32
+        },
+        "arch": {
+          "family": "rag_encoder",
+          "layers": "Dense 7.9B Reward Head",
+          "experts": "Single-Pass Scalar Reward & Reranker",
+          "ctxK": 32
+        },
+        "released": "2026-12-15"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_339",
+        "no": 339,
+        "cat": "초대형 MoE (T1)",
+        "model": "IFM K2-Horizon-375B-A23B",
+        "mod": "텍스트",
+        "sub": "완전오픈 MoE 379B (23B)",
+        "link_txt": "IFM/K2-Horizon-375B-A23B",
+        "link_url": "https://huggingface.co/IFM/K2-Horizon-375B-A23B",
+        "orig_gb": 758.37,
+        "prec": "BF16 (61샤드 · FP8/NVFP4/Uno 별도)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "arXiv:2611.21003 · MBZUAI/IFM 완전 오픈소스 플래그십 MoE(학습코드·데이터·중간체크포인트·Uno 무손실 디퓨전 어댑터 공개) · 512K ctx · 구 AA II v5≈47(v5.1.1 미등재)",
+        "inf": {
+          "runnable": true,
+          "role": "llm_moe",
+          "domains": [
+            "general",
+            "coding"
+          ],
+          "params_b": 379.17,
+          "active_b": 23.0,
+          "bf16_eq_gb": 758.37,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": true,
+          "is_vlm": false,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 84,
+          "tier": 1,
+          "note_hint": "Apache-2.0 61L 192E Top-8+1S 512K MoE · 공식 FP8/NVFP4 + Uno-Plus 어댑터(2.2x 가속) 지원",
+          "max_ctx_k": 512,
+          "has_mtp": false
+        },
+        "arch": {
+          "family": "frontier_moe_1m",
+          "layers": 61,
+          "experts": "192E Top-8 (+1S) Sparse MoE (61L · 379.2B-A23B · 512K)",
+          "ctxK": 512,
+          "mechanisms": [
+            "gqa"
+          ]
+        },
+        "released": "2026-09-01"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_340",
+        "no": 340,
+        "cat": "공식 LLM",
+        "model": "IFM K2-Horizon-MoVA-36B-A4B",
+        "mod": "텍스트",
+        "sub": "MoVA 어텐션 MoE 37.4B (4B)",
+        "link_txt": "IFM/K2-Horizon-MoVA-36B-A4B",
+        "link_url": "https://huggingface.co/IFM/K2-Horizon-MoVA-36B-A4B",
+        "orig_gb": 74.92,
+        "prec": "BF16 (48샤드 · FP8/GGUF/Uno 별도)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "arXiv:2611.21003 · 어텐션 Value 프로젝션까지 MoE 라우팅하는 MoVA 구조(48층 100E Top-8+1S · 37.4B-A4B) · 512K ctx · Apache-2.0 · Uno 무손실 디퓨전 어댑터 지원",
+        "inf": {
+          "runnable": true,
+          "role": "llm_moe",
+          "domains": [
+            "general",
+            "coding"
+          ],
+          "params_b": 37.44,
+          "active_b": 4.0,
+          "bf16_eq_gb": 74.92,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": true,
+          "is_vlm": false,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 48,
+          "tier": 1,
+          "note_hint": "MoVA(Value-Projection MoE) 48L 100E Top-8+1S · 24~32GB 단일 GPU Q4~Q6 고속 512K 구동",
+          "max_ctx_k": 512,
+          "has_mtp": false
+        },
+        "arch": {
+          "family": "qwen3_moe_gqa",
+          "layers": 48,
+          "experts": "100E Top-8 (+1S) MoVA Value-Routed MoE (48L · 37.4B-A4B · 512K)",
+          "ctxK": 512
+        },
+        "released": "2026-09-01"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_341",
+        "no": 341,
+        "cat": "공식 LLM",
+        "model": "IFM K2-Horizon-32B",
+        "mod": "텍스트",
+        "sub": "완전오픈 Dense 34.8B",
+        "link_txt": "IFM/K2-Horizon-32B",
+        "link_url": "https://huggingface.co/IFM/K2-Horizon-32B",
+        "orig_gb": 69.59,
+        "prec": "BF16 (64샤드 · FP8/NVFP4/GGUF 별도)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "arXiv:2611.21003 · IFM K2-Horizon 32B(실측 34.8B) Dense · 512K 네이티브 컨텍스트 · Apache-2.0 완전 오픈소스(코드·데이터·체크포인트 공개)",
+        "inf": {
+          "runnable": true,
+          "role": "llm_dense",
+          "domains": [
+            "general",
+            "coding"
+          ],
+          "params_b": 34.78,
+          "active_b": 34.78,
+          "bf16_eq_gb": 69.59,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": false,
+          "is_vlm": false,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 64,
+          "tier": 1,
+          "note_hint": "Apache-2.0 34.8B Dense 512K · 24~32GB 단일 GPU Q4/NVFP4 구동",
+          "max_ctx_k": 512
+        },
+        "arch": {
+          "family": "dense_gqa_std",
+          "layers": 64,
+          "experts": "Dense 34.8B (512K · Softplus Attn Gate)",
+          "ctxK": 512
+        },
+        "released": "2026-09-01"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_342",
+        "no": 342,
+        "cat": "공식 LLM",
+        "model": "IFM K2-Horizon-7B",
+        "mod": "텍스트",
+        "sub": "완전오픈 Dense 9.0B",
+        "link_txt": "IFM/K2-Horizon-7B",
+        "link_url": "https://huggingface.co/IFM/K2-Horizon-7B",
+        "orig_gb": 18.02,
+        "prec": "BF16 (36샤드 · FP8/GGUF/Uno 별도)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "arXiv:2611.21003 · IFM K2-Horizon 7B(실측 9.0B) Dense · 512K 컨텍스트 · Apache-2.0 · Uno 무손실 디퓨전 어댑터 지원 (GGUF 43.7k)",
+        "inf": {
+          "runnable": true,
+          "role": "llm_dense",
+          "domains": [
+            "general",
+            "coding"
+          ],
+          "params_b": 9.0,
+          "active_b": 9.0,
+          "bf16_eq_gb": 18.02,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": false,
+          "is_vlm": false,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 32,
+          "tier": 1,
+          "note_hint": "Apache-2.0 9.0B Dense 512K · 8~16GB 단일 GPU 구동 + Uno 어댑터 가속",
+          "max_ctx_k": 512
+        },
+        "arch": {
+          "family": "dense_gqa_std",
+          "layers": 36,
+          "experts": "Dense 9.0B (512K · Apache-2.0)",
+          "ctxK": 512
+        },
+        "released": "2026-09-01"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_343",
+        "no": 343,
+        "cat": "공식 LLM",
+        "model": "IFM K2-Horizon-3.7B",
+        "mod": "텍스트",
+        "sub": "완전오픈 초경량 Dense 5.1B",
+        "link_txt": "IFM/K2-Horizon-3.7B",
+        "link_url": "https://huggingface.co/IFM/K2-Horizon-3.7B",
+        "orig_gb": 10.14,
+        "prec": "BF16 (36샤드 · GGUF/Uno 별도)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "arXiv:2611.21003 · IFM K2-Horizon 3.7B(실측 5.1B) · 512K ctx · AA Progress Index Tiny 최상위권 · GGUF 131k 다운로드",
+        "inf": {
+          "runnable": true,
+          "role": "llm_dense",
+          "domains": [
+            "general",
+            "coding"
+          ],
+          "params_b": 5.06,
+          "active_b": 5.06,
+          "bf16_eq_gb": 10.14,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": false,
+          "is_vlm": false,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 24,
+          "tier": 1,
+          "note_hint": "Apache-2.0 5.1B 엣지 강자(512K) · 6~8GB GPU/노트북 쾌적 구동",
+          "max_ctx_k": 512
+        },
+        "arch": {
+          "family": "dense_gqa_std",
+          "layers": 36,
+          "experts": "Dense 5.06B (512K · Apache-2.0)",
+          "ctxK": 512
+        },
+        "released": "2026-09-01"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_344",
+        "no": 344,
+        "cat": "공식 LLM",
+        "model": "IFM K2-Horizon-0.9B",
+        "mod": "텍스트",
+        "sub": "완전오픈 온디바이스 Dense 1.1B",
+        "link_txt": "IFM/K2-Horizon-0.9B",
+        "link_url": "https://huggingface.co/IFM/K2-Horizon-0.9B",
+        "orig_gb": 2.16,
+        "prec": "BF16 (단일 파일 · GGUF/Uno 별도)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "arXiv:2611.21003 · IFM K2-Horizon 0.9B(실측 1.08B) 온디바이스 Dense · 512K 네이티브 컨텍스트 · Apache-2.0 · Uno 어댑터 지원",
+        "inf": {
+          "runnable": true,
+          "role": "llm_dense",
+          "domains": [
+            "general"
+          ],
+          "params_b": 1.08,
+          "active_b": 1.08,
+          "bf16_eq_gb": 2.16,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": false,
+          "is_vlm": false,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 16,
+          "tier": 2,
+          "note_hint": "1.08B 초경량 512K 온디바이스 모델 · CPU/모바일/4GB GPU 구동",
+          "max_ctx_k": 512
+        },
+        "arch": {
+          "family": "dense_gqa_std",
+          "layers": 28,
+          "experts": "Dense 1.08B (512K · Apache-2.0)",
+          "ctxK": 512
+        },
+        "released": "2026-09-01"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_345",
+        "no": 345,
+        "cat": "GUI/CUA",
+        "model": "InclusionAI Agent-Venus-35BA3B",
+        "mod": "멀티모달",
+        "sub": "에이전트·CUA MoE 56.8B (3B)",
+        "link_txt": "inclusionAI/Agent-Venus-35BA3B",
+        "link_url": "https://huggingface.co/inclusionAI/Agent-Venus-35BA3B",
+        "orig_gb": 113.68,
+        "prec": "BF16 (141샤드)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "★12/22 신작 · Qwen4-35B-A3B 기반 Apache-2.0 멀티모달 에이전트·터미널·브라우저·CUA 특화 MoE(256K ctx · LLaDA3.0-Live 음성 위임 연동)",
+        "inf": {
+          "runnable": true,
+          "role": "vlm_gui",
+          "domains": [
+            "gui",
+            "coding",
+            "vlm",
+            "general"
+          ],
+          "params_b": 56.82,
+          "active_b": 3.0,
+          "bf16_eq_gb": 113.68,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.9,
+          "is_moe": true,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 52,
+          "tier": 1,
+          "note_hint": "Qwen4-35B-A3B 기반 CUA·에이전트 MoE(+41GB PLE) · Q4/NVFP4 ~45GB 구동",
+          "max_ctx_k": 256,
+          "has_mtp": true
+        },
+        "arch": {
+          "family": "qwen4_engram_moe",
+          "layers": 40,
+          "experts": "256E Top-8 (+1S) + 41GB Engram PLE (Agent-Venus 35B-A3B)",
+          "ctxK": 256,
+          "mechanisms": [
+            "engram_ple"
+          ]
+        },
+        "released": "2026-12-22"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_346",
+        "no": 346,
+        "cat": "GUI/CUA",
+        "model": "InclusionAI Agent-Venus-125BA6B",
+        "mod": "멀티모달",
+        "sub": "에이전트·CUA MoE 180B (6B)",
+        "link_txt": "inclusionAI/Agent-Venus-125BA6B",
+        "link_url": "https://huggingface.co/inclusionAI/Agent-Venus-125BA6B",
+        "orig_gb": 360.02,
+        "prec": "BF16 (163샤드)",
+        "p_grp": "bf16",
+        "lic": "Qwen Community 1.0 / Open",
+        "note": "★12/22 신작 · Qwen4-Exp 기반 대형 멀티모달 에이전트·CUA·터미널 코딩 MoE(48층 512E Top-10+1S + 102.4GB Engram PLE · 실측 180B · 256K ctx)",
+        "inf": {
+          "runnable": true,
+          "role": "vlm_gui",
+          "domains": [
+            "gui",
+            "coding",
+            "vlm",
+            "general"
+          ],
+          "params_b": 180.0,
+          "active_b": 6.0,
+          "bf16_eq_gb": 360.02,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 1.1,
+          "is_moe": true,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 64,
+          "tier": 1,
+          "note_hint": "48L 512E Top-10+1S + 102.4GB Engram PLE CUA MoE · 128GB UMA/멀티 GPU Q4 구동",
+          "max_ctx_k": 256,
+          "has_mtp": true
+        },
+        "arch": {
+          "family": "qwen4_engram_moe",
+          "layers": 48,
+          "experts": "512E Top-10 (+1S) + 102.4GB Engram PLE (Agent-Venus 180B-A6B)",
+          "ctxK": 256,
+          "mechanisms": [
+            "engram_ple"
+          ]
+        },
+        "released": "2026-12-22"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_347",
+        "no": 347,
+        "cat": "공식 LLM",
+        "model": "Cloudflare Clef-2 (56.8B-A3B Decision)",
+        "mod": "멀티모달",
+        "sub": "단일패스 의사결정 MoE 56.8B (3B)",
+        "link_txt": "Cloudflare/clef-2",
+        "link_url": "https://huggingface.co/Cloudflare/clef-2",
+        "orig_gb": 113.87,
+        "prec": "BF16 (34샤드)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "★12/08 신작 · Cloudflare Apache-2.0 2세대 멀티모달 의사결정 MoE · 텍스트/JSON/최대 32장 이미지 입력에서 단일 포워드 패스로 스키마 선택 확률 즉시 산출",
+        "inf": {
+          "runnable": true,
+          "role": "llm_moe",
+          "domains": [
+            "general",
+            "vlm"
+          ],
+          "params_b": 56.82,
+          "active_b": 3.0,
+          "bf16_eq_gb": 113.87,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.9,
+          "is_moe": true,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 52,
+          "tier": 1,
+          "note_hint": "단일 패스 고속 라우팅·분류·도구호출 의사결정 MoE (Qwen4-35B-A3B + 41GB PLE)",
+          "max_ctx_k": 256,
+          "has_mtp": true
+        },
+        "arch": {
+          "family": "qwen4_engram_moe",
+          "layers": 40,
+          "experts": "256E Top-8 (+1S) + 41GB Engram PLE (Single-Pass Decision MoE)",
+          "ctxK": 256,
+          "mechanisms": [
+            "engram_ple"
+          ]
+        },
+        "released": "2026-12-08"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_348",
+        "no": 348,
+        "cat": "공식 LLM",
+        "model": "HuggingFaceSwarms SmolSwarm-9B",
+        "mod": "멀티모달",
+        "sub": "멀티에이전트 스웜 Dense 9.4B",
+        "link_txt": "HuggingFaceSwarms/SmolSwarm-9B",
+        "link_url": "https://huggingface.co/HuggingFaceSwarms/SmolSwarm-9B",
+        "orig_gb": 18.85,
+        "prec": "BF16 (단일 파일)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "★12/15 신작 · Qwen3.5-9B(32층) 기반 멀티에이전트 스웜 협업 특화 Apache-2.0 9.4B 모델 · 공유 보드 병렬 협업 자가증류 학습(536 likes)",
+        "inf": {
+          "runnable": true,
+          "role": "llm_dense",
+          "domains": [
+            "general",
+            "coding",
+            "vlm"
+          ],
+          "params_b": 9.41,
+          "active_b": 9.41,
+          "bf16_eq_gb": 18.85,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.6,
+          "is_moe": false,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 36,
+          "tier": 1,
+          "note_hint": "32L 9.4B 스웜 협업 특화 · 8~16GB 단일 GPU 다중 인스턴스 병렬 구동 적합",
+          "max_ctx_k": 128,
+          "has_mtp": false
+        },
+        "arch": {
+          "family": "qwen38_dense_gdn",
+          "layers": 32,
+          "experts": "Dense 9.4B Multi-Agent Swarm (32L GDN+Attn)",
+          "ctxK": 128
+        },
+        "released": "2026-12-15"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_349",
+        "no": 349,
+        "cat": "공식 LLM",
+        "model": "Nanbeige 4.3 3B",
+        "mod": "텍스트",
+        "sub": "소형 추론 Dense 4.2B",
+        "link_txt": "Nanbeige/Nanbeige4.3-3B",
+        "link_url": "https://huggingface.co/Nanbeige/Nanbeige4.3-3B",
+        "orig_gb": 8.36,
+        "prec": "BF16 (2샤드 · GGUF 353k)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "★12/08 신작 · Apache-2.0 초인기 소형 추론 Dense(22층 · 실측 4.17B · 1,868 likes · GGUF 35.3만 다운로드) · AA Progress Index Tiny 최상위권",
+        "inf": {
+          "runnable": true,
+          "role": "llm_dense",
+          "domains": [
+            "general",
+            "coding"
+          ],
+          "params_b": 4.17,
+          "active_b": 4.17,
+          "bf16_eq_gb": 8.36,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": false,
+          "is_vlm": false,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 24,
+          "tier": 1,
+          "note_hint": "22L 4.2B 초경량 추론 강자 · 6~8GB GPU/노트북 BF16~Q6 고속 구동",
+          "max_ctx_k": 128
+        },
+        "arch": {
+          "family": "dense_gqa_std",
+          "layers": 22,
+          "experts": "Dense 4.17B Compact Reasoning (22L)",
+          "ctxK": 128
+        },
+        "released": "2026-12-08"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_350",
+        "no": 350,
+        "cat": "로보틱스 VLA",
+        "model": "MAUM.AI WoRV-0-9B (Robot VLA)",
+        "mod": "멀티모달",
+        "sub": "로봇 제어 VLA 9.7B",
+        "link_txt": "worv-ai/WoRV-0-9B",
+        "link_url": "https://huggingface.co/worv-ai/WoRV-0-9B",
+        "orig_gb": 19.33,
+        "prec": "BF16 (5샤드)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "★12/30 신작 · Apache-2.0 Qwen 기반 9.7B 비전-언어 로봇 제어 모델 · 별도 액션 헤드 없이 다중 턴 기억·그리퍼 피드백으로 텍스트 키포즈 직접 출력",
+        "inf": {
+          "runnable": true,
+          "role": "vla_robot",
+          "domains": [
+            "vlm",
+            "3d"
+          ],
+          "params_b": 9.65,
+          "active_b": 9.65,
+          "bf16_eq_gb": 19.33,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.6,
+          "is_moe": false,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 36,
+          "tier": 1,
+          "note_hint": "9.65B 메모리·추론 통합 로봇 키포즈 VLA · 16~24GB 단일 GPU 구동",
+          "max_ctx_k": 32
+        },
+        "arch": {
+          "family": "robotics_vla",
+          "layers": "9.7B VLM Keypose VLA",
+          "experts": "Memory-Reasoning Text-Keypose Robot Control",
+          "ctxK": 32
+        },
+        "released": "2026-12-30"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_351",
+        "no": 351,
+        "cat": "수학/과학",
+        "model": "Google MedGemma 2 26B-A4B Instruct",
+        "mod": "멀티모달",
+        "sub": "의료 멀티모달 MoE 25.8B (4B)",
+        "link_txt": "google/medgemma-2-26B-A4B-it",
+        "link_url": "https://huggingface.co/google/medgemma-2-26B-A4B-it",
+        "orig_gb": 51.64,
+        "prec": "BF16 (2샤드 · gated:auto)",
+        "p_grp": "bf16",
+        "lic": "Health AI Developer Foundations / gated:auto",
+        "note": "★12/01 신작 · Gemma 4 기반 2세대 의료 멀티모달 MoE(25.8B-A4B) · FHIR/SQL/Python 임상 도구 호출·의료 영상·음성 전사 지원 (1,095 likes · GGUF 1.15M)",
+        "inf": {
+          "runnable": true,
+          "role": "bio_science",
+          "domains": [
+            "science",
+            "vlm",
+            "general"
+          ],
+          "params_b": 25.81,
+          "active_b": 4.0,
+          "bf16_eq_gb": 51.64,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.9,
+          "is_moe": true,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 48,
+          "tier": 1,
+          "note_hint": "Gemma 4 26B-A4B 의료 특화 MoE · 24GB 단일 GPU Q4~Q6 로컬 오프라인 의료 추론",
+          "max_ctx_k": 256
+        },
+        "arch": {
+          "family": "gemma4_swa_moe",
+          "layers": 30,
+          "experts": "Gemma 4 Medical MoE 25.8B-A4B (SWA 5:1)",
+          "ctxK": 256
+        },
+        "released": "2026-12-01"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_352",
+        "no": 352,
+        "cat": "수학/과학",
+        "model": "Google MedGemma 2 E4B Instruct",
+        "mod": "멀티모달",
+        "sub": "엣지 의료 멀티모달 E4B (8B w/ PLE)",
+        "link_txt": "google/medgemma-2-E4B-it",
+        "link_url": "https://huggingface.co/google/medgemma-2-E4B-it",
+        "orig_gb": 16.02,
+        "prec": "BF16 (단일 파일 · gated:auto)",
+        "p_grp": "bf16",
+        "lic": "Health AI Developer Foundations / gated:auto",
+        "note": "★12/01 신작 · Gemma 4 E4B 기반 엣지 의료 멀티모달·임상 도구호출·의료 음성 모델(8B w/ PLE · 1,146 likes · GGUF 586k)",
+        "inf": {
+          "runnable": true,
+          "role": "bio_science",
+          "domains": [
+            "science",
+            "vlm",
+            "audio"
+          ],
+          "params_b": 8.0,
+          "active_b": 4.0,
+          "bf16_eq_gb": 16.02,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.9,
+          "is_moe": false,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 32,
+          "tier": 1,
+          "note_hint": "8B(유효 4B PLE) 엣지 의료 옴니 모델 · 8~16GB GPU/노트북 오프라인 구동",
+          "max_ctx_k": 128
+        },
+        "arch": {
+          "family": "gemma4_swa_dense",
+          "layers": 42,
+          "experts": "PLE Effective 4B/8B Medical Omni",
+          "ctxK": 128,
+          "mechanisms": [
+            "engram_ple"
+          ]
+        },
+        "released": "2026-12-01"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_353",
+        "no": 353,
+        "cat": "RAG",
+        "model": "Google EmbeddingGemma Biomedicine",
+        "mod": "멀티모달",
+        "sub": "바이오메디컬 멀티모달 임베딩 0.74B",
+        "link_txt": "google/embeddinggemma-biomed",
+        "link_url": "https://huggingface.co/google/embeddinggemma-biomed",
+        "orig_gb": 1.53,
+        "prec": "BF16 (단일 파일 · gated:auto)",
+        "p_grp": "bf16",
+        "lic": "Health AI Developer Foundations / gated:auto",
+        "note": "★11/20~12/17 · Gemma 4 기반 오프라인 바이오메디컬 멀티모달 임베딩(0.74B) · 의료 영상·임상 텍스트·단일세포 발현 통합 768차원 매핑 (MedGemma 2 RAG 연계)",
+        "inf": {
+          "runnable": true,
+          "role": "rag_embed",
+          "domains": [
+            "rag",
+            "science",
+            "vlm"
+          ],
+          "params_b": 0.74,
+          "active_b": 0.74,
+          "bf16_eq_gb": 1.53,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": false,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 0,
+          "tier": 1,
+          "note_hint": "0.74B 바이오·의료 멀티모달 임베딩 · CPU/4GB GPU 오프라인 의료 RAG",
+          "max_ctx_k": 8
+        },
+        "arch": {
+          "family": "rag_encoder",
+          "layers": "Gemma 4 Biomedical Embedder",
+          "experts": "768d Clinical Text + Medical Image + scRNA",
+          "ctxK": 8
+        },
+        "released": "2026-11-20"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_354",
+        "no": 354,
+        "cat": "초대형 MoE (T2)",
+        "model": "Nex-AGI Nex-IC (749B EDA Agent)",
+        "mod": "멀티모달",
+        "sub": "반도체·EDA MoE+Engram 749B",
+        "link_txt": "nex-agi/Nex-IC",
+        "link_url": "https://huggingface.co/nex-agi/Nex-IC",
+        "orig_gb": 757.71,
+        "prec": "MXFP8 (45샤드)",
+        "p_grp": "native",
+        "lic": "mit / Open",
+        "note": "★12/14 신작 · MIT 반도체·EDA·회로 설계 특화 DeepSeek-V4.1 기반 40층 MoE+Engram(384E Top-6+1S + 202.8GB Engram · MXFP8 757.7GB)",
+        "inf": {
+          "runnable": true,
+          "role": "llm_moe",
+          "domains": [
+            "coding",
+            "science",
+            "vlm"
+          ],
+          "params_b": 748.98,
+          "active_b": 37.0,
+          "bf16_eq_gb": 1498.0,
+          "native_gb": 757.71,
+          "te_gb": 0.0,
+          "mmproj_gb": 1.2,
+          "is_moe": true,
+          "is_vlm": true,
+          "max_native": "fp8",
+          "fixed_quant": null,
+          "kv_mb": 84,
+          "tier": 2,
+          "note_hint": "MIT 40L DeepSeek-V4.1 백본 749B(+202.8GB Engram) 반도체·EDA 초대형 MoE",
+          "max_ctx_k": 128,
+          "has_mtp": false
+        },
+        "arch": {
+          "family": "deepseek_v4_mla_dsa",
+          "layers": 40,
+          "experts": "384E Top-6 (+1S) + 202.8GB Engram (40L DeepSeek-V4.1 · 749B)",
+          "ctxK": 128,
+          "mechanisms": [
+            "mla",
+            "dsa_csa",
+            "engram_ple"
+          ]
+        },
+        "released": "2026-12-14"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_355",
+        "no": 355,
+        "cat": "초대형 MoE (T2)",
+        "model": "Nex-AGI Nex-IC-Flash (180B EDA Agent)",
+        "mod": "멀티모달",
+        "sub": "반도체·EDA MoE+Engram 180B",
+        "link_txt": "nex-agi/Nex-IC-Flash",
+        "link_url": "https://huggingface.co/nex-agi/Nex-IC-Flash",
+        "orig_gb": 360.03,
+        "prec": "BF16 (120샤드)",
+        "p_grp": "bf16",
+        "lic": "Qwen Community 1.0 / Open",
+        "note": "★12/14 신작 · Nex-IC 고속 형제(48층 Qwen4-Exp 백본 512E Top-10+1S + 102.4GB Engram PLE · BF16 360GB) · 반도체 회로 설계·EDA 검증 특화",
+        "inf": {
+          "runnable": true,
+          "role": "llm_moe",
+          "domains": [
+            "coding",
+            "science",
+            "vlm"
+          ],
+          "params_b": 180.0,
+          "active_b": 12.0,
+          "bf16_eq_gb": 360.03,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 1.1,
+          "is_moe": true,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 64,
+          "tier": 2,
+          "note_hint": "48L Qwen4-Exp 백본 180B(+102.4GB PLE) 반도체·EDA 고속 MoE · 128GB UMA/멀티 GPU Q4",
+          "max_ctx_k": 128,
+          "has_mtp": true
+        },
+        "arch": {
+          "family": "qwen4_engram_moe",
+          "layers": 48,
+          "experts": "512E Top-10 (+1S) + 102.4GB Engram PLE (48L · 180B EDA Flash)",
+          "ctxK": 128,
+          "mechanisms": [
+            "engram_ple"
+          ]
+        },
+        "released": "2026-12-14"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_356",
+        "no": 356,
+        "cat": "수학/과학",
+        "model": "InternScience Sage-A1.5-27B",
+        "mod": "멀티모달",
+        "sub": "과학 연구 추론 Dense 27.8B",
+        "link_txt": "InternScience/Sage-A1.5-27B",
+        "link_url": "https://huggingface.co/InternScience/Sage-A1.5-27B",
+        "orig_gb": 55.59,
+        "prec": "BF16 (13샤드)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "★12/22 신작 · Shanghai AI Lab Apache-2.0 27.8B 과학 연구·다단계 검증·구조화 데이터 분석 특화 Dense 모델(64층 GDN+Attn · MTP-1)",
+        "inf": {
+          "runnable": true,
+          "role": "math_prover",
+          "domains": [
+            "science",
+            "coding",
+            "vlm"
+          ],
+          "params_b": 27.78,
+          "active_b": 27.78,
+          "bf16_eq_gb": 55.59,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 1.1,
+          "is_moe": false,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 64,
+          "tier": 1,
+          "note_hint": "64L 27.8B 과학 연구 검증 특화 Dense · 24~32GB 단일 GPU Q4~Q6 구동",
+          "max_ctx_k": 256,
+          "has_mtp": true
+        },
+        "arch": {
+          "family": "qwen38_dense_gdn",
+          "layers": 64,
+          "experts": "Dense 27.8B Scientific Reasoning (64L GDN+Attn)",
+          "ctxK": 256
+        },
+        "released": "2026-12-22"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_357",
+        "no": 357,
+        "cat": "공식 LLM",
+        "model": "OpenMOSS ETA-RL-27B",
+        "mod": "멀티모달",
+        "sub": "RL 추론 VLM Dense 27.4B",
+        "link_txt": "OpenMOSS-Team/ETA-RL-27B",
+        "link_url": "https://huggingface.co/OpenMOSS-Team/ETA-RL-27B",
+        "orig_gb": 54.73,
+        "prec": "BF16 (8샤드)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "★12/26 신작 · OpenMOSS Apache-2.0 27.4B 강화학습 추론 특화 Dense VLM(Qwen3.5-27B 64층 백본 · MLX/GGUF 커뮤니티 지원)",
+        "inf": {
+          "runnable": true,
+          "role": "llm_dense",
+          "domains": [
+            "general",
+            "coding",
+            "vlm"
+          ],
+          "params_b": 27.36,
+          "active_b": 27.36,
+          "bf16_eq_gb": 54.73,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 1.1,
+          "is_moe": false,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 64,
+          "tier": 2,
+          "note_hint": "64L 27.4B Apache-2.0 RL 추론 Dense VLM · 24~32GB 단일 GPU Q4~Q6 구동",
+          "max_ctx_k": 256,
+          "has_mtp": false
+        },
+        "arch": {
+          "family": "qwen38_dense_gdn",
+          "layers": 64,
+          "experts": "Dense 27.4B RL Reasoning VLM (64L GDN+Attn)",
+          "ctxK": 256
+        },
+        "released": "2026-12-26"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_358",
+        "no": 358,
+        "cat": "공식 LLM",
+        "model": "InclusionAI Uni-Merge-Qwen4-35B-A3B (10-in-1)",
+        "mod": "멀티모달",
+        "sub": "무학습 10-in-1 병합 MoE 56.8B (3B)",
+        "link_txt": "inclusionAI/Uni-Merge-Qwen4-35B-A3B-General-10in1",
+        "link_url": "https://huggingface.co/inclusionAI/Uni-Merge-Qwen4-35B-A3B-General-10in1",
+        "orig_gb": 218.11,
+        "prec": "BF16+GGUF 복합 리포",
+        "p_grp": "compound",
+        "lic": "apache-2.0 / Open",
+        "note": "★12/27 신작 · Apache-2.0 Qwen4-35B-A3B 기반 10개 도메인 무학습 범용 병합 모델(다운로드 50.6k · 40층 + 41GB PLE · BF16+GGUF 동시 수록)",
+        "inf": {
+          "runnable": true,
+          "role": "llm_moe",
+          "domains": [
+            "general",
+            "coding",
+            "vlm"
+          ],
+          "params_b": 56.82,
+          "active_b": 3.0,
+          "bf16_eq_gb": 113.68,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.9,
+          "is_moe": true,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 52,
+          "tier": 2,
+          "note_hint": "Qwen4-35B-A3B 10-in-1 범용 병합(BF16+GGUF 포함 218GB 리포 · 단일 BF16 ~114GB)",
+          "max_ctx_k": 256,
+          "has_mtp": true
+        },
+        "arch": {
+          "family": "qwen4_engram_moe",
+          "layers": 40,
+          "experts": "256E Top-8 (+1S) + 41GB Engram PLE (10-in-1 Merge)",
+          "ctxK": 256,
+          "mechanisms": [
+            "engram_ple"
+          ]
+        },
+        "released": "2026-12-27"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_359",
+        "no": 359,
+        "cat": "공식 LLM",
+        "model": "InclusionAI SingGuard-RSI-4B",
+        "mod": "멀티모달",
+        "sub": "안전·가드레일 추론 5.2B",
+        "link_txt": "inclusionAI/SingGuard-RSI-4B",
+        "link_url": "https://huggingface.co/inclusionAI/SingGuard-RSI-4B",
+        "orig_gb": 11.64,
+        "prec": "BF16 (10파일)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "★12/29 신작 · Apache-2.0 32층 5.2B 경량 멀티모달 안전 가드레일·추론 VLM",
+        "inf": {
+          "runnable": true,
+          "role": "llm_dense",
+          "domains": [
+            "general",
+            "vlm"
+          ],
+          "params_b": 5.17,
+          "active_b": 5.17,
+          "bf16_eq_gb": 11.64,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.5,
+          "is_moe": false,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 24,
+          "tier": 2,
+          "note_hint": "32L 5.2B 안전·가드레일 경량 VLM · 8~16GB GPU BF16 구동",
+          "max_ctx_k": 128,
+          "has_mtp": false
+        },
+        "arch": {
+          "family": "qwen38_dense_gdn",
+          "layers": 32,
+          "experts": "Dense 5.17B Safety Guardrail VLM (32L)",
+          "ctxK": 128
+        },
+        "released": "2026-12-29"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_360",
+        "no": 360,
+        "cat": "수학/과학",
+        "model": "MentX-MedGround-9B",
+        "mod": "멀티모달",
+        "sub": "의료 영상 그라운딩 VLM 9.7B",
+        "link_txt": "MentX-MedAI/MentX-MedGround-9B",
+        "link_url": "https://huggingface.co/MentX-MedAI/MentX-MedGround-9B",
+        "orig_gb": 19.34,
+        "prec": "BF16 (5샤드)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "★12/24 신작 · Apache-2.0 32층 9.65B 의료 영상 그라운딩 특화 멀티모달 VLM (MTP-1 · bartowski/MLX 지원)",
+        "inf": {
+          "runnable": true,
+          "role": "bio_science",
+          "domains": [
+            "science",
+            "vlm"
+          ],
+          "params_b": 9.65,
+          "active_b": 9.65,
+          "bf16_eq_gb": 19.34,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.6,
+          "is_moe": false,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 36,
+          "tier": 2,
+          "note_hint": "32L 9.65B 의료 영상 그라운딩 VLM · 16~24GB 단일 GPU 구동",
+          "max_ctx_k": 128,
+          "has_mtp": true
+        },
+        "arch": {
+          "family": "qwen38_dense_gdn",
+          "layers": 32,
+          "experts": "Dense 9.65B Medical Visual Grounding (32L)",
+          "ctxK": 128
+        },
+        "released": "2026-12-24"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_361",
+        "no": 361,
+        "cat": "보조 컴포넌트",
+        "model": "LiquidAI LFM3-1.7B-DFlash2 (Drafter)",
+        "mod": "텍스트",
+        "sub": "엣지 DFlash2 드래프터 0.34B",
+        "link_txt": "LiquidAI/LFM3-1.7B-DFlash2",
+        "link_url": "https://huggingface.co/LiquidAI/LFM3-1.7B-DFlash2",
+        "orig_gb": 0.68,
+        "prec": "BF16 (단일 파일 · GGUF 별도)",
+        "p_grp": "bf16",
+        "lic": "LFM Open License v1.0 / Open",
+        "note": "★12/04~12/21 · LiquidAI LFM3-1.7B 엣지 가속용 DFlash2 블록-디퓨전 투기적 디코딩 드래프터(0.34B · 0.68GB · GGUF 33.1k)",
+        "inf": {
+          "runnable": false,
+          "role": "helper",
+          "domains": [
+            "general"
+          ],
+          "base_hint": "LiquidAI LFM3-1.7B 전용 DFlash2 투기적 디코딩 드래프터 (단독 구동 대상 아님)"
+        },
+        "arch": {
+          "family": null,
+          "layers": "DFlash2 Draft Tree (0.34B)"
+        },
+        "released": "2026-12-04"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_362",
+        "no": 362,
+        "cat": "음성/S2S",
+        "model": "LiquidAI LFM3-Audio-2B",
+        "mod": "음성",
+        "sub": "엣지 하이브리드 오디오 2.0B",
+        "link_txt": "LiquidAI/LFM3-Audio-2B",
+        "link_url": "https://huggingface.co/LiquidAI/LFM3-Audio-2B",
+        "orig_gb": 4.17,
+        "prec": "BF16 (GGUF 416k 별도)",
+        "p_grp": "bf16",
+        "lic": "LFM Open License v1.0 / Open",
+        "note": "Tri-hybrid(단기 컨볼루션+SWA+글로벌 어텐션) 2.0B 초경량 온디바이스 음성·오디오 모델 (GGUF 41.6만 다운로드)",
+        "inf": {
+          "runnable": true,
+          "role": "audio_omni",
+          "domains": [
+            "audio"
+          ],
+          "params_b": 2.0,
+          "active_b": 2.0,
+          "bf16_eq_gb": 4.17,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": false,
+          "is_vlm": false,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 16,
+          "tier": 1,
+          "note_hint": "2.0B 엣지 오디오 모델 · 4~8GB GPU/모바일/CPU 실시간 구동",
+          "max_ctx_k": 32
+        },
+        "arch": {
+          "family": "liquid_lfm_hybrid",
+          "layers": "Tri-Hybrid Conv+Attn (2.0B)",
+          "experts": "On-Device Audio LM",
+          "ctxK": 32
+        },
+        "released": "2026-09-08"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_363",
+        "no": 363,
+        "cat": "전용 OCR",
+        "model": "Baidu Qianfan-OCR (4.7B)",
+        "mod": "멀티모달",
+        "sub": "Layout-as-Thought OCR 4.7B",
+        "link_txt": "baidu/Qianfan-OCR",
+        "link_url": "https://huggingface.co/baidu/Qianfan-OCR",
+        "orig_gb": 9.5,
+        "prec": "BF16 (2샤드)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "Apache-2.0 4.74B Layout-as-Thought 문서 OCR VLM · 다국어 복합 레이아웃·표·수식 파싱 강세 (874 likes · 20.8k 다운로드)",
+        "inf": {
+          "runnable": true,
+          "role": "vlm_ocr",
+          "domains": [
+            "ocr",
+            "vlm"
+          ],
+          "params_b": 4.74,
+          "active_b": 4.74,
+          "bf16_eq_gb": 9.5,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.6,
+          "is_moe": false,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 24,
+          "tier": 1,
+          "note_hint": "4.74B Apache-2.0 OCR · 12~16GB GPU BF16 고속 구동",
+          "max_ctx_k": 32
+        },
+        "arch": {
+          "family": "ocr_document_vlm",
+          "layers": "4.7B Layout-as-Thought VLM",
+          "experts": "Multilingual Document & Table OCR",
+          "ctxK": 32
+        },
+        "released": "2026-03-18"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_364",
+        "no": 364,
+        "cat": "전용 OCR",
+        "model": "ZenosAI MonkeyOCRv2-B-Parsing (0.88B)",
+        "mod": "멀티모달",
+        "sub": "초경량 다국어 OCR 0.88B",
+        "link_txt": "zenosai/MonkeyOCRv2-B-Parsing",
+        "link_url": "https://huggingface.co/zenosai/MonkeyOCRv2-B-Parsing",
+        "orig_gb": 2.07,
+        "prec": "BF16 (3파일)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "Apache-2.0 0.88B 초경량 17개국어 문서 파싱 OCR(16.9k 다운로드) · 저사양 로컬 PDF→Markdown 파이프라인 적합",
+        "inf": {
+          "runnable": true,
+          "role": "vlm_ocr",
+          "domains": [
+            "ocr",
+            "vlm"
+          ],
+          "params_b": 0.88,
+          "active_b": 0.88,
+          "bf16_eq_gb": 2.07,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.3,
+          "is_moe": false,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 16,
+          "tier": 1,
+          "note_hint": "0.88B 초경량 2.07GB · 4~8GB GPU 초고속 배치 PDF 파싱",
+          "max_ctx_k": 16
+        },
+        "arch": {
+          "family": "ocr_document_vlm",
+          "layers": "0.88B Compact SRR OCR",
+          "experts": "Structure-Recognition-Relation 17-Lang OCR",
+          "ctxK": 16
+        },
+        "released": "2026-07-11"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_365",
+        "no": 365,
+        "cat": "전용 OCR",
+        "model": "FireRedTeam FireRed-OCR (2.1B)",
+        "mod": "멀티모달",
+        "sub": "경량 문서 OCR VLM 2.1B",
+        "link_txt": "FireRedTeam/FireRed-OCR",
+        "link_url": "https://huggingface.co/FireRedTeam/FireRed-OCR",
+        "orig_gb": 4.27,
+        "prec": "BF16 (단일 파일)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "Apache-2.0 2.13B 문서·수식·표 특화 경량 OCR VLM(167 likes)",
+        "inf": {
+          "runnable": true,
+          "role": "vlm_ocr",
+          "domains": [
+            "ocr",
+            "vlm"
+          ],
+          "params_b": 2.13,
+          "active_b": 2.13,
+          "bf16_eq_gb": 4.27,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.4,
+          "is_moe": false,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 20,
+          "tier": 2,
+          "note_hint": "2.13B BF16 4.27GB · 8GB 단일 GPU 로컬 OCR 구동",
+          "max_ctx_k": 16
+        },
+        "arch": {
+          "family": "ocr_document_vlm",
+          "layers": "2.1B Document OCR VLM",
+          "experts": "Document / Formula / Table OCR",
+          "ctxK": 16
+        },
+        "released": "2026-02-28"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_366",
+        "no": 366,
+        "cat": "전용 OCR",
+        "model": "ByteDance Dolphin-v2 (3.75B OCR)",
+        "mod": "멀티모달",
+        "sub": "문서 파싱 OCR VLM 3.75B",
+        "link_txt": "ByteDance/Dolphin-v2",
+        "link_url": "https://huggingface.co/ByteDance/Dolphin-v2",
+        "orig_gb": 7.52,
+        "prec": "BF16 (2샤드)",
+        "p_grp": "bf16",
+        "lic": "Unlisted (HF 레포 라이선스 미기재 주의)",
+        "note": "ByteDance 3.75B 2단계 분석-파싱 문서 OCR VLM (※ HF 모델 카드 라이선스 필드 미기재 주의)",
+        "inf": {
+          "runnable": true,
+          "role": "vlm_ocr",
+          "domains": [
+            "ocr",
+            "vlm"
+          ],
+          "params_b": 3.75,
+          "active_b": 3.75,
+          "bf16_eq_gb": 7.52,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.5,
+          "is_moe": false,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 24,
+          "tier": 2,
+          "note_hint": "3.75B Analyze-then-Parse OCR · 12GB GPU BF16 구동",
+          "max_ctx_k": 16
+        },
+        "arch": {
+          "family": "ocr_document_vlm",
+          "layers": "3.75B Two-Stage OCR VLM",
+          "experts": "Heterogeneous Document Element Parsing",
+          "ctxK": 16
+        },
+        "released": "2025-12-01"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_367",
+        "no": 367,
+        "cat": "전용 OCR",
+        "model": "ChatDOC OCRFlux-3B",
+        "mod": "멀티모달",
+        "sub": "다중페이지 병합 OCR 4.1B",
+        "link_txt": "ChatDOC/OCRFlux-3B",
+        "link_url": "https://huggingface.co/ChatDOC/OCRFlux-3B",
+        "orig_gb": 8.15,
+        "prec": "BF16 (2샤드)",
+        "p_grp": "bf16",
+        "lic": "Unlisted (HF 레포 라이선스 미기재 주의)",
+        "note": "ChatDOC 4.06B PDF→Markdown 문서 OCR · 크로스페이지 표·문단 자동 병합 특화 (364 likes · ※ HF 라이선스 필드 미기재 주의)",
+        "inf": {
+          "runnable": true,
+          "role": "vlm_ocr",
+          "domains": [
+            "ocr",
+            "vlm"
+          ],
+          "params_b": 4.06,
+          "active_b": 4.06,
+          "bf16_eq_gb": 8.15,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.5,
+          "is_moe": false,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 24,
+          "tier": 2,
+          "note_hint": "4.06B 크로스페이지 표 병합 특화 · 12GB GPU BF16 구동",
+          "max_ctx_k": 16
+        },
+        "arch": {
+          "family": "ocr_document_vlm",
+          "layers": "4.1B Document Flux VLM",
+          "experts": "Cross-Page Table & Markdown OCR",
+          "ctxK": 16
+        },
+        "released": "2025-06-12"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_368",
+        "no": 368,
+        "cat": "RAG",
+        "model": "NVIDIA Nemotron-3.5-Embed-1B",
+        "mod": "멀티모달",
+        "sub": "멀티모달 문서 임베딩 1.55B",
+        "link_txt": "nvidia/Nemotron-3.5-Embed-1B-BF16",
+        "link_url": "https://huggingface.co/nvidia/Nemotron-3.5-Embed-1B-BF16",
+        "orig_gb": 3.13,
+        "prec": "BF16 (단일 파일)",
+        "p_grp": "bf16",
+        "lic": "OpenMDW-1.1 / Open",
+        "note": "NVIDIA 1.55B 멀티모달·다국어 검색 임베딩(61.9k 다운로드) · 텍스트·문서 페이지 이미지·차트·표를 단일 벡터 공간에 통합 인코딩",
+        "inf": {
+          "runnable": true,
+          "role": "rag_embed",
+          "domains": [
+            "rag",
+            "vlm"
+          ],
+          "params_b": 1.55,
+          "active_b": 1.55,
+          "bf16_eq_gb": 3.13,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": false,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 0,
+          "tier": 1,
+          "note_hint": "1.55B 멀티모달 문서·이미지 통합 임베딩 · 6~8GB GPU BF16 구동",
+          "max_ctx_k": 32
+        },
+        "arch": {
+          "family": "rag_encoder",
+          "layers": "1.55B Vision-Text Embedder",
+          "experts": "Multimodal Document & Chart Retrieval",
+          "ctxK": 32
+        },
+        "released": "2026-10-07"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_369",
+        "no": 369,
+        "cat": "RAG",
+        "model": "NVIDIA Nemotron-3.5-Rerank-8B",
+        "mod": "멀티모달",
+        "sub": "멀티모달 크로스인코더 리랭커 8.4B",
+        "link_txt": "nvidia/Nemotron-3.5-Rerank-8B-BF16",
+        "link_url": "https://huggingface.co/nvidia/Nemotron-3.5-Rerank-8B-BF16",
+        "orig_gb": 16.78,
+        "prec": "BF16 (5샤드)",
+        "p_grp": "bf16",
+        "lic": "OpenMDW-1.1 / Open",
+        "note": "NVIDIA Pixtral+Ministral 기반 8.38B 멀티모달 리랭커(77.9k 다운로드) · 외부 OCR 없이 텍스트 질의와 페이지 이미지·차트를 직접 정밀 채점",
+        "inf": {
+          "runnable": true,
+          "role": "rag_rerank",
+          "domains": [
+            "rag",
+            "vlm"
+          ],
+          "params_b": 8.38,
+          "active_b": 8.38,
+          "bf16_eq_gb": 16.78,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": false,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 0,
+          "tier": 1,
+          "note_hint": "8.38B 비전-텍스트 직접 크로스인코더 리랭커 · 16~24GB GPU 구동",
+          "max_ctx_k": 32
+        },
+        "arch": {
+          "family": "rag_encoder",
+          "layers": "8.4B Pixtral+Ministral Reranker",
+          "experts": "OCR-Free Multimodal Cross-Encoder Rerank",
+          "ctxK": 32
+        },
+        "released": "2026-10-15"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_370",
+        "no": 370,
+        "cat": "RAG",
+        "model": "UCSC-VLAA OpenEmbed-9B",
+        "mod": "멀티모달",
+        "sub": "오픈 멀티모달 임베딩 8.4B",
+        "link_txt": "UCSC-VLAA/OpenEmbed-9B",
+        "link_url": "https://huggingface.co/UCSC-VLAA/OpenEmbed-9B",
+        "orig_gb": 16.81,
+        "prec": "BF16 (단일 파일)",
+        "p_grp": "bf16",
+        "lic": "cc-by-nc-4.0 (비상업) / Open",
+        "note": "UCSC-VLAA 8.39B 멀티모달 임베딩 플래그십(가중치·교사 캐시·학습 코드 완전 공개 · 비상업 CC-BY-NC-4.0)",
+        "inf": {
+          "runnable": true,
+          "role": "rag_embed",
+          "domains": [
+            "rag",
+            "vlm"
+          ],
+          "params_b": 8.39,
+          "active_b": 8.39,
+          "bf16_eq_gb": 16.81,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": false,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 0,
+          "tier": 2,
+          "note_hint": "8.39B 멀티모달 오픈 임베딩 · 24GB 단일 GPU BF16 구동",
+          "max_ctx_k": 32
+        },
+        "arch": {
+          "family": "rag_encoder",
+          "layers": "8.4B Multimodal Embedder",
+          "experts": "Open-Recipe Multimodal Embedding",
+          "ctxK": 32
+        },
+        "released": "2026-11-18"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_371",
+        "no": 371,
+        "cat": "RAG",
+        "model": "UCSC-VLAA OpenEmbed-4B",
+        "mod": "멀티모달",
+        "sub": "오픈 멀티모달 임베딩 4.5B",
+        "link_txt": "UCSC-VLAA/OpenEmbed-4B",
+        "link_url": "https://huggingface.co/UCSC-VLAA/OpenEmbed-4B",
+        "orig_gb": 9.1,
+        "prec": "BF16 (단일 파일)",
+        "p_grp": "bf16",
+        "lic": "cc-by-nc-4.0 (비상업) / Open",
+        "note": "UCSC-VLAA 4.54B 경량 멀티모달 임베딩(가중치·학습 레시피 공개 · 비상업 CC-BY-NC-4.0)",
+        "inf": {
+          "runnable": true,
+          "role": "rag_embed",
+          "domains": [
+            "rag",
+            "vlm"
+          ],
+          "params_b": 4.54,
+          "active_b": 4.54,
+          "bf16_eq_gb": 9.1,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": false,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 0,
+          "tier": 2,
+          "note_hint": "4.54B 경량 멀티모달 임베딩 · 12~16GB GPU 구동",
+          "max_ctx_k": 32
+        },
+        "arch": {
+          "family": "rag_encoder",
+          "layers": "4.5B Multimodal Embedder",
+          "experts": "Open-Recipe Compact Multimodal Embedding",
+          "ctxK": 32
+        },
+        "released": "2026-11-18"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_372",
+        "no": 372,
+        "cat": "RAG",
+        "model": "Konan-Embedding-21 (1.55B)",
+        "mod": "텍스트",
+        "sub": "다국어·한국어 임베딩 1.55B",
+        "link_txt": "konantech/Konan-Embedding-21",
+        "link_url": "https://huggingface.co/konantech/Konan-Embedding-21",
+        "orig_gb": 3.13,
+        "prec": "BF16",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "★12/17 신작 · Apache-2.0 1.55B 32K 장문 컨텍스트 검색 임베딩 모델",
+        "inf": {
+          "runnable": true,
+          "role": "rag_embed",
+          "domains": [
+            "rag"
+          ],
+          "params_b": 1.55,
+          "active_b": 1.55,
+          "bf16_eq_gb": 3.13,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": false,
+          "is_vlm": false,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 0,
+          "tier": 2,
+          "note_hint": "1.55B 32K Apache-2.0 임베딩 · 6~8GB GPU BF16 구동",
+          "max_ctx_k": 32
+        },
+        "arch": {
+          "family": "rag_encoder",
+          "layers": "1.55B Long-Context Embedder",
+          "experts": "32K Dense Text Retrieval",
+          "ctxK": 32
+        },
+        "released": "2026-12-17"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_373",
+        "no": 373,
+        "cat": "RAG",
+        "model": "LightOn Agent-ModernColBERT (150M)",
+        "mod": "텍스트",
+        "sub": "에이전트 다중벡터 ColBERT 0.15B",
+        "link_txt": "lightonai/Agent-ModernColBERT",
+        "link_url": "https://huggingface.co/lightonai/Agent-ModernColBERT",
+        "orig_gb": 0.6,
+        "prec": "FP32",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "Apache-2.0 150M 에이전트 검색 특화 Late-Interaction Multi-Vector ColBERT 인코더 (Sentence Transformers v6 호환)",
+        "inf": {
+          "runnable": true,
+          "role": "rag_embed",
+          "domains": [
+            "rag"
+          ],
+          "params_b": 0.15,
+          "active_b": 0.15,
+          "bf16_eq_gb": 0.6,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": false,
+          "is_vlm": false,
+          "max_native": "fp32",
+          "fixed_quant": null,
+          "kv_mb": 0,
+          "tier": 2,
+          "note_hint": "150M 초경량 ColBERT · CPU/노트북 로컬 다중벡터 검색 최적화",
+          "max_ctx_k": 8
+        },
+        "arch": {
+          "family": "rag_encoder",
+          "layers": "ModernBERT Late-Interaction",
+          "experts": "Agent Multi-Vector ColBERT",
+          "ctxK": 8
+        },
+        "released": "2026-05-12"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_374",
+        "no": 374,
+        "cat": "GUI/CUA",
+        "model": "Microsoft Sico-GUI-4B",
+        "mod": "멀티모달",
+        "sub": "모바일 GUI 에이전트 4.5B",
+        "link_txt": "microsoft/Sico-GUI-4B",
+        "link_url": "https://huggingface.co/microsoft/Sico-GUI-4B",
+        "orig_gb": 9.1,
+        "prec": "BF16 (2샤드)",
+        "p_grp": "bf16",
+        "lic": "mit / Open",
+        "note": "★12/04 · MIT Sico-GUI 소형 형제(Qwen3.5 기반 4.54B · 262K ctx) · 스크린샷 기반 XML 도구 호출(tap/type/scroll) 및 ADB 하네스 지원",
+        "inf": {
+          "runnable": true,
+          "role": "vlm_gui",
+          "domains": [
+            "gui",
+            "vlm"
+          ],
+          "params_b": 4.54,
+          "active_b": 4.54,
+          "bf16_eq_gb": 9.1,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.5,
+          "is_moe": false,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 24,
+          "tier": 1,
+          "note_hint": "MIT 4.5B 모바일 GUI 에이전트 · 12~16GB GPU BF16 고속 구동",
+          "max_ctx_k": 256
+        },
+        "arch": {
+          "family": "gui_cua_agent",
+          "layers": "4.5B Mobile GUI VLM",
+          "experts": "XML Tool-Call Android GUI Agent",
+          "ctxK": 256
+        },
+        "released": "2026-12-04"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_375",
+        "no": 375,
+        "cat": "GUI/CUA",
+        "model": "Microsoft Sico-GUI-2B",
+        "mod": "멀티모달",
+        "sub": "경량 GUI 에이전트 2.2B",
+        "link_txt": "microsoft/Sico-GUI-2B",
+        "link_url": "https://huggingface.co/microsoft/Sico-GUI-2B",
+        "orig_gb": 4.45,
+        "prec": "BF16 (단일 파일)",
+        "p_grp": "bf16",
+        "lic": "mit / Open",
+        "note": "★12/04 · MIT Sico-GUI 경량 2.21B 형제(262K ctx) · 온디바이스/저VRAM Android GUI 자동화 특화",
+        "inf": {
+          "runnable": true,
+          "role": "vlm_gui",
+          "domains": [
+            "gui",
+            "vlm"
+          ],
+          "params_b": 2.21,
+          "active_b": 2.21,
+          "bf16_eq_gb": 4.45,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.4,
+          "is_moe": false,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 16,
+          "tier": 2,
+          "note_hint": "MIT 2.2B 초경량 GUI 에이전트 · 8GB GPU BF16 구동",
+          "max_ctx_k": 256
+        },
+        "arch": {
+          "family": "gui_cua_agent",
+          "layers": "2.2B Compact GUI VLM",
+          "experts": "Lightweight Android GUI Agent",
+          "ctxK": 256
+        },
+        "released": "2026-12-04"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_376",
+        "no": 376,
+        "cat": "GUI/CUA",
+        "model": "Microsoft Sico-GUI-0.8B",
+        "mod": "멀티모달",
+        "sub": "초경량 엣지 GUI 에이전트 0.85B",
+        "link_txt": "microsoft/Sico-GUI-0.8B",
+        "link_url": "https://huggingface.co/microsoft/Sico-GUI-0.8B",
+        "orig_gb": 1.73,
+        "prec": "BF16 (단일 파일)",
+        "p_grp": "bf16",
+        "lic": "mit / Open",
+        "note": "★12/04 · MIT Sico-GUI 초경량 0.85B 온디바이스 형제(262K ctx) · 모바일·저사양 PC 실시간 GUI 제어",
+        "inf": {
+          "runnable": true,
+          "role": "vlm_gui",
+          "domains": [
+            "gui",
+            "vlm"
+          ],
+          "params_b": 0.85,
+          "active_b": 0.85,
+          "bf16_eq_gb": 1.73,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.3,
+          "is_moe": false,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 12,
+          "tier": 2,
+          "note_hint": "MIT 0.85B 1.73GB · CPU/4GB GPU 초경량 GUI 자동화",
+          "max_ctx_k": 256
+        },
+        "arch": {
+          "family": "gui_cua_agent",
+          "layers": "0.85B Edge GUI VLM",
+          "experts": "On-Device Mobile GUI Agent",
+          "ctxK": 256
+        },
+        "released": "2026-12-04"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_377",
+        "no": 377,
+        "cat": "로보틱스 VLA",
+        "model": "NVIDIA GR00T-N1.7-3B",
+        "mod": "멀티모달",
+        "sub": "휴머노이드 VLA 3.1B",
+        "link_txt": "nvidia/GR00T-N1.7-3B",
+        "link_url": "https://huggingface.co/nvidia/GR00T-N1.7-3B",
+        "orig_gb": 6.93,
+        "prec": "BF16 (4샤드)",
+        "p_grp": "bf16",
+        "lic": "NVIDIA Open Model License / Open",
+        "note": "NVIDIA GR00T-N1.6 후속 3.14B 휴머노이드 범용 로보틱스 VLA 파운데이션 (25.4k 다운로드 · 217 likes)",
+        "inf": {
+          "runnable": true,
+          "role": "vla_robot",
+          "domains": [
+            "vlm",
+            "3d"
+          ],
+          "params_b": 3.14,
+          "active_b": 3.14,
+          "bf16_eq_gb": 6.93,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": false,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 0,
+          "tier": 1,
+          "note_hint": "3.14B 휴머노이드 VLA · 12~16GB 단일 GPU 실시간 제어 추론",
+          "max_ctx_k": 8
+        },
+        "arch": {
+          "family": "robotics_vla",
+          "layers": "Dual-System VLM + Flow Action",
+          "experts": "Humanoid Generalist VLA 3.1B",
+          "ctxK": 8
+        },
+        "released": "2026-02-25"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_378",
+        "no": 378,
+        "cat": "로보틱스 VLA",
+        "model": "LeRobot Pi0.5 Base (3.6B)",
+        "mod": "멀티모달",
+        "sub": "Flow-Matching VLA 3.6B",
+        "link_txt": "lerobot/pi05_base",
+        "link_url": "https://huggingface.co/lerobot/pi05_base",
+        "orig_gb": 14.47,
+        "prec": "FP32 (단일 파일)",
+        "p_grp": "bf16",
+        "lic": "gemma / Open",
+        "note": "Physical Intelligence π0.5 LeRobot 공식 오픈 체크포인트(3.62B FP32 · 21.2k 다운로드) · VLM+액션 엑스퍼트 Flow Matching 범용 로봇 제어",
+        "inf": {
+          "runnable": true,
+          "role": "vla_robot",
+          "domains": [
+            "vlm",
+            "3d"
+          ],
+          "params_b": 3.62,
+          "active_b": 3.62,
+          "bf16_eq_gb": 7.24,
+          "native_gb": 14.47,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": false,
+          "is_vlm": true,
+          "max_native": "fp32",
+          "fixed_quant": null,
+          "kv_mb": 0,
+          "tier": 1,
+          "note_hint": "3.62B VLM+Action Expert Flow Matching VLA · LeRobot 생태계 표준",
+          "max_ctx_k": 8
+        },
+        "arch": {
+          "family": "robotics_vla",
+          "layers": "PaliGemma + Flow Action Expert",
+          "experts": "Open-World Generalist Flow-Matching VLA",
+          "ctxK": 8
+        },
+        "released": "2025-09-09"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_379",
+        "no": 379,
+        "cat": "로보틱스 VLA",
+        "model": "LeRobot SmolVLA Base (450M)",
+        "mod": "멀티모달",
+        "sub": "초경량 오픈 VLA 0.45B",
+        "link_txt": "lerobot/smolvla_base",
+        "link_url": "https://huggingface.co/lerobot/smolvla_base",
+        "orig_gb": 0.91,
+        "prec": "FP32/BF16 (3파일)",
+        "p_grp": "bf16",
+        "lic": "apache-2.0 / Open",
+        "note": "Hugging Face LeRobot Apache-2.0 450M 초경량 VLA(62.5k 다운로드 · 527 likes) · 단일 소비자 GPU/저가 로봇암 파인튜닝·실시간 추론 최적화",
+        "inf": {
+          "runnable": true,
+          "role": "vla_robot",
+          "domains": [
+            "vlm",
+            "3d"
+          ],
+          "params_b": 0.45,
+          "active_b": 0.45,
+          "bf16_eq_gb": 0.91,
+          "native_gb": null,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": false,
+          "is_vlm": true,
+          "max_native": "bf16",
+          "fixed_quant": null,
+          "kv_mb": 0,
+          "tier": 1,
+          "note_hint": "450M 0.91GB 초경량 VLA · 보급형 GPU/Jetson 실시간 제어",
+          "max_ctx_k": 4
+        },
+        "arch": {
+          "family": "robotics_vla",
+          "layers": "SmolVLM + 100M Flow Action",
+          "experts": "Consumer-Hardware 450M VLA",
+          "ctxK": 4
+        },
+        "released": "2025-06-01"
+      }
+    },
+    {
+      "sheet": "s1",
+      "row": {
+        "id": "1_380",
+        "no": 380,
+        "cat": "로보틱스 VLA",
+        "model": "Robbyant LingBot-VLA-v2-6B",
+        "mod": "멀티모달",
+        "sub": "다중체형 양팔 VLA 6.4B",
+        "link_txt": "robbyant/lingbot-vla-v2-6b",
+        "link_url": "https://huggingface.co/robbyant/lingbot-vla-v2-6b",
+        "orig_gb": 28.24,
+        "prec": "FP32 (8샤드)",
+        "p_grp": "bf16",
+        "lic": "Unlisted (HF 레포 라이선스 미기재 주의)",
+        "note": "Robbyant(Ant Group) 6.38B Qwen-VL 기반 실시간 액션 청킹(RTC)·양팔/전신 제어 VLA (LingBot-Touch 연동 · ※ HF 라이선스 미기재 주의)",
+        "inf": {
+          "runnable": true,
+          "role": "vla_robot",
+          "domains": [
+            "vlm",
+            "3d"
+          ],
+          "params_b": 6.38,
+          "active_b": 6.38,
+          "bf16_eq_gb": 12.76,
+          "native_gb": 28.24,
+          "te_gb": 0.0,
+          "mmproj_gb": 0.0,
+          "is_moe": false,
+          "is_vlm": true,
+          "max_native": "fp32",
+          "fixed_quant": null,
+          "kv_mb": 0,
+          "tier": 2,
+          "note_hint": "6.38B 다중체형 양팔/전신 VLA · 16~24GB GPU 추론",
+          "max_ctx_k": 8
+        },
+        "arch": {
+          "family": "robotics_vla",
+          "layers": "Qwen-VL + Real-Time Action Chunking",
+          "experts": "Multi-Embodiment Bimanual VLA 6.4B",
+          "ctxK": 8
+        },
+        "released": "2026-07-07"
+      }
+    },
+    {
+      "sheet": "s2",
+      "row": {
+        "id": "2_48",
+        "no": 48,
+        "cat": "무검열 LLM (초대형 MoE)",
+        "model": "Ling-3.3-flash Obliterated (MIT)",
+        "mod": "멀티모달",
+        "sub": "비검열 MoE 564B (25B)",
+        "link_txt": "OBLITERATUS/Ling-3.3-flash-OBLITERATED",
+        "link_url": "https://huggingface.co/OBLITERATUS/Ling-3.3-flash-OBLITERATED",
+        "orig_gb": 566.71,
+        "prec": "FP8 (공식 원본 기준)",
+        "p_grp": "native",
+        "lic": "mit / Open",
+        "note": "★12/26 신작 · InclusionAI Ling-3.3-flash(564.5B-A25B · MIT · 1M ctx) 활성화 기반 완전 비검열 파생",
+        "inf": {
+          "runnable": true,
+          "role": "llm_moe",
+          "domains": [
+            "uncensored",
+            "coding",
+            "vlm"
+          ],
+          "params_b": 564.5,
+          "active_b": 25.0,
+          "bf16_eq_gb": 1129.0,
+          "native_gb": 566.71,
+          "te_gb": 0.0,
+          "mmproj_gb": 1.5,
+          "is_moe": true,
+          "is_vlm": true,
+          "max_native": "fp8",
+          "fixed_quant": null,
+          "kv_mb": 42,
+          "tier": 1,
+          "note_hint": "MIT 564.5B-A25B FP8 566.7GB 비검열 파생",
+          "max_ctx_k": 1024,
+          "has_mtp": false
+        },
+        "arch": {
+          "family": "ling_ring_hybrid_moe",
+          "layers": 72,
+          "experts": "512E Top-8 Hybrid MoE (564.5B-A25B · Obliterated)",
+          "ctxK": 1024,
+          "mechanisms": [
+            "dsa_csa"
+          ]
+        },
+        "released": "2026-12-26"
+      }
+    },
+    {
+      "sheet": "s2",
+      "row": {
+        "id": "2_49",
+        "no": 49,
+        "cat": "무검열 LLM (초대형 MoE)",
+        "model": "Hy4.1-flash GSQ-RCO CHiPS Abliterated",
+        "mod": "멀티모달",
+        "sub": "비검열 MoE+Engram 220B (GGUF)",
+        "link_txt": "Kujirachan/Hy4.1-flash-GSQ-RCO-CHiPS-Abliterated-GGUF",
+        "link_url": "https://huggingface.co/Kujirachan/Hy4.1-flash-GSQ-RCO-CHiPS-Abliterated-GGUF",
+        "orig_gb": 198.14,
+        "prec": "Q3_K_S + Engram BF16 GGUF (리포 내 IQ2~Q3 병존)",
+        "p_grp": "native",
+        "lic": "Tencent Hy License / Open",
+        "note": "★12/28 신작 · Tencent Hy4.1-flash(220B+63B Engram) GSQ-RCO+CHiPS 비검열 GGUF(다운로드 141.6k · Q3_K_S 68.7G+Engram 126.7G+mmproj+dfly=198.1G)",
+        "inf": {
+          "runnable": true,
+          "role": "llm_moe",
+          "domains": [
+            "uncensored",
+            "vlm",
+            "coding"
+          ],
+          "params_b": 220.3,
+          "active_b": 12.0,
+          "bf16_eq_gb": 440.53,
+          "native_gb": 198.14,
+          "te_gb": 0.0,
+          "mmproj_gb": 1.0,
+          "is_moe": true,
+          "is_vlm": true,
+          "max_native": "gguf_q8",
+          "fixed_quant": null,
+          "kv_mb": 48,
+          "tier": 1,
+          "note_hint": "Engram BF16(126.7GB RAM 오프로드)+본체 Q3_K_S(68.7GB) 하이브리드 구동 적합",
+          "max_ctx_k": 1024,
+          "has_mtp": false
+        },
+        "arch": {
+          "family": "frontier_moe_1m",
+          "layers": 42,
+          "experts": "155.5B MoE + 63.4B Engram (220.3B · CHiPS Abliterated)",
+          "ctxK": 1024,
+          "mechanisms": [
+            "engram_ple",
+            "mla",
+            "dsa_csa",
+            "swa_sinks"
+          ]
+        },
+        "released": "2026-12-28"
+      }
+    },
+    {
+      "sheet": "s2",
+      "row": {
+        "id": "2_50",
+        "no": 50,
+        "cat": "무검열 LLM (초대형 MoE)",
+        "model": "Hy4.1-flash Abliterated (orcarouter)",
+        "mod": "멀티모달",
+        "sub": "비검열 MoE+Engram 220B (Mix-256G)",
+        "link_txt": "orcarouter/Hy4.1-flash-abliterated-GGUF",
+        "link_url": "https://huggingface.co/orcarouter/Hy4.1-flash-abliterated-GGUF",
+        "orig_gb": 238.22,
+        "prec": "Mix-256G GGUF (Mix-128G 138G 병존 · gated:auto)",
+        "p_grp": "native",
+        "lic": "Tencent Hy License / gated:auto",
+        "note": "★12/24 신작 · Tencent Hy4.1-flash 비검열 GGUF(다운로드 74.9k · Mix-256G 238.2GB / Mix-128G 138.0GB 병존 · gated:auto)",
+        "inf": {
+          "runnable": true,
+          "role": "llm_moe",
+          "domains": [
+            "uncensored",
+            "vlm",
+            "coding"
+          ],
+          "params_b": 220.3,
+          "active_b": 12.0,
+          "bf16_eq_gb": 440.53,
+          "native_gb": 238.22,
+          "te_gb": 0.0,
+          "mmproj_gb": 1.0,
+          "is_moe": true,
+          "is_vlm": true,
+          "max_native": "gguf_q8",
+          "fixed_quant": null,
+          "kv_mb": 48,
+          "tier": 1,
+          "note_hint": "128G/256G RAM+VRAM 혼합 팩 제공 비검열 GGUF (gated:auto)",
+          "max_ctx_k": 1024,
+          "has_mtp": false
+        },
+        "arch": {
+          "family": "frontier_moe_1m",
+          "layers": 42,
+          "experts": "155.5B MoE + 63.4B Engram (220.3B · Abliterated)",
+          "ctxK": 1024,
+          "mechanisms": [
+            "engram_ple",
+            "mla",
+            "dsa_csa",
+            "swa_sinks"
+          ]
+        },
+        "released": "2026-12-24"
+      }
+    },
+    {
+      "sheet": "s2",
+      "row": {
+        "id": "2_51",
+        "no": 51,
+        "cat": "무검열 LLM (로컬급)",
+        "model": "MiniCPM-o 5.5 Uncensored",
+        "mod": "멀티모달",
+        "sub": "비검열 풀듀플렉스 옴니 35.9B (3B)",
+        "link_txt": "AtomicChat/MiniCPM-o-5_5-Uncensored-GGUF",
+        "link_url": "https://huggingface.co/AtomicChat/MiniCPM-o-5_5-Uncensored-GGUF",
+        "orig_gb": 27.79,
+        "prec": "Q5_K_M + Audio GGUF (리포 내 IQ1~Q5 병존)",
+        "p_grp": "native",
+        "lic": "apache-2.0 / Open",
+        "note": "★12/31 신작 · OpenBMB MiniCPM-o 5.5(35.9B-A3B Apache-2.0) 비검열 GGUF 파생 (AD-Q5_K_M 26.3G+오디오 1.5G=27.8G · Q4_K_M 22.1G 병존)",
+        "inf": {
+          "runnable": true,
+          "role": "audio_omni",
+          "domains": [
+            "uncensored",
+            "audio",
+            "vlm",
+            "general"
+          ],
+          "params_b": 35.94,
+          "active_b": 3.0,
+          "bf16_eq_gb": 73.25,
+          "native_gb": 27.79,
+          "te_gb": 0.0,
+          "mmproj_gb": 1.2,
+          "is_moe": true,
+          "is_vlm": true,
+          "max_native": "gguf_q8",
+          "fixed_quant": null,
+          "kv_mb": 48,
+          "tier": 1,
+          "note_hint": "35.9B-A3B 풀듀플렉스 옴니 비검열 GGUF · 24~32GB 단일 GPU 구동",
+          "max_ctx_k": 128,
+          "has_mtp": false
+        },
+        "arch": {
+          "family": "audio_omni",
+          "layers": 40,
+          "experts": "256E Top-8 Omni MoE (35.9B-A3B · Uncensored)",
+          "ctxK": 128,
+          "mechanisms": [
+            "gdn",
+            "fine_moe"
+          ]
+        },
+        "released": "2026-12-31"
       }
     }
   ]

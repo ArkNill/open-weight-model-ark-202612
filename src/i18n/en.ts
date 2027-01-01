@@ -3,7 +3,7 @@ import type { UiKey } from "./ko";
 
 export const en: Record<UiKey, string> = {
   // Document & Header
-  docTitle: "2026-12 Open-Weight AI Model Ark · Workbench & PC Matcher (464 Models)",
+  docTitle: "2027-01 Open-Weight AI Model Ark · Workbench & PC Matcher (526 Models)",
   appTitle: "2026-12 Open-Weight AI Model Ark · Workbench",
   headerItemsCount: "{n} items",
   headerClickOnly: "100% Click-Based",
@@ -12,7 +12,7 @@ export const en: Record<UiKey, string> = {
   themeLight: "Light",
   themeDark: "Dark",
   langToggleAria: "Switch language (Korean / English)",
-  loadingData: "Loading 464-item archive & workbench data...",
+  loadingData: "Loading 526-item archive & workbench data...",
   loadError: "Data load error: {msg}",
 
   // Navigation & Dock
@@ -131,7 +131,7 @@ export const en: Record<UiKey, string> = {
 
   // Summary View
   sumHeroTitle: "Open-Weight AI Model Original Weights Master Archive",
-  sumHeroDesc: "Explore 464 original-weight entries (58.46 TB · 53.17 TiB) with a 100% click-based PC & OS matcher, 22-engine hardware-squeeze & AMD-native workbench, and Roofline simulator.",
+  sumHeroDesc: "Explore 526 original-weight entries (70.64 TB · 64.25 TiB) with a 100% click-based PC & OS matcher, 22-engine hardware-squeeze & AMD-native workbench, and Roofline simulator.",
   sumQuickRec: "🛠️ Open PC Matcher",
   sumQuickWb: "🔬 Open Model Workbench",
   sumQuickCat: "📚 Browse Full Catalog",

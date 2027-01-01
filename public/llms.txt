@@ -1,13 +1,13 @@
 # Open-Weight Model Ark (2026-12)
 
-> Static archive & click-only PC workbench: 464 items (356 runnable; 58.46 TB, zero probing).
+> Static archive & click-only PC workbench: 526 items (417 runnable; 70.64 TB, zero probing).
 License: MITNC-1.0 (https://arknill.github.io/open-weight-model-ark-202612/LICENSE.txt; upstream weights keep own licenses). Crawlers: https://arknill.github.io/open-weight-model-ark-202612/robots.txt (Anthropic disallowed).
 
 ## Endpoints
-- Web: https://arknill.github.io/open-weight-model-ark-202612/ · Atlas(42f/102p): https://arknill.github.io/open-weight-model-ark-202612/atlas/ · X-Ray(103): https://arknill.github.io/open-weight-model-ark-202612/xray/
+- Web: https://arknill.github.io/open-weight-model-ark-202612/ · Atlas(42f/102p): https://arknill.github.io/open-weight-model-ark-202612/atlas/ · X-Ray(129): https://arknill.github.io/open-weight-model-ark-202612/xray/
 - Repo: https://github.com/ArkNill/open-weight-model-ark-202612
-- Catalog JSONL(464): https://arknill.github.io/open-weight-model-ark-202612/data/llms-catalog.jsonl
-- X-Ray JSONL(103): https://arknill.github.io/open-weight-model-ark-202612/data/xray-summary.jsonl
+- Catalog JSONL(526): https://arknill.github.io/open-weight-model-ark-202612/data/llms-catalog.jsonl
+- X-Ray JSONL(129): https://arknill.github.io/open-weight-model-ark-202612/data/xray-summary.jsonl
 - X-Ray Index: https://arknill.github.io/open-weight-model-ark-202612/data/xray-index.json
 - Core Data(22e/42f/43hw): https://arknill.github.io/open-weight-model-ark-202612/data/catalog.json · https://arknill.github.io/open-weight-model-ark-202612/data/catalog-index.json · https://arknill.github.io/open-weight-model-ark-202612/data/taxonomy.json
 - Atlas/Bench(20)/Manifest: https://arknill.github.io/open-weight-model-ark-202612/data/arch-atlas.json · https://arknill.github.io/open-weight-model-ark-202612/data/community-benchmarks.json · https://arknill.github.io/open-weight-model-ark-202612/data/manifest.json

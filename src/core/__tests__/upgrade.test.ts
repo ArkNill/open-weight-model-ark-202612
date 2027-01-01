@@ -33,7 +33,7 @@ import type { CatalogV3, HwSpec, TaxonomyV3 } from "../types";
 
 const APP_ROOT = path.resolve(__dirname, "../../..");
 
-describe("v4.1 Ark & Atlas Upgrades (Mac M1-M5, Orgs, 22 Engines incl. 7 AMD Native, 464 Catalog, Atlas 6-Tab)", () => {
+describe("v4.2 Ark & Atlas Upgrades (Mac M1-M5, Orgs, 22 Engines incl. 7 AMD Native, 526 Catalog, Atlas 6-Tab)", () => {
   const catalog = JSON.parse(
     fs.readFileSync(path.join(APP_ROOT, "public/data/catalog.json"), "utf-8"),
   ) as CatalogV3;
@@ -83,11 +83,11 @@ describe("v4.1 Ark & Atlas Upgrades (Mac M1-M5, Orgs, 22 Engines incl. 7 AMD Nat
     expect(parsed.hwPatch?.clusterLink).toBe("tb5_rdma");
   });
 
-  it("normalizes 100% of 464 catalog rows into developer organizations with multi-account merging", () => {
+  it("normalizes 100% of 526 catalog rows into developer organizations with multi-account merging", () => {
     const orgs = buildOrgSummaries(allRows);
     const totalCount = orgs.reduce((s, o) => s + o.totalCount, 0);
     const totalGb = orgs.reduce((s, o) => s + o.totalOrigGb, 0);
-    expect(totalCount).toBe(464);
+    expect(totalCount).toBe(526);
     expect(Math.abs(totalGb - catalog.stats.totalOrigGb)).toBeLessThan(0.1);
 
     const alibaba = orgs.find((o) => o.id === "alibaba")!;
@@ -230,10 +230,10 @@ describe("v4.1 Ark & Atlas Upgrades (Mac M1-M5, Orgs, 22 Engines incl. 7 AMD Nat
     expect(AA_ATTRIBUTION.termsNoticeEn).toContain("MITNC-1.0");
     expect(AA_ATTRIBUTION.termsNoticeKo).toContain("MITNC-1.0");
 
-    // 2. Complete & disjoint coverage of all 91 official Sheet-1 LLMs (zero overlap between verified & unranked)
+    // 2. Complete & disjoint coverage of all 111 official Sheet-1 LLMs (zero overlap between verified & unranked)
     const llmRoles = new Set(["llm_dense", "llm_moe", "llm_dllm"]);
     const s1Llms = allRows.filter((r) => r.sheetKey === "s1" && llmRoles.has(r.inf?.role || ""));
-    expect(s1Llms.length).toBe(91);
+    expect(s1Llms.length).toBe(111);
     for (const r of s1Llms) {
       const inVerified = r.id in AA_II_V5_VERIFIED_BANDS;
       const inUnranked = r.id in UNRANKED_LLM_ESTIMATES;
