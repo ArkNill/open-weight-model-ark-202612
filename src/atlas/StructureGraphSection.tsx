@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from "react";
-import type { ArchAtlasV1, AtlasIndexes } from "@core/archAtlas";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { buildMainArkUrl, type ArchAtlasV1, type AtlasIndexes } from "@core/archAtlas";
 import { buildXraySubpageUrl } from "@core/xray";
 import {
   buildExploreSubgraph,
@@ -27,6 +27,16 @@ interface Props {
 }
 
 const DEFAULT_SEED = "qwen3-5-27b";
+
+const FEATURED_SEED_HUBS: ReadonlyArray<{ slug: string; labelKo: string; labelEn: string }> = [
+  { slug: "river-ai-river-1-base-2-66t-a52-8b", labelKo: "River-1-Base 2.66T", labelEn: "River-1-Base 2.66T" },
+  { slug: "qwen4-35b-a3b", labelKo: "Qwen4-35B-A3B", labelEn: "Qwen4-35B-A3B" },
+  { slug: "deepseek-v4-1-flash-1214", labelKo: "DeepSeek-V4.1", labelEn: "DeepSeek-V4.1" },
+  { slug: "gemma-4-26b-a4b-instruct", labelKo: "Gemma 4 26B-A4B", labelEn: "Gemma 4 26B-A4B" },
+  { slug: "ifm-k2-horizon-375b-a23b", labelKo: "K2-Horizon-375B", labelEn: "K2-Horizon-375B" },
+  { slug: "openbmb-minicpm-o-5-5-35-9b-a3b", labelKo: "MiniCPM-o 5.5", labelEn: "MiniCPM-o 5.5" },
+  { slug: "qwen3-5-27b", labelKo: "Qwen3.5-27B", labelEn: "Qwen3.5-27B" },
+];
 
 const EDGE_LABELS: Record<string, { ko: string; en: string }> = {
   verified_lineage: { ko: "출처 확인 계보 (유향)", en: "Verified Lineage (Directed)" },
@@ -69,6 +79,7 @@ export const StructureGraphSection: React.FC<Props> = ({
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() => new Set());
   const [selectedNodeKey, setSelectedNodeKey] = useState<string | null>(null);
   const [selectedEdgeKey, setSelectedEdgeKey] = useState<string | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
 
   const [toggles, setToggles] = useState<GraphLayerToggles>({
     showVerifiedLineage: true,
@@ -151,6 +162,30 @@ export const StructureGraphSection: React.FC<Props> = ({
 
   const layout = useMemo(() => computeExploreGraphLayout(subgraph), [subgraph]);
 
+  const edgeCountsByToggle = useMemo(() => {
+    let lineage = 0;
+    let exact = 0;
+    let topology = 0;
+    let mechLit = 0;
+    for (const e of subgraph.edges) {
+      if (e.kind === "verified_lineage") lineage += 1;
+      else if (e.kind === "exact_shape") exact += 1;
+      else if (e.kind === "topology_dist") topology += 1;
+      else mechLit += 1;
+    }
+    return {
+      showVerifiedLineage: lineage,
+      showExactShape: exact,
+      showTopologyDist: topology,
+      showMechLiterature: mechLit,
+    };
+  }, [subgraph.edges]);
+
+  const featuredHubs = useMemo(
+    () => FEATURED_SEED_HUBS.filter((h) => rowBySlug.has(h.slug)),
+    [rowBySlug],
+  );
+
   const nodeByKey = useMemo(() => new Map(subgraph.nodes.map((n) => [n.key, n])), [subgraph.nodes]);
   const selectedNode: ExploreNode | null = selectedNodeKey ? nodeByKey.get(selectedNodeKey) || null : null;
   const selectedEdge: ExploreEdge | null = selectedEdgeKey
@@ -186,6 +221,34 @@ export const StructureGraphSection: React.FC<Props> = ({
     const a = document.createElement("a");
     a.href = dataUrl;
     a.download = `model-ark-graph-${subgraph.seedSlug}.json`;
+    a.click();
+  };
+
+  const handleExportSvg = () => {
+    const el = svgRef.current;
+    if (!el) return;
+    const clone = el.cloneNode(true) as SVGSVGElement;
+    clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    clone.setAttribute("width", String(layout.width));
+    clone.setAttribute("height", String(layout.height));
+    const cs = getComputedStyle(document.documentElement);
+    const vars = ["--bg", "--surface", "--surface2", "--border", "--text", "--muted", "--accent", "--accent-soft"];
+    const rootVars = vars
+      .map((v) => `${v}:${(cs.getPropertyValue(v) || "").trim() || "#111827"};`)
+      .join("");
+    const styleEl = document.createElementNS("http://www.w3.org/2000/svg", "style");
+    styleEl.textContent = `:root{${rootVars}}text{font-family:system-ui,-apple-system,sans-serif;}`;
+    clone.insertBefore(styleEl, clone.firstChild);
+    const bgRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    bgRect.setAttribute("width", String(layout.width));
+    bgRect.setAttribute("height", String(layout.height));
+    bgRect.setAttribute("fill", (cs.getPropertyValue("--bg") || "").trim() || "#0f172a");
+    clone.insertBefore(bgRect, styleEl.nextSibling);
+    const svgText = `<?xml version="1.0" encoding="UTF-8"?>\n${new XMLSerializer().serializeToString(clone)}\n`;
+    const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgText)}`;
+    const a = document.createElement("a");
+    a.href = dataUrl;
+    a.download = `model-ark-graph-${subgraph.seedSlug}.svg`;
     a.click();
   };
 
@@ -255,6 +318,14 @@ export const StructureGraphSection: React.FC<Props> = ({
             </button>
             <button
               type="button"
+              onClick={handleExportSvg}
+              disabled={viewMode !== "graph"}
+              className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-40"
+            >
+              {isEn ? "Export SVG ↓" : "SVG 저장 ↓"}
+            </button>
+            <button
+              type="button"
               onClick={handleExportJson}
               className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 text-[var(--accent)] hover:border-[var(--accent)]"
             >
@@ -321,6 +392,33 @@ export const StructureGraphSection: React.FC<Props> = ({
           </div>
         </div>
 
+        {/* Quick Seed Hub Presets */}
+        {featuredHubs.length > 0 && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-2xs">
+            <span className="font-bold text-[var(--muted)]">
+              {isEn ? "Quick hubs:" : "추천 허브:"}
+            </span>
+            {featuredHubs.map((hub) => {
+              const isCur = hub.slug === activeSeedSlug;
+              return (
+                <button
+                  key={hub.slug}
+                  type="button"
+                  aria-pressed={isCur}
+                  onClick={() => chooseSeed(hub.slug)}
+                  className={`rounded-md border px-2 py-0.5 font-semibold transition ${
+                    isCur
+                      ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                      : "border-[var(--border)] bg-[var(--surface2)] text-[var(--text)] hover:border-[var(--accent)]"
+                  }`}
+                >
+                  {isEn ? hub.labelEn : hub.labelKo}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {/* Layer Toggles */}
         <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
           {(
@@ -352,6 +450,7 @@ export const StructureGraphSection: React.FC<Props> = ({
             ] as const
           ).map((item) => {
             const active = toggles[item.key];
+            const cnt = edgeCountsByToggle[item.key];
             return (
               <button
                 key={item.key}
@@ -366,6 +465,11 @@ export const StructureGraphSection: React.FC<Props> = ({
               >
                 <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: item.dot }} />
                 <span>{isEn ? item.labelEn : item.labelKo}</span>
+                {active && (
+                  <span className="rounded bg-[var(--surface)] px-1 font-mono text-3xs text-[var(--muted)]">
+                    {cnt}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -419,6 +523,7 @@ export const StructureGraphSection: React.FC<Props> = ({
               </div>
 
               <svg
+                ref={svgRef}
                 viewBox={`0 0 ${layout.width} ${layout.height}`}
                 role="img"
                 aria-label={
@@ -824,7 +929,7 @@ export const StructureGraphSection: React.FC<Props> = ({
                     {isEn ? "Recenter on Model" : "이 모델 중심으로 재탐색"}
                   </button>
                 )}
-                {selectedNode.kind === "model" && selectedNode.familyId && (
+                {(selectedNode.kind === "model" || selectedNode.kind === "seed") && selectedNode.familyId && (
                   <button
                     type="button"
                     onClick={() => onSelectFamilyArch(selectedNode.familyId!, selectedNode.slug)}
@@ -833,7 +938,17 @@ export const StructureGraphSection: React.FC<Props> = ({
                     {isEn ? "Open Diagram" : "구조도 보기"}
                   </button>
                 )}
-                {selectedNode.kind === "model" && selectedNode.hasXray && selectedNode.slug && (
+                {(selectedNode.kind === "model" || selectedNode.kind === "seed") && selectedNode.slug && (
+                  <a
+                    href={buildMainArkUrl(baseUrl, `#/wb/${encodeURIComponent(selectedNode.slug)}`, locale, {
+                      explicitLang: true,
+                    })}
+                    className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 py-1.5 text-xs font-bold text-[var(--text)] hover:border-[var(--accent)]"
+                  >
+                    {isEn ? "Open Workbench ↗" : "방주 워크벤치 ↗"}
+                  </a>
+                )}
+                {(selectedNode.kind === "model" || selectedNode.kind === "seed") && selectedNode.hasXray && selectedNode.slug && (
                   <a
                     href={buildXraySubpageUrl(baseUrl, { tab: "inspect", slug: selectedNode.slug }, locale)}
                     className="rounded-lg border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-2.5 py-1.5 text-xs font-bold text-[var(--accent)]"

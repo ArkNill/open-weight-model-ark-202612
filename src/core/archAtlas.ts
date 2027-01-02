@@ -1551,6 +1551,10 @@ export function resolveAtlasFamilyForRow(
 
   // Scope mechanisms, specs, captions, and diagram nodes strictly to the selected row (zero sibling-only leakage!)
   const effectiveMechanismIds = family.mechanismIds.filter((mid) => rowHasMechanism(row, family, mid));
+  const isRiver1Base = row.id === "1_323";
+  const isAgnes31 = row.id === "1_325" || row.id === "1_326";
+  const isXing41 = row.id === "1_327";
+  const isMagi2 = row.id === "1_331";
   const isFrontierPureMla =
     family.familyId === "frontier_moe_1m" &&
     effectiveMechanismIds.includes("mla") &&
@@ -1622,6 +1626,10 @@ export function resolveAtlasFamilyForRow(
 
   if (
     effectiveMechanismIds.length !== family.mechanismIds.length ||
+    isRiver1Base ||
+    isAgnes31 ||
+    isXing41 ||
+    isMagi2 ||
     isFrontierPureMla ||
     isFrontierMlaSwa ||
     isFrontierGqa ||
@@ -1670,7 +1678,82 @@ export function resolveAtlasFamilyForRow(
     let shortTagOut = baseTag;
     let isOverride = false;
 
-    if (isFrontierPureMla) {
+    if (isRiver1Base) {
+      shortTagOut = "SWA + Projected MLA + 235B Engram";
+      isOverride = true;
+      scopedFamily.specs.attnPattern =
+        "62L Hybrid: 46 Local SWA (w=2048) + 16 Projected Global MLA (every 4th + final layer · No GQA)";
+      scopedFamily.specs.ffnPattern =
+        "1,536 Routed Experts (Top-16) + 2 Shared Experts + L1/L30 235B Engram Host-RAM Table + mHC";
+      scopedFamily.specs.kvTrait = `Local SWA Window (46L) + Projected MLA Latent KV (16L · ${rowCtxText || "1024K ctx"})`;
+      scopedFamily.specs.posEncoding = `Decoupled RoPE (${rowCtxText || "1024K ctx"})`;
+      scopedFamily.diagram.captionKo =
+        "River-1-Base(2.66T-A52.8B)는 46층 로컬 SWA(w=2048)와 16층 Projected Global MLA, 1,536E(Top-16)+2공유 MoE, L1·L30 235B Engram(CPU RAM 오프로드), mHC 잔차를 결합한 순수 Base 모델입니다.";
+      scopedFamily.diagram.captionEn =
+        "River-1-Base (2.66T-A52.8B) pairs 46 Local SWA (w=2048) layers with 16 Projected Global MLA layers, 1,536E Top-16 + 2 shared experts, 235B L1/L30 CPU-offloaded Engram tables, and mHC residuals.";
+      scopedFamily.diagram.nodes = scopedFamily.diagram.nodes.map((n) =>
+        n.id === "attn"
+          ? {
+              ...n,
+              labelKo: "46 Local SWA + 16 Global MLA",
+              labelEn: "46 Local SWA + 16 Global MLA",
+              subKo: "로컬 창(w=2048) + 매 4층/최종층 Projected MLA",
+              subEn: "Local window (w=2048) + every-4th/final Projected MLA",
+              badge: "SWA + MLA",
+              mechanismId: "swa_sinks",
+              paperIds: ["river1_base_2026"],
+            }
+          : n.id === "moe"
+            ? {
+                ...n,
+                labelKo: "1,536E MoE + 235B Engram",
+                labelEn: "1,536E MoE + 235B Engram",
+                subKo: "Top-16 + 2공유 · L1/L30 235B 호스트 RAM 테이블",
+                subEn: "Top-16 + 2 shared · L1/L30 235B host-RAM table",
+                badge: "1536E+ENGRAM",
+                mechanismId: "fine_moe",
+                paperIds: ["river1_base_2026", "engram_2026"],
+              }
+            : n,
+      );
+    } else if (isAgnes31) {
+      const isPro = row.id === "1_325";
+      shortTagOut = isPro ? "GDN+Sparse + 51B n-gram" : "GDN+Sparse + 20B n-gram";
+      isOverride = true;
+      scopedFamily.specs.attnPattern = isPro
+        ? "56L Hybrid Gated DeltaNet (GDN) + Sparse Attention (1M Multimodal)"
+        : "48L Hybrid Gated DeltaNet (GDN) + Sparse Attention (1M Multimodal)";
+      scopedFamily.specs.ffnPattern = isPro
+        ? "147B Backbone MoE (512E Top-10 + 1 Shared · 8.3B Active) + 51B Host-RAM n-gram Table"
+        : "42B Backbone MoE (4.4B Active) + 20B Host-RAM n-gram Table + 0.9B MTP";
+      scopedFamily.specs.kvTrait = `Linear GDN State + Sparse Attention KV + Host-RAM n-gram (${rowCtxText || "1024K ctx"})`;
+      scopedFamily.diagram.captionKo = isPro
+        ? "Agnes-3.1-Pro(198B-A8.3B)는 56층 GDN+Sparse 512E MoE 백본(147B)에 호스트 RAM 오프로드용 51B n-gram 룩업 테이블과 비전 인코더를 결합했습니다."
+        : "Agnes-3.1-Flash(63.6B-A4.4B)는 48층 GDN+Sparse MoE 백본(42B)에 호스트 RAM 오프로드용 20B n-gram 룩업 테이블과 MTP·비전을 결합했습니다.";
+      scopedFamily.diagram.captionEn = isPro
+        ? "Agnes-3.1-Pro (198B-A8.3B) pairs a 56L GDN+Sparse 512E MoE backbone (147B) with a 51B host-RAM n-gram lookup table and vision encoder."
+        : "Agnes-3.1-Flash (63.6B-A4.4B) pairs a 48L GDN+Sparse MoE backbone (42B) with a 20B host-RAM n-gram lookup table, MTP, and vision encoder.";
+    } else if (isXing41) {
+      shortTagOut = "MLA+DSA + IndexShare MoE";
+      isOverride = true;
+      scopedFamily.specs.attnPattern =
+        "45L Wide-and-Shallow (d=4096) · MLA + DSA + 4-Layer IndexShare (1M Context)";
+      scopedFamily.specs.ffnPattern = "286B-A17B Fine-Grained Sparse MoE (Apache-2.0)";
+      scopedFamily.specs.kvTrait = `MLA Low-Rank KV + 4-Layer Shared DSA Indexer (${rowCtxText || "1024K ctx"})`;
+      scopedFamily.diagram.captionKo =
+        "Xing4.1-Flash(286B-A17B)는 45층 광폭 저심도(d=4096) 백본에 MLA와 DSA를 결합하고 4개 층마다 희소 인덱서를 공유(IndexShare)해 1M 장문맥 효율을 높였습니다.";
+      scopedFamily.diagram.captionEn =
+        "Xing4.1-Flash (286B-A17B) runs a 45L wide-and-shallow (d=4096) MLA+DSA backbone sharing sparse indexers across 4-layer groups (IndexShare) for 1M context.";
+    } else if (isMagi2) {
+      shortTagOut = "482B AV DiT MoE";
+      isOverride = true;
+      scopedFamily.specs.attnPattern = "40L Full-Attention Joint Stereo Audio-Video DiT";
+      scopedFamily.specs.ffnPattern = "482B-A27B Sparse MoE DiT + MAGI-2-TurboVAED (540p/720p + 44.1 kHz Stereo)";
+      scopedFamily.diagram.captionKo =
+        "MAGI-2(482B-A27B)는 40층 풀 어텐션 Sparse MoE DiT 백본으로 540p/720p 영상과 44.1 kHz 스테레오 오디오를 단일 패스로 동시 생성합니다.";
+      scopedFamily.diagram.captionEn =
+        "MAGI-2 (482B-A27B) uses a 40L full-attention Sparse MoE DiT backbone to synthesize 540p/720p video and 44.1 kHz stereo audio jointly.";
+    } else if (isFrontierPureMla) {
       const hasDsa = effectiveMechanismIds.includes("dsa_csa");
       shortTagOut = hasDsa ? "MLA + DSA MoE" : "100% MLA MoE";
       isOverride = true;
@@ -1719,14 +1802,20 @@ export function resolveAtlasFamilyForRow(
       scopedFamily.specs.ffnPattern = rowExpertSummary || scopedFamily.specs.ffnPattern;
       scopedFamily.specs.kvTrait = isErnieCompressed
         ? `Compressed-Attn KV + MLA/DSA Sparse KV (${rowCtxText || "1024K ctx"} · No GQA)`
-        : `MLA/DSA Latent Sparse KV + Local SWA Window (${rowCtxText || "1024K ctx"} · No GQA)`;
+        : hasDsa
+          ? `MLA/DSA Latent Sparse KV + Local SWA Window (${rowCtxText || "1024K ctx"} · No GQA)`
+          : `MLA Latent KV + Local SWA Window (${rowCtxText || "1024K ctx"} · No GQA/DSA)`;
       if (rowCtxText) scopedFamily.specs.posEncoding = `Decoupled RoPE (${rowCtxText})`;
       scopedFamily.diagram.captionKo = isErnieCompressed
         ? `${row.model}은(는) 37층 압축 어텐션(Compressed Attn)과 6층 MLA+DSA 및 LatentMoE를 결합한 판본입니다(GQA 미사용 · ${rowCtxText || "1024K"}).`
-        : `${row.model}은(는) MLA+DSA 저랭크 희소 어텐션과 로컬 SWA를 결합한 대형 Sparse MoE 판본입니다(GQA 미사용 · ${rowCtxText || "1024K"}).`;
+        : hasDsa
+          ? `${row.model}은(는) MLA+DSA 저랭크 희소 어텐션과 로컬 SWA를 결합한 대형 Sparse MoE 판본입니다(GQA 미사용 · ${rowCtxText || "1024K"}).`
+          : `${row.model}은(는) MLA 저랭크 어텐션과 로컬 SWA를 결합한 대형 Sparse MoE 판본입니다(GQA/DSA 미사용 · ${rowCtxText || "1024K"}).`;
       scopedFamily.diagram.captionEn = isErnieCompressed
         ? `${row.model} combines 37 compressed-attention layers with 6 MLA+DSA layers and LatentMoE without GQA (${rowCtxText || "1024K"}).`
-        : `${row.model} combines MLA+DSA low-rank sparse attention with local SWA on a large Sparse MoE backbone without GQA (${rowCtxText || "1024K"}).`;
+        : hasDsa
+          ? `${row.model} combines MLA+DSA low-rank sparse attention with local SWA on a large Sparse MoE backbone without GQA (${rowCtxText || "1024K"}).`
+          : `${row.model} combines MLA low-rank attention with local SWA on a large Sparse MoE backbone without GQA or DSA (${rowCtxText || "1024K"}).`;
       scopedFamily.diagram.nodes = scopedFamily.diagram.nodes.map((n) =>
         n.id === "attn"
           ? {
@@ -1743,10 +1832,14 @@ export function resolveAtlasFamilyForRow(
                   : "MLA + Sliding Window (SWA)",
               subKo: isErnieCompressed
                 ? "37층 압축 어텐션 + 6층 MLA+DSA (GQA 미사용)"
-                : "저랭크 KV · 희소 인덱서 + 로컬 SWA (GQA 미사용)",
+                : hasDsa
+                  ? "저랭크 KV · 희소 인덱서 + 로컬 SWA (GQA 미사용)"
+                  : "저랭크 KV(MLA) + 로컬 SWA (GQA/DSA 미사용)",
               subEn: isErnieCompressed
                 ? "37 compressed-attn + 6 MLA+DSA layers (no GQA)"
-                : "Low-rank MLA/DSA + local SWA (no GQA)",
+                : hasDsa
+                  ? "Low-rank MLA/DSA + local SWA (no GQA)"
+                  : "Low-rank MLA + local SWA (no GQA/DSA)",
               badge: isErnieCompressed ? "MLA+DSA+CMP" : hasDsa ? "MLA+DSA+SWA" : "MLA + SWA",
               mechanismId: "swa_sinks",
               paperIds: [],
