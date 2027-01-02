@@ -53,8 +53,8 @@ jobs:
       - name: Build static bundle for GitHub Pages
         env:
           VITE_BASE_PATH: "/open-weight-model-ark-202612/"
-          # Flip to "1" right after https://arknill.com/{ark,atlas,xray}/ serves this release
-          ARK_PORTAL_REDIRECT: "0"
+          # Redirect GitHub Pages HTML entrypoints to https://arknill.com/{ark,atlas,xray}/ while preserving data/ and schemas/ mirrors
+          ARK_PORTAL_REDIRECT: "1"
         run: |
           pnpm exec vite build
           touch dist/.nojekyll
