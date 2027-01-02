@@ -12,6 +12,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "data:apply-additions": "python3 -I -B pipeline/export_v3_data.py --apply-additions",
+    "data:build-xlsx": "python3 -B pipeline/build_public_xlsx.py",
     "data:derive": "python3 -I -B pipeline/export_v3_data.py --build-derived",
     "data:validate": "python3 -I -B pipeline/export_v3_data.py --validate-only",
     "data:validate:strict": "python3 -I -B -S pipeline/export_v3_data.py --validate-only",

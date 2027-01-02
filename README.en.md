@@ -12,7 +12,7 @@
 - **📐 Open-Weight Architecture & Papers Atlas (`/atlas/` · 42 families · 102 papers)**: [English (?lang=en)](https://arknill.github.io/open-weight-model-ark-202612/atlas/?lang=en) · [Korean Default](https://arknill.github.io/open-weight-model-ark-202612/atlas/)
 - **🧬 Model Anatomy X-Ray (`/xray/` · 129 real safetensors layer/expert dissections)**: [English (?lang=en)](https://arknill.github.io/open-weight-model-ark-202612/xray/?lang=en) · [Korean Default](https://arknill.github.io/open-weight-model-ark-202612/xray/)
 - **🇰🇷 Live Web Viewer (Korean Default)**: [https://arknill.github.io/open-weight-model-ark-202612/](https://arknill.github.io/open-weight-model-ark-202612/)
-- **📥 Original Master Spreadsheet**: [OPEN-WEIGHT-MODEL-ARK-20261218.xlsx](./public/OPEN-WEIGHT-MODEL-ARK-20261218.xlsx)
+- **📥 Original Master Spreadsheet**: [OPEN-WEIGHT-MODEL-ARK-20270102.xlsx](./public/OPEN-WEIGHT-MODEL-ARK-20270102.xlsx)
 - **🤝 Community & Contributions**: [CONTRIBUTING.md](./CONTRIBUTING.md) · [CONTRIBUTORS.md](./CONTRIBUTORS.md) · [Open a GitHub Issue](../../issues/new/choose)
 
 ### 9 Core Capabilities (v4.2)

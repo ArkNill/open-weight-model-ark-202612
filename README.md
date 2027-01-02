@@ -12,7 +12,7 @@
 - **📐 오픈웨이트 아키텍처·논문 도감 (`/atlas/` · 42 패밀리 · 102편 논문)**: [https://arknill.github.io/open-weight-model-ark-202612/atlas/](https://arknill.github.io/open-weight-model-ark-202612/atlas/)
 - **🧬 모델 내부 해부도 (`/xray/` · 129종 실물 safetensors 레이어·전문가 X-Ray)**: [https://arknill.github.io/open-weight-model-ark-202612/xray/](https://arknill.github.io/open-weight-model-ark-202612/xray/)
 - **🇺🇸 영문 UI 바로 열기**: [메인 방주 (?lang=en)](https://arknill.github.io/open-weight-model-ark-202612/?lang=en) · [아키텍처 도감 (?lang=en)](https://arknill.github.io/open-weight-model-ark-202612/atlas/?lang=en) · [모델 해부도 (?lang=en)](https://arknill.github.io/open-weight-model-ark-202612/xray/?lang=en)
-- **📥 원본 엑셀 다운로드**: [OPEN-WEIGHT-MODEL-ARK-20261218.xlsx](./public/OPEN-WEIGHT-MODEL-ARK-20261218.xlsx)
+- **📥 원본 엑셀 다운로드**: [OPEN-WEIGHT-MODEL-ARK-20270102.xlsx](./public/OPEN-WEIGHT-MODEL-ARK-20270102.xlsx)
 - **🤝 커뮤니티 참여 및 제보**: [CONTRIBUTING.md](./CONTRIBUTING.md) · [CONTRIBUTORS.md](./CONTRIBUTORS.md) · [GitHub Issues 제보하기](../../issues/new/choose)
 
 ### 핵심 기능 9가지 (v4.2)

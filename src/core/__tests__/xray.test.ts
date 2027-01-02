@@ -304,22 +304,46 @@ describe("Open-Weight Model Layer & Expert X-Ray (/xray/)", () => {
     const zonos3 = load("zyphra-zonos3-small-61b-audio-moe");
     expect(zonos3.roleBytes.lm_head).toBeGreaterThan(200_000_000);
 
-    // Partial models withhold whole-model % shares, separate unprobedByRole (LongCat 15 mem + 6 MTP), and never mislabel partial sum as total!
+    // Previously partial models are now 100% complete (0 unprobed, 100% byte balance)
     const hy41 = load("tencent-hy4-1-flash");
     const hy4Base = load("tencent-hy4-flash-base");
     const longcat = load("meituan-longcat-2-5-1-78t");
-    expect(hy41.isComplete).toBe(false);
-    expect(hy41.unprobedByRole).toEqual({ memory_table: 2 });
+    const river1 = load("river-ai-river-1-base-2-66t-a52-8b");
+    for (const cm of [hy4Base, hy41, longcat, river1]) {
+      expect(cm.isComplete, `${cm.slug} should be complete`).toBe(true);
+      expect(cm.unprobedTensors, `${cm.slug} unprobed`).toBe(0);
+      expect(cm.unprobedByRole, `${cm.slug} unprobedByRole`).toEqual({});
+      expect(cm.byteBalancePct, `${cm.slug} byteBalancePct`).toBe(100);
+    }
     expect(hy41.layers.find((l) => l.index === 11)?.hasMemoryTable).toBe(true);
-    expect(hy41.layers.find((l) => l.index === 11)?.unprobedCount).toBe(1);
     expect(hy41.layers.find((l) => l.index === 21)?.hasMemoryTable).toBe(true);
-    expect(hy41.layers.find((l) => l.index === 21)?.unprobedCount).toBe(1);
-    expect(hy4Base.unprobedByRole).toEqual({ memory_table: 1 });
-    expect(longcat.unprobedByRole).toEqual({ memory_table: 15, mtp: 6 });
-    expect(longcat.auxBlocks.find((b) => b.block === "memory_table")?.unprobedCount).toBe(15);
-    expect(longcat.mtpBlocks.find((b) => b.index === 0)?.unprobedCount).toBe(6);
 
-    for (const pm of [hy4Base, hy41, longcat]) {
+    // Partial-model contract (synthetic fixtures): withhold whole-model % shares, separate unprobedByRole, and never mislabel partial sum as total!
+    const hy4BasePartial = {
+      ...hy4Base,
+      isComplete: false,
+      directTensors: hy4Base.directTensors - 1,
+      unprobedTensors: 1,
+      unprobedByRole: { memory_table: 1 },
+      byteBalancePct: 92.78,
+    };
+    const hy41Partial = {
+      ...hy41,
+      isComplete: false,
+      directTensors: hy41.directTensors - 2,
+      unprobedTensors: 2,
+      unprobedByRole: { memory_table: 2 },
+      byteBalancePct: 85.62,
+    };
+    const longcatPartial = {
+      ...longcat,
+      isComplete: false,
+      directTensors: longcat.directTensors - 21,
+      unprobedTensors: 21,
+      unprobedByRole: { memory_table: 15, mtp: 6 },
+      byteBalancePct: 90.05,
+    };
+    for (const pm of [hy4BasePartial, hy41Partial, longcatPartial]) {
       expect(computeRoleShareOfTotal(pm, "routed_expert")).toBeNull();
       expect(computeRoleShareOfMeasured(pm, "routed_expert")).toBeGreaterThan(50);
       const koSum = buildPlainModelSummary(pm, "ko");
@@ -331,7 +355,7 @@ describe("Open-Weight Model Layer & Expert X-Ray (/xray/)", () => {
       expect(koSum.offloadHighlight).toContain("미측정");
       expect(enSum.offloadHighlight).toContain("unprobed");
     }
-    const kimiVsLongcat = compareXrayModels(kimi, longcat, "ko");
+    const kimiVsLongcat = compareXrayModels(kimi, longcatPartial, "ko");
     const auxRow = kimiVsLongcat.find((r) => r.labelEn.includes("Auxiliary"))!;
     expect(auxRow.right).toContain("미측정");
     expect(auxRow.right).toContain("MTP헤드 6키");
@@ -560,16 +584,16 @@ describe("Open-Weight Model Layer & Expert X-Ray (/xray/)", () => {
       XrayDetailSchema.safeParse({
         ...hy4BaseRaw,
         isComplete: true,
-        unprobedTensors: 0,
-        unprobedByRole: {},
-        byteBalancePct: 100.0,
+        directTensors: hy4BaseRaw.directTensors - 1,
+        unprobedTensors: 1,
+        unprobedByRole: { memory_table: 1 },
       }).success,
     ).toBe(false);
     expect(XrayDetailSchema.safeParse({ ...hy4BaseRaw, unprobedByRole: { mtp: 1 } }).success).toBe(false);
     expect(
       XrayDetailSchema.safeParse({
         ...hy4BaseRaw,
-        layers: hy4BaseRaw.layers.map((l: { index: number }) => (l.index === 21 ? { ...l, unprobedCount: 0 } : l)),
+        layers: hy4BaseRaw.layers.map((l: { index: number }) => (l.index === 21 ? { ...l, unprobedCount: 1 } : l)),
       }).success,
     ).toBe(false);
     expect(XrayDetailSchema.safeParse({ ...hy4BaseRaw, numLayers: 9999 }).success).toBe(false);
@@ -694,8 +718,8 @@ describe("Open-Weight Model Layer & Expert X-Ray (/xray/)", () => {
       "assert run_val(idx, jsonl_txt, d3), 'Case 3 must fail'",
       "i4, d4 = copy.deepcopy(idx), copy.deepcopy(details); hy_slug = 'tencent-hy4-flash-base'",
       "for target in (next(m for m in i4['models'] if m['slug'] == hy_slug), d4[hy_slug]):",
-      "    target['isComplete'] = True; target['unprobedTensors'] = 0; target['unprobedByRole'] = {}; target['byteBalancePct'] = 100.0",
-      "j4 = '\\n'.join(json.dumps({**json.loads(ln), 'isComplete': True, 'unprobedTensors': 0, 'unprobedByRole': {}, 'byteBalancePct': 100.0, 'routedExpertPct': json.loads(ln)['accountedRoutedExpertPct']}) if json.loads(ln)['slug'] == hy_slug else ln for ln in jsonl_txt.splitlines()) + '\\n'",
+      "    target['isComplete'] = True; target['directTensors'] -= 1; target['unprobedTensors'] = 1; target['unprobedByRole'] = {'memory_table': 1}",
+      "j4 = '\\n'.join(json.dumps({**json.loads(ln), 'isComplete': True, 'directTensors': json.loads(ln)['directTensors'] - 1, 'unprobedTensors': 1, 'unprobedByRole': {'memory_table': 1}}) if json.loads(ln)['slug'] == hy_slug else ln for ln in jsonl_txt.splitlines()) + '\\n'",
       "assert run_val(i4, j4, d4), 'Case 4 must fail'",
       "# v5 Case 6: Delete layers[0].roleBytes.dense_ffn on Gemma E4B",
       "d6 = copy.deepcopy(details); del d6[gemma_slug]['layers'][0]['roleBytes']['dense_ffn']",
@@ -754,8 +778,15 @@ describe("Open-Weight Model Layer & Expert X-Ray (/xray/)", () => {
       "assert run_val(i12a, jsonl_txt, d12a), 'Case 12a (Kimi propagated->direct spoof) must fail'",
       "d12b = copy.deepcopy(details); d12b[ergo_slug]['layers'][2]['headerSource'] = 'probed'",
       "assert run_val(idx, jsonl_txt, d12b), 'Case 12b (Ergo L2 headerSource=probed) must fail'",
-      "d12c = copy.deepcopy(details); next(l for l in d12c[hy_slug]['layers'] if l['index']==21)['headerSource'] = 'probed'",
-      "assert run_val(idx, jsonl_txt, d12c), 'Case 12c (Hy4 L21 headerSource=probed with unprobed) must fail'",
+      "i12c, d12c = copy.deepcopy(idx), copy.deepcopy(details)",
+      "l21_12c = next(l for l in d12c[hy_slug]['layers'] if l['index']==21)",
+      "p12c = copy.deepcopy(d12c[hy_slug]['layerProfiles'][l21_12c['profileId']])",
+      "m12c_entry = next(g for g in p12c if g['role'] == 'memory_table')",
+      "m12c_bytes = m12c_entry['totalBytes']",
+      "m12c_entry.update({'quant': 'UNPROBED', 'rawDtype': 'UNPROBED', 'bytesPerTensor': 0, 'totalBytes': 0, 'params': 0, 'shape': []})",
+      "d12c[hy_slug]['layerProfiles']['P_UNP_TEST'] = p12c",
+      "l21_12c['profileId'] = 'P_UNP_TEST'; l21_12c['totalBytes'] -= m12c_bytes; l21_12c['roleBytes']['memory_table'] -= m12c_bytes; l21_12c['unprobedCount'] = 1; l21_12c['headerSource'] = 'probed'",
+      "assert any('headerSource=probed contradicts unprobedCount=1' in e for e in run_val(i12c, jsonl_txt, d12c)), 'Case 12c (Hy4 L21 headerSource=probed with unprobed) must fail'",
       "i12d, d12d = copy.deepcopy(idx), copy.deepcopy(details)",
       "next(m for m in i12d['models'] if m['slug'] == ergo_slug)['headerCoverage'] = 'config_only'; d12d[ergo_slug]['headerCoverage'] = 'config_only'",
       "i12d['stats']['repShardsCount'] -= 1; i12d['stats']['configOnlyCount'] += 1",
@@ -993,38 +1024,50 @@ describe("Open-Weight Model Layer & Expert X-Ray (/xray/)", () => {
       .filter((m) => m.status === "ok" && !m.isComplete)
       .map((m) => m.slug)
       .sort();
-    expect(partialPropSlugs).toEqual([
-      "meituan-longcat-2-5-1-78t",
-      "river-ai-river-1-base-2-66t-a52-8b",
-      "tencent-hy4-1-flash",
-      "tencent-hy4-flash-base",
-    ]);
+    expect(partialPropSlugs).toEqual([]);
     const refDirect = index.models.find((m) => m.slug === "mistral-small-4-119b-a6-5b")!;
     expect(getXrayAccountingBasis(refDirect)).toBe("all_shards_direct");
 
-    for (const slug of partialPropSlugs) {
+    // Synthetic propagated-partial regression check: summary & compare never label propagated partial sums as direct-only measured
+    for (const slug of ["tencent-hy4-1-flash", "meituan-longcat-2-5-1-78t"] as const) {
       const m = index.models.find((x) => x.slug === slug)!;
-      expect(getXrayAccountingBasis(m)).toBe("rep_shards_propagated_partial");
-      const det = XrayDetailSchema.parse(JSON.parse(fs.readFileSync(path.join(detailDir, `${slug}.json`), "utf-8")));
+      const syntheticPartialIdx: XrayIndexModel = {
+        ...m,
+        isComplete: false,
+        directTensors: m.directTensors - 2,
+        unprobedTensors: 2,
+        unprobedByRole: { memory_table: 2 },
+        byteBalancePct: 90.0,
+      };
+      expect(getXrayAccountingBasis(syntheticPartialIdx)).toBe("rep_shards_propagated_partial");
+      const baseDet = XrayDetailSchema.parse(JSON.parse(fs.readFileSync(path.join(detailDir, `${slug}.json`), "utf-8")));
+      const syntheticPartialDet = {
+        ...baseDet,
+        isComplete: false,
+        directTensors: baseDet.directTensors - 2,
+        unprobedTensors: 2,
+        unprobedByRole: { memory_table: 2 },
+        byteBalancePct: 90.0,
+      };
 
       for (const loc of ["ko", "en"] as const) {
-        const sum = buildPlainModelSummary(det, loc);
+        const sum = buildPlainModelSummary(syntheticPartialDet, loc);
         const allText = [sum.headline, ...sum.bullets, sum.offloadHighlight].join("\n");
         expect(allText, `${slug} (${loc}) summary no 'Measured'`).not.toMatch(
           /Measured\s+(?:Routed|always-active|offload|core|Dense)|of measured weights|측정분\s*기준|측정된\s*(?:라우팅|상시|Dense)|측정\s*오프로드|부분\s*실측/i,
         );
         expect(allText, `${slug} (${loc}) summary discloses propagated`).toMatch(/propagated|prop\.|전파\s*포함/i);
 
-        const cmpRows = compareXrayModels(m, refDirect, loc);
+        const cmpRows = compareXrayModels(syntheticPartialIdx, refDirect, loc);
         const coreRow = cmpRows.find((r) => /GPU Core Floor|GPU 상주 핵심부/.test(`${r.labelEn} ${r.labelKo}`))!;
         expect(coreRow.left, `${slug} (${loc}) compare core not labeled measured`).not.toMatch(/\(measured\)|\(측정분\)/i);
         expect(coreRow.left, `${slug} (${loc}) compare core discloses prop`).toMatch(/prop\.|전파\s*포함/i);
       }
     }
 
-    // Complete representative-shard models (all 35) disclose rep.+prop. in summary & compare
+    // Complete representative-shard models (all 39) disclose rep.+prop. in summary & compare
     const completeRepModels = index.models.filter((m) => m.status === "ok" && m.isComplete && m.propagatedTensors > 0);
-    expect(completeRepModels.length).toBe(35);
+    expect(completeRepModels.length).toBe(39);
     const kimi = index.models.find((x) => x.slug === "moonshot-kimi-k2-5")!;
     expect(getXrayAccountingBasis(kimi)).toBe("rep_shards_propagated_complete");
     const kimiDet = XrayDetailSchema.parse(JSON.parse(fs.readFileSync(path.join(detailDir, "moonshot-kimi-k2-5.json"), "utf-8")));

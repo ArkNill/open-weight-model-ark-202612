@@ -1280,11 +1280,42 @@ describe("Open-Weight Architecture & Papers Atlas (/atlas/)", () => {
     expect(md298En).toContain("X-Ray representative-shard estimate");
     expect(md298En).toContain("includes propagated estimates");
     expect(md298En).not.toContain("X-Ray observed headers");
-    // representative_shards incomplete (1_302) -> partial/incomplete + unprobed count
+    // representative_shards complete (1_302 after full shard patch) -> complete representative-shard estimate
     const md302En = makeMd("1_302", "loaded", "en");
-    expect(md302En).toContain("X-Ray partial representative-shard estimate");
-    expect(md302En).toContain("partial/incomplete");
-    expect(md302En).toContain("unprobed");
+    expect(md302En).toContain("X-Ray representative-shard estimate");
+    expect(md302En).toContain("includes propagated estimates");
+    expect(md302En).not.toContain("partial/incomplete");
+    // synthetic representative_shards incomplete -> partial/incomplete + unprobed count
+    const r302 = byId["1_302"];
+    const f302 = idx.familyById.get(r302.arch.family!)!;
+    const sv302 = resolveAtlasFamilyForRow(f302, r302, "en");
+    const xm302 = xmById["1_302"];
+    const md302PartialEn = buildAtlasFamilyMarkdown(sv302.family, r302.model, [r302], sv302.family.mechanismIds, [], "en", {
+      model: r302.model,
+      repo: r302.link_txt,
+      url: r302.link_url,
+      prec: r302.prec,
+      origGb: r302.orig_gb,
+      isVariantOverride: sv302.isVariantOverride,
+      xrayLoadState: "loaded",
+      xray: {
+        headerCoverage: "representative_shards",
+        isComplete: false,
+        probedShards: xm302.probedShards - 2,
+        totalShards: xm302.totalShards,
+        directTensors: xm302.directTensors - 2,
+        propagatedTensors: xm302.propagatedTensors,
+        unprobedTensors: 2,
+        totalTensors: xm302.totalTensors,
+        commitSha: xm302.commitSha,
+        primaryQuant: xm302.quantProfile.primary,
+        dtypes: xm302.quantProfile.dtypes,
+        totalGb: xm302.totalBytes / 1e9,
+      },
+    });
+    expect(md302PartialEn).toContain("X-Ray partial representative-shard estimate");
+    expect(md302PartialEn).toContain("partial/incomplete");
+    expect(md302PartialEn).toContain("unprobed");
     // loading & error must NOT claim "Not dissected"
     const mdLoadingEn = makeMd("1_167", "loading", "en");
     expect(mdLoadingEn).toContain("Loading X-Ray index");
