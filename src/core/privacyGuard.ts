@@ -24,6 +24,10 @@ export const FORBIDDEN_BROWSER_API_RULES: GuardRule[] = [
     pattern: /\bnavigator\s*(?:\.\s*languages?\b|\[\s*["'`]languages?["'`]\s*\])/,
   },
   {
+    id: "navigator-user-agent",
+    pattern: /\bnavigator\s*(?:\.\s*userAgent(?:Data)?\b|\[\s*["'`]userAgent(?:Data)?["'`]\s*\])/,
+  },
+  {
     id: "navigator-connection",
     pattern: /\bnavigator\s*(?:\.\s*connection\b|\[\s*["'`]connection["'`]\s*\])/,
   },

@@ -2,7 +2,7 @@
  * Zero React/DOM dependencies: Zod validation, 2D SVG topology geometry,
  * mechanism-family cross-matrix, 2-family diff, paper search & hash router.
  */
-import { z } from "zod";
+import { z } from "./zod";
 import { wrapSvgLines } from "./blueprint";
 import { compareReleaseDesc, normalizeReleaseKey } from "./recency";
 import type { CatalogRow, Locale } from "./types";

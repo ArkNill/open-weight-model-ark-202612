@@ -1,5 +1,5 @@
 /* Pure Structure Similarity & Verified Lineage Graph Core (Zero DOM/React coupling) */
-import { z } from "zod";
+import { z } from "./zod";
 import { rowHasMechanism, type ArchAtlasV1, type AtlasIndexes } from "./archAtlas";
 import type { CatalogRow } from "./types";
 

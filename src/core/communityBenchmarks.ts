@@ -1,5 +1,5 @@
 /* Pure TypeScript Community Benchmarks Schema, Safe URL Guard & Lazy Loader (Zero React/DOM coupling) */
-import { z } from "zod";
+import { z } from "./zod";
 import type { CatalogRow } from "./types";
 
 export interface CommunityBenchmarkSource {

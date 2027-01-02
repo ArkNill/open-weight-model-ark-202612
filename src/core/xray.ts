@@ -4,7 +4,7 @@
  * non-overlapping HF regex + placement-driven llama.cpp -ot + LoRA recipes,
  * 2-model structural diff, and true compact (~300-token) AI/Agent exporters.
  */
-import { z } from "zod";
+import { z } from "./zod";
 import { normalizeReleaseKey } from "./recency";
 import type { Locale } from "./types";
 

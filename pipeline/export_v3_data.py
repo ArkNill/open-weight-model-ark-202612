@@ -132,6 +132,7 @@ DIST_PROBING_RULES: list[tuple[str, re.Pattern[str]]] = [
     ("window-screen-metrics", re.compile(r"\b(?:window|globalThis|self)\s*(?:\.\s*screen\b|\[\s*[\"'\x60]screen[\"'\x60]\s*\])")),
     ("device-pixel-ratio", re.compile(r"\bdevicePixelRatio\b")),
     ("navigator-language", re.compile(r"\bnavigator\s*(?:\.\s*languages?\b|\[\s*[\"'\x60]languages?[\"'\x60]\s*\])")),
+    ("navigator-user-agent", re.compile(r"\bnavigator\s*(?:\.\s*userAgent(?:Data)?\b|\[\s*[\"'\x60]userAgent(?:Data)?[\"'\x60]\s*\])")),
     ("navigator-connection", re.compile(r"\bnavigator\s*(?:\.\s*connection\b|\[\s*[\"'\x60]connection[\"'\x60]\s*\])")),
     ("match-media-call", re.compile(r"\bmatchMedia\s*\(")),
     ("match-media-prop", re.compile(r"\b(?:window|globalThis|self)\s*(?:\.\s*matchMedia\b|\[\s*[\"'\x60]matchMedia[\"'\x60]\s*\])")),

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { parseAtlasHash } from "../archAtlas";
+import { z } from "../zod";
 import {
   buildModelScenarios,
   buildQuantMatrix,
@@ -1009,6 +1010,9 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
     expect(scanForbiddenApis("navigator.language")).toContain("navigator-language");
     expect(scanForbiddenApis("navigator.languages")).toContain("navigator-language");
     expect(scanForbiddenApis('navigator["language"]')).toContain("navigator-language");
+    expect(scanForbiddenApis("navigator.userAgent")).toContain("navigator-user-agent");
+    expect(scanForbiddenApis('navigator["userAgent"]')).toContain("navigator-user-agent");
+    expect(scanForbiddenApis("navigator.userAgentData")).toContain("navigator-user-agent");
     expect(scanForbiddenApis("navigator.connection")).toContain("navigator-connection");
     expect(scanForbiddenApis('navigator["connection"]')).toContain("navigator-connection");
     expect(scanForbiddenApis("matchMedia('(prefers-color-scheme: dark)')")).toContain("match-media-call");
@@ -1061,6 +1065,36 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
       expect(scanForbiddenApis(txt), `Forbidden hardware/display/locale probing API in ${fp}`).toEqual([]);
       expect(scanForbiddenAssetRequests(txt), `Forbidden external asset URL in ${fp}`).toEqual([]);
       expect(scanPublicLeaks(txt), `Forbidden public leak pattern in ${fp}`).toEqual([]);
+      if (/\.(ts|tsx)$/.test(fp) && !fp.endsWith(path.join("core", "zod.ts"))) {
+        expect(
+          /\bfrom\s+["']zod(?:\/[^"']*)?["']/.test(txt),
+          `Direct "zod" import forbidden in ${fp}; import from "@core/zod" / "./zod" so jitless mode is guaranteed`,
+        ).toBe(false);
+      }
+    }
+
+    // Strict CSP invariant: shared Zod wrapper enables jitless mode before any schema parses
+    expect(z.config().jitless).toBe(true);
+    const probeSchema = z.object({ ok: z.boolean(), n: z.number().int() });
+    let uaReads = 0;
+    const navProto = typeof Navigator !== "undefined" ? Navigator.prototype : undefined;
+    const origUaDesc = navProto ? Object.getOwnPropertyDescriptor(navProto, "userAgent") : undefined;
+    if (navProto && origUaDesc?.configurable) {
+      Object.defineProperty(navProto, "userAgent", {
+        configurable: true,
+        get() {
+          uaReads += 1;
+          return origUaDesc.get ? origUaDesc.get.call(this) : "";
+        },
+      });
+    }
+    try {
+      expect(probeSchema.parse({ ok: true, n: 1 })).toEqual({ ok: true, n: 1 });
+      expect(uaReads).toBe(0);
+    } finally {
+      if (navProto && origUaDesc) {
+        Object.defineProperty(navProto, "userAgent", origUaDesc);
+      }
     }
 
     for (const htmlRel of ["index.html", "atlas/index.html", "xray/index.html"]) {

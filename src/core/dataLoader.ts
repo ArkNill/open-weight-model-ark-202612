@@ -1,5 +1,5 @@
 /* Runtime Schema Validation (Zod) + Static JSON Loader */
-import { z } from "zod";
+import { z } from "./zod";
 import type { CatalogV3, Locale, TaxonomyV3 } from "./types";
 
 const SAFE_HTTPS_URL_RE = /^https:\/\/[^\s"'<>]+$/;
