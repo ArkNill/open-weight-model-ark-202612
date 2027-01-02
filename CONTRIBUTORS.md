@@ -15,5 +15,6 @@
 <!-- CONTRIBUTORS-TABLE:START -->
 | GitHub | 기여 분야 | 주요 기여 내역 | 횟수 | 최근 반영일 |
 |---|---|---|---:|---|
+| [@ysys143](https://github.com/ysys143) | 피드백·제안 | Atlas 구조 유사도·계보 탐색 그래프 아이디어 제안 (GitHub 피드백) | 1 | 2027-01-02 |
 | [@evehour](https://github.com/evehour) | 피드백·제안 | 10진법 TB 및 OS 표기용 TiB 용량 병기 피드백 제안 (커뮤니티 피드백) | 1 | 2026-12-21 |
 <!-- CONTRIBUTORS-TABLE:END -->
