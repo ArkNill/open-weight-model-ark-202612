@@ -112,9 +112,14 @@ LEAK_RULES: list[tuple[str, re.Pattern[str]]] = [
     ("local-macos-home", re.compile(r"/Users/[a-z0-9_.-]+/", re.I)),
     ("local-win-home", re.compile(r"C:\\Users\\", re.I)),
     ("cgnat-vpn-ip", re.compile(r"\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b")),
+    ("rfc1918-lan-ip", re.compile(r"\b192\.168\.\d{1,3}\.\d{1,3}\b")),
+    ("personal-cloud-drive", re.compile(r"https?://(?:drive\.google\.com|colab\.research\.google\.com)/", re.I)),
     ("hf-token", re.compile(r"\bhf_[A-Za-z0-9]{20,}\b")),
     ("github-token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b")),
+    ("github-fine-grained-token", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b")),
     ("aws-access-key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    ("google-api-key", re.compile(r"\bAIza[0-9A-Za-z\-_]{35}\b")),
+    ("openai-api-key", re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{24,}\b")),
     ("private-key-pem", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
 ]
 
@@ -193,6 +198,57 @@ def validate_leaks(label: str, text: str) -> list[str]:
         if pat.search(text):
             hits.append(f"{label}: matched leak rule '{rule_id}'")
     return hits
+
+
+def validate_repo_source_hygiene() -> list[str]:
+    """Scan repository source, pipeline, workflows, HTML, and top-level docs for leaks and unsafe external links."""
+    errs: list[str] = []
+    scan_dirs = ("src", "pipeline", ".github", "atlas", "xray")
+    scan_files = (
+        "index.html",
+        "vite.config.ts",
+        "vitest.config.ts",
+        "package.json",
+        "README.md",
+        "README.en.md",
+        "CONTRIBUTING.md",
+        "CONTRIBUTORS.md",
+        "public/boot.js",
+    )
+    text_exts = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".py", ".html", ".css", ".yml", ".yaml", ".md", ".json"}
+    leak_fixture_files = {"src/core/__tests__/core.test.ts"}
+    anchor_tag_re = re.compile(r"<a\b[^>]*>", re.S)
+
+    candidates: list[Path] = []
+    for rel in scan_files:
+        p = REPO_ROOT / rel
+        if p.is_file():
+            candidates.append(p)
+    for d in scan_dirs:
+        base = REPO_ROOT / d
+        if not base.is_dir():
+            continue
+        for p in sorted(base.rglob("*")):
+            if p.is_file() and p.suffix.lower() in text_exts:
+                candidates.append(p)
+
+    for p in candidates:
+        rel = p.relative_to(REPO_ROOT).as_posix()
+        txt = p.read_text(encoding="utf-8", errors="replace")
+        if rel not in leak_fixture_files:
+            scan_txt = txt
+            if rel == "CONTRIBUTING.md":
+                # Allow the explicit documentation placeholder path examples
+                scan_txt = scan_txt.replace("`/home/...`", "").replace("`C:\\Users\\...`", "")
+            errs.extend(validate_leaks(rel, scan_txt))
+        if p.suffix.lower() in {".tsx", ".jsx", ".html"}:
+            for m in anchor_tag_re.finditer(txt):
+                tag = m.group(0)
+                if 'target="_blank"' in tag or "target='_blank'" in tag:
+                    if "noopener" not in tag or "noreferrer" not in tag:
+                        lineno = txt[: m.start()].count("\n") + 1
+                        errs.append(f"{rel}:{lineno}: target=\"_blank\" link missing rel=\"noopener noreferrer\"")
+    return errs
 
 
 def load_json_strict(path: Path) -> tuple[str, object]:
@@ -2761,6 +2817,9 @@ def validate_existing() -> int:
                         errors.append(f"public/{xlsx_name}: no .xml/.rels members found")
             except Exception as exc:
                 errors.append(f"public/{xlsx_name}: zip read error ({exc})")
+
+    # Scan repository source, pipeline, workflows, HTML entrypoints, and docs for leaks & target="_blank" hygiene
+    errors.extend(validate_repo_source_hygiene())
 
     if errors:
         for e in errors[:25]:

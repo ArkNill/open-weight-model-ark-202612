@@ -15,8 +15,8 @@
 
   var TITLES = {
     ark: {
-      ko: "2026-12 오픈웨이트 AI 모델 방주 · 워크벤치 & PC 맞춤 추천 (464종)",
-      en: "2026-12 Open-Weight AI Model Ark · Workbench & PC Matcher (464 Models)",
+      ko: "2026-12 오픈웨이트 AI 모델 방주 · 워크벤치 & PC 맞춤 추천 (526종)",
+      en: "2026-12 Open-Weight AI Model Ark · Workbench & PC Matcher (526 Models)",
     },
     atlas: {
       ko: "2026-12 오픈웨이트 AI 아키텍처 · 논문 도감 — 모델 방주",

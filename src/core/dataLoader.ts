@@ -150,12 +150,12 @@ const RoadmapTrackSchema = z
 export const TaxonomyHeaderSchema = z
   .object({
     schemaVersion: z.literal("3.0.0"),
-    engines: z.record(EngineSpecSchema),
-    specDecoders: z.record(SpecDecoderSchema),
-    attentionKernels: z.record(AttentionKernelSchema),
-    archFamilies: z.record(ArchFamilySchema),
+    engines: z.record(z.string(), EngineSpecSchema),
+    specDecoders: z.record(z.string(), SpecDecoderSchema),
+    attentionKernels: z.record(z.string(), AttentionKernelSchema),
+    archFamilies: z.record(z.string(), ArchFamilySchema),
     roadmap: z.array(RoadmapTrackSchema).min(1),
-    hwRoofline: z.record(HwRooflineSchema),
+    hwRoofline: z.record(z.string(), HwRooflineSchema),
   })
   .refine(
     (tax) =>

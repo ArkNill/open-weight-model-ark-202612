@@ -84,7 +84,7 @@ export const StructureNeighborsSchema = z
     schemaVersion: z.literal("1.0.0"),
     algorithmVersion: z.string().min(1),
     generatedAt: z.string(),
-    inputDigests: z.record(z.string().regex(/^[0-9a-f]{12}$/)),
+    inputDigests: z.record(z.string(), z.string().regex(/^[0-9a-f]{12}$/)),
     stats: z
       .object({
         totalNodes: z.number().int().min(0),

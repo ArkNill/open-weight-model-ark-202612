@@ -1021,6 +1021,21 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
       "html-external-link",
     );
     expect(scanPublicLeaks("/home/alice/secret")).toContain("local-unix-home");
+    expect(scanPublicLeaks("192.168.1.42")).toContain("rfc1918-lan-ip");
+    expect(scanPublicLeaks("https://drive.google.com/file/d/abc")).toContain("personal-cloud-drive");
+    expect(scanPublicLeaks(["github_pat", "0".repeat(24)].join("_"))).toContain("github-fine-grained-token");
+    expect(scanPublicLeaks(["AIza", "0".repeat(35)].join(""))).toContain("google-api-key");
+    expect(scanPublicLeaks(["sk-proj", "0".repeat(26)].join("-"))).toContain("openai-api-key");
+
+    // Ensure GitHub Actions workflows pin third-party actions to immutable 40-char commit SHAs
+    const wfDir = path.join(APP_ROOT, ".github/workflows");
+    for (const wf of fs.readdirSync(wfDir).filter((f) => f.endsWith(".yml") || f.endsWith(".yaml"))) {
+      const wfTxt = fs.readFileSync(path.join(wfDir, wf), "utf-8");
+      for (const m of wfTxt.matchAll(/uses:\s*([^\s#]+)/g)) {
+        const ref = m[1];
+        expect(ref, `Workflow ${wf} must pin ${ref} to a 40-char commit SHA`).toMatch(/@[0-9a-f]{40}$/);
+      }
+    }
 
     const dataDir = path.join(APP_ROOT, "public/data");
     const walkFiles = (dir: string, re: RegExp): string[] =>
