@@ -46,6 +46,7 @@ jobs:
       - name: Typecheck & Core Regression Tests
         run: |
           pnpm xray:test
+          pnpm ast:test
           python3 -I -B -S pipeline/apply_portal_redirect.py --self-test
           pnpm typecheck
           pnpm test

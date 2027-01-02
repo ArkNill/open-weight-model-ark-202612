@@ -7,6 +7,31 @@ const HttpsUrlSchema = z.string().refine((u) => /^https:\/\/[^\s]+$/i.test(u), {
   message: "Must be an https:// URL",
 });
 
+export const CodeMetaSchema = z
+  .object({
+    provenance: z.enum(["custom_auto_map", "upstream_transformers"]),
+    fileName: z.string().min(1),
+    commitSha: z.string().min(4),
+    sourceUrl: HttpsUrlSchema,
+    components: z.number().int().min(1),
+  })
+  .strict();
+
+export const CodeAstEvidenceSchema = z
+  .object({
+    codeBasis: z.enum(["custom_vs_custom", "custom_vs_upstream", "upstream_vs_upstream"]),
+    astSubtreeScore: z.number().min(0).max(1),
+    winnowingScore: z.number().min(0).max(1),
+    residualNovelScore: z.number().min(0).max(1),
+    commonAncestor: z.string().nullable(),
+    ancestorExplainedRatio: z.number().min(0).max(1),
+    matchedRoles: z.array(z.string()),
+    divergedRoles: z.array(z.string()),
+    aCode: z.string().min(1),
+    bCode: z.string().min(1),
+  })
+  .strict();
+
 export const StructureNodeSchema = z
   .object({
     id: z.string().min(1),
@@ -23,6 +48,7 @@ export const StructureNodeSchema = z
     exactEligible: z.boolean(),
     excludedReason: z.string().nullable(),
     mixers: z.array(z.string()),
+    codeMeta: CodeMetaSchema.nullable().optional(),
   })
   .strict();
 
@@ -57,7 +83,7 @@ export const MeasuredSimilarityEdgeSchema = z
     bId: z.string().min(1),
     aSlug: z.string().regex(/^[a-z0-9][a-z0-9._-]*$/),
     bSlug: z.string().regex(/^[a-z0-9][a-z0-9._-]*$/),
-    scope: z.enum(["exact_shape", "topology_dist"]),
+    scope: z.enum(["exact_shape", "topology_dist", "code_ast"]),
     score: z.number().min(0).max(1),
     observedCoverage: z
       .object({
@@ -69,6 +95,7 @@ export const MeasuredSimilarityEdgeSchema = z
       .strict(),
     sharedSummary: z.string().min(1),
     differences: z.array(z.string()),
+    codeEvidence: CodeAstEvidenceSchema.optional(),
   })
   .strict()
   .refine((e) => e.aId < e.bId, { message: "Measured similarity edge must be undirected canonical (aId < bId)" })
@@ -77,7 +104,10 @@ export const MeasuredSimilarityEdgeSchema = z
       e.scope !== "exact_shape" ||
       (e.observedCoverage.aCoverage === "all_shards" && e.observedCoverage.bCoverage === "all_shards"),
     { message: "exact_shape scope strictly excludes propagated representative_shards models" },
-  );
+  )
+  .refine((e) => (e.scope === "code_ast") === Boolean(e.codeEvidence), {
+    message: "codeEvidence is required on code_ast edges and forbidden on non-code_ast edges",
+  });
 
 export const StructureNeighborsSchema = z
   .object({
@@ -91,6 +121,8 @@ export const StructureNeighborsSchema = z
         exactEligibleNodes: z.number().int().min(0),
         exactPairs: z.number().int().min(0),
         topologyPairs: z.number().int().min(0),
+        codeAnalyzedNodes: z.number().int().min(0),
+        codeAstPairs: z.number().int().min(0),
         verifiedLineageEdges: z.number().int().min(0),
       })
       .strict(),
@@ -99,6 +131,9 @@ export const StructureNeighborsSchema = z
     measuredSimilarity: z.array(MeasuredSimilarityEdgeSchema),
   })
   .strict();
+
+export type CodeMeta = z.infer<typeof CodeMetaSchema>;
+export type CodeAstEvidence = z.infer<typeof CodeAstEvidenceSchema>;
 
 export type StructureNodeMeta = z.infer<typeof StructureNodeSchema>;
 export type VerifiedLineageEdge = z.infer<typeof VerifiedLineageEdgeSchema>;
@@ -128,6 +163,7 @@ export function loadStructureNeighbors(baseUrl?: string): Promise<StructureNeigh
 export interface GraphLayerToggles {
   showVerifiedLineage: boolean;
   showExactShape: boolean;
+  showCodeAst?: boolean;
   showTopologyDist: boolean;
   showMechLiterature: boolean;
 }
@@ -136,6 +172,7 @@ export type ExploreNodeKind = "seed" | "model" | "mechanism" | "paper";
 export type ExploreEdgeKind =
   | "verified_lineage"
   | "exact_shape"
+  | "code_ast"
   | "topology_dist"
   | "uses_mechanism"
   | "related_reading";
@@ -170,6 +207,7 @@ export interface ExploreEdge {
   sharedSummary?: string;
   differences?: string[];
   observedCoverage?: MeasuredSimilarityEdge["observedCoverage"];
+  codeEvidence?: CodeAstEvidence;
 }
 
 export interface ExploreSubgraph {
@@ -324,16 +362,23 @@ export function buildExploreSubgraph(opts: {
       }
     }
 
-    // 2. Measured Structural Similarity (undirected, exact_shape and/or topology_dist)
-    if ((toggles.showExactShape || toggles.showTopologyDist) && neighborsDoc) {
+    // 2. Measured Structural Similarity (undirected: exact_shape, code_ast, and/or topology_dist)
+    const wantCodeAst = Boolean(toggles.showCodeAst);
+    if ((toggles.showExactShape || wantCodeAst || toggles.showTopologyDist) && neighborsDoc) {
+      const scopeOrder: Record<MeasuredSimilarityEdge["scope"], number> = {
+        exact_shape: 0,
+        code_ast: 1,
+        topology_dist: 2,
+      };
       const relevant = neighborsDoc.measuredSimilarity.filter(
         (e) =>
           (e.aId === targetRow.id || e.bId === targetRow.id) &&
           ((e.scope === "exact_shape" && toggles.showExactShape) ||
+            (e.scope === "code_ast" && wantCodeAst) ||
             (e.scope === "topology_dist" && toggles.showTopologyDist)),
       );
       relevant.sort((x, y) => {
-        if (x.scope !== y.scope) return x.scope === "exact_shape" ? -1 : 1;
+        if (x.scope !== y.scope) return scopeOrder[x.scope] - scopeOrder[y.scope];
         return y.score - x.score;
       });
       for (const e of relevant) {
@@ -351,6 +396,7 @@ export function buildExploreSubgraph(opts: {
           sharedSummary: e.sharedSummary,
           differences: e.differences,
           observedCoverage: e.observedCoverage,
+          codeEvidence: e.codeEvidence,
         });
       }
     }
@@ -556,7 +602,7 @@ export function buildGraphExportSnapshot(subgraph: ExploreSubgraph): Record<stri
     exportKind: "open_weight_model_ark_structure_graph_snapshot",
     seedSlug: subgraph.seedSlug,
     notice:
-      "verifiedLineage contains ONLY curated directed official declarations; measuredSimilarity contains undirected static shape/topology distances and MUST NOT be interpreted as proven derivation.",
+      "verifiedLineage contains ONLY curated directed official declarations; measuredSimilarity contains undirected static tensor-shape, modeling_*.py AST, and topology distances and MUST NOT be interpreted as proven derivation.",
     nodes: subgraph.nodes.map((n) => ({
       key: n.key,
       kind: n.kind,
@@ -577,7 +623,7 @@ export function buildGraphExportSnapshot(subgraph: ExploreSubgraph): Record<stri
         evidenceBasis: e.evidenceBasis,
       })),
     measuredSimilarity: subgraph.edges
-      .filter((e) => e.kind === "exact_shape" || e.kind === "topology_dist")
+      .filter((e) => e.kind === "exact_shape" || e.kind === "code_ast" || e.kind === "topology_dist")
       .map((e) => ({
         scope: e.kind,
         undirectedEndpoints: [e.from, e.to],
@@ -585,6 +631,7 @@ export function buildGraphExportSnapshot(subgraph: ExploreSubgraph): Record<stri
         observedCoverage: e.observedCoverage,
         sharedSummary: e.sharedSummary,
         differences: e.differences || [],
+        ...(e.codeEvidence ? { codeEvidence: e.codeEvidence } : {}),
       })),
     mechanismAndLiterature: subgraph.edges
       .filter((e) => e.kind === "uses_mechanism" || e.kind === "related_reading")

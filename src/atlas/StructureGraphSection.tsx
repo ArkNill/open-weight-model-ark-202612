@@ -41,9 +41,16 @@ const FEATURED_SEED_HUBS: ReadonlyArray<{ slug: string; labelKo: string; labelEn
 const EDGE_LABELS: Record<string, { ko: string; en: string }> = {
   verified_lineage: { ko: "출처 확인 계보 (유향)", en: "Verified Lineage (Directed)" },
   exact_shape: { ko: "Exact 차원비 유사 (무방향)", en: "Exact Shape Similarity (Undirected)" },
+  code_ast: { ko: "코드 AST 유사 (무방향)", en: "Code AST Similarity (Undirected)" },
   topology_dist: { ko: "구조 분포 유사 (무방향)", en: "Topology Similarity (Undirected)" },
   uses_mechanism: { ko: "기법 적용", en: "Uses Mechanism" },
   related_reading: { ko: "관련 문헌", en: "Related Reading" },
+};
+
+const CODE_BASIS_LABELS: Record<string, { ko: string; en: string }> = {
+  custom_vs_custom: { ko: "커스텀 코드 ↔ 커스텀 코드", en: "Custom Repo ↔ Custom Repo" },
+  custom_vs_upstream: { ko: "커스텀 코드 ↔ Transformers 표준", en: "Custom Repo ↔ Transformers Upstream" },
+  upstream_vs_upstream: { ko: "Transformers 교차 구현", en: "Transformers Cross-Implementation" },
 };
 
 const RELATION_LABELS: Record<string, { ko: string; en: string }> = {
@@ -84,6 +91,7 @@ export const StructureGraphSection: React.FC<Props> = ({
   const [toggles, setToggles] = useState<GraphLayerToggles>({
     showVerifiedLineage: true,
     showExactShape: true,
+    showCodeAst: true,
     showTopologyDist: true,
     showMechLiterature: true,
   });
@@ -165,17 +173,20 @@ export const StructureGraphSection: React.FC<Props> = ({
   const edgeCountsByToggle = useMemo(() => {
     let lineage = 0;
     let exact = 0;
+    let codeAst = 0;
     let topology = 0;
     let mechLit = 0;
     for (const e of subgraph.edges) {
       if (e.kind === "verified_lineage") lineage += 1;
       else if (e.kind === "exact_shape") exact += 1;
+      else if (e.kind === "code_ast") codeAst += 1;
       else if (e.kind === "topology_dist") topology += 1;
       else mechLit += 1;
     }
     return {
       showVerifiedLineage: lineage,
       showExactShape: exact,
+      showCodeAst: codeAst,
       showTopologyDist: topology,
       showMechLiterature: mechLit,
     };
@@ -270,6 +281,9 @@ export const StructureGraphSection: React.FC<Props> = ({
     if (e.kind === "exact_shape") {
       return { color: "#2563eb", dash: "6 4", width: isSelected ? 2.8 : 2 };
     }
+    if (e.kind === "code_ast") {
+      return { color: "#0891b2", dash: "4 3", width: isSelected ? 2.6 : 1.8 };
+    }
     if (e.kind === "topology_dist") {
       return { color: "#ea580c", dash: "3 4", width: isSelected ? 2.4 : 1.5 };
     }
@@ -295,8 +309,8 @@ export const StructureGraphSection: React.FC<Props> = ({
             </h2>
             <p className="mt-1 text-xs text-[var(--muted)]">
               {isEn
-                ? "Strictly separates Verified Lineage (solid directed arrows from official primary sources) from Measured Structural Similarity (dashed undirected edges from offline static tensor-shape/topology analysis; never auto-promoted)."
-                : "공식 1차 출처로 확인된 출처 확인 계보(유향 실선)와 오프라인 정적 텐서·토폴로지 실측 유사도(무방향 점선 · 자동 승격 없음)를 스키마·화면·내보내기에서 엄격 분리합니다."}
+                ? "Strictly separates Verified Lineage (solid directed arrows from official primary sources) from Measured Structural Similarity (dashed undirected edges from offline static tensor-shape, modeling_*.py AST, and topology analysis; never auto-promoted)."
+                : "공식 1차 출처로 확인된 출처 확인 계보(유향 실선)와 오프라인 정적 텐서·modeling_*.py AST·토폴로지 실측 유사도(무방향 점선 · 자동 승격 없음)를 스키마·화면·내보내기에서 엄격 분리합니다."}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
@@ -436,15 +450,21 @@ export const StructureGraphSection: React.FC<Props> = ({
                 dot: "#2563eb",
               },
               {
+                key: "showCodeAst",
+                labelKo: "2단 코드 AST (modeling_*.py · 점선)",
+                labelEn: "L2 Code AST (modeling_*.py · dashed)",
+                dot: "#0891b2",
+              },
+              {
                 key: "showTopologyDist",
-                labelKo: "2단 구조 분포 (Mixer/Config · 점선)",
-                labelEn: "L2 Topology Dist (Mixer/Config · dashed)",
+                labelKo: "3단 구조 분포 (Mixer/Config · 점선)",
+                labelEn: "L3 Topology Dist (Mixer/Config · dashed)",
                 dot: "#ea580c",
               },
               {
                 key: "showMechLiterature",
-                labelKo: "3단 기법·문헌 (행별 1→2-hop)",
-                labelEn: "L3 Mechanisms & Papers (1→2-hop)",
+                labelKo: "4단 기법·문헌 (행별 1→2-hop)",
+                labelEn: "L4 Mechanisms & Papers (1→2-hop)",
                 dot: "#7c3aed",
               },
             ] as const
@@ -727,9 +747,11 @@ export const StructureGraphSection: React.FC<Props> = ({
                                   ? "bg-emerald-500/15 text-emerald-500"
                                   : e.kind === "exact_shape"
                                     ? "bg-blue-500/15 text-blue-500"
-                                    : e.kind === "topology_dist"
-                                      ? "bg-orange-500/15 text-orange-500"
-                                      : "bg-violet-500/15 text-violet-500"
+                                    : e.kind === "code_ast"
+                                      ? "bg-cyan-500/15 text-cyan-500"
+                                      : e.kind === "topology_dist"
+                                        ? "bg-orange-500/15 text-orange-500"
+                                        : "bg-violet-500/15 text-violet-500"
                               }`}
                             >
                               {isEn ? kindInfo.en : kindInfo.ko}
@@ -820,6 +842,51 @@ export const StructureGraphSection: React.FC<Props> = ({
                 )}
               </div>
 
+              {selectedEdge.codeEvidence && (
+                <div className="rounded-xl border border-cyan-500/30 bg-cyan-500/10 p-2.5 text-2xs space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <span className="font-bold text-cyan-500">
+                      {isEn ? "Static AST Analysis (Tier 2)" : "정적 코드 AST 분석 (Tier 2)"}
+                    </span>
+                    <span className="rounded bg-[var(--surface)] px-1.5 py-0.5 font-semibold text-3xs text-[var(--text)]">
+                      {isEn
+                        ? CODE_BASIS_LABELS[selectedEdge.codeEvidence.codeBasis]?.en || selectedEdge.codeEvidence.codeBasis
+                        : CODE_BASIS_LABELS[selectedEdge.codeEvidence.codeBasis]?.ko || selectedEdge.codeEvidence.codeBasis}
+                    </span>
+                  </div>
+                  <div className="font-mono text-[var(--text)]">
+                    AST: {selectedEdge.codeEvidence.astSubtreeScore.toFixed(2)} · Winnow:{" "}
+                    {selectedEdge.codeEvidence.winnowingScore.toFixed(2)} · Residual:{" "}
+                    {selectedEdge.codeEvidence.residualNovelScore.toFixed(2)}
+                  </div>
+                  {selectedEdge.codeEvidence.commonAncestor && (
+                    <div className="rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2 py-1 text-3xs text-[var(--muted)]">
+                      {isEn
+                        ? `3-way boilerplate control: ${selectedEdge.codeEvidence.commonAncestor} explains ${Math.round(selectedEdge.codeEvidence.ancestorExplainedRatio * 100)}% of shared subtrees.`
+                        : `3-way 공통 템플릿 감산: ${selectedEdge.codeEvidence.commonAncestor}가 공유 서브트리의 ${Math.round(selectedEdge.codeEvidence.ancestorExplainedRatio * 100)}%를 설명합니다.`}
+                    </div>
+                  )}
+                  <div className="text-3xs text-[var(--muted)]">
+                    <div>
+                      {isEn ? "Matched roles:" : "일치 역할:"}{" "}
+                      <span className="font-mono text-[var(--text)]">
+                        {selectedEdge.codeEvidence.matchedRoles.join(", ") || "-"}
+                      </span>
+                    </div>
+                    {selectedEdge.codeEvidence.divergedRoles.length > 0 && (
+                      <div>
+                        {isEn ? "Diverged roles:" : "상이 역할:"}{" "}
+                        <span className="font-mono text-[var(--text)]">
+                          {selectedEdge.codeEvidence.divergedRoles.join(", ")}
+                        </span>
+                      </div>
+                    )}
+                    <div className="mt-1 truncate font-mono">A: {selectedEdge.codeEvidence.aCode}</div>
+                    <div className="truncate font-mono">B: {selectedEdge.codeEvidence.bCode}</div>
+                  </div>
+                </div>
+              )}
+
               {selectedEdge.observedCoverage && (
                 <div className="rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-2.5 text-2xs">
                   <div className="font-bold text-[var(--text)]">
@@ -901,6 +968,22 @@ export const StructureGraphSection: React.FC<Props> = ({
                     {selectedNode.xrayMeta.isMoe ? "MoE" : "Dense"}
                   </div>
                   <div>mixers: {selectedNode.xrayMeta.mixers.join(", ") || "-"}</div>
+                  {selectedNode.xrayMeta.codeMeta && (
+                    <div className="pt-1 border-t border-[var(--border)] space-y-0.5">
+                      <div>
+                        code: {selectedNode.xrayMeta.codeMeta.provenance === "custom_auto_map" ? "custom" : "transformers"} ·{" "}
+                        {selectedNode.xrayMeta.codeMeta.components} comp
+                      </div>
+                      <a
+                        href={selectedNode.xrayMeta.codeMeta.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-block font-sans font-semibold text-[var(--accent)] underline break-all"
+                      >
+                        {selectedNode.xrayMeta.codeMeta.fileName}@{selectedNode.xrayMeta.codeMeta.commitSha} ↗
+                      </a>
+                    </div>
+                  )}
                 </div>
               )}
 

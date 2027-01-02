@@ -4703,19 +4703,37 @@ describe("Open-Weight Architecture & Papers Atlas (/atlas/)", () => {
     expect(sg.nodes.length).toBeGreaterThanOrEqual(129);
     expect(sg.stats.verifiedLineageEdges).toBe(sg.verifiedLineage.length);
     expect(sg.verifiedLineage.length).toBeGreaterThanOrEqual(10);
-    // Strict boundary: every exact_shape pair uses all_shards only (never propagated representative_shards)
+    expect(sg.stats.codeAnalyzedNodes).toBeGreaterThanOrEqual(100);
+    expect(sg.stats.codeAstPairs).toBeGreaterThanOrEqual(50);
+    expect(sg.measuredSimilarity.filter((e) => e.scope === "code_ast").length).toBe(sg.stats.codeAstPairs);
+    // Strict boundary: every exact_shape pair uses all_shards only; every code_ast pair has codeEvidence and remains undirected
     for (const e of sg.measuredSimilarity) {
       expect(e.aId < e.bId).toBe(true);
       if (e.scope === "exact_shape") {
         expect(e.observedCoverage.aCoverage).toBe("all_shards");
         expect(e.observedCoverage.bCoverage).toBe("all_shards");
+        expect(e.codeEvidence).toBeUndefined();
+      } else if (e.scope === "code_ast") {
+        expect(e.codeEvidence).toBeDefined();
+        expect(e.codeEvidence!.residualNovelScore).toBeLessThanOrEqual(1);
+      } else {
+        expect(e.codeEvidence).toBeUndefined();
       }
     }
-    // Reject tampering: directed field injected into measuredSimilarity must fail Zod strict parse
+    // Reject tampering: directed field injected into measuredSimilarity or code_ast missing codeEvidence must fail Zod strict parse
     expect(
       StructureNeighborsSchema.safeParse({
         ...rawGraph,
         measuredSimilarity: [{ ...rawGraph.measuredSimilarity[0], parentId: "1_160" }],
+      }).success,
+    ).toBe(false);
+    const firstAstEdge = rawGraph.measuredSimilarity.find((e: { scope: string }) => e.scope === "code_ast");
+    expect(firstAstEdge).toBeDefined();
+    const { codeEvidence: _omit, ...tamperedAstEdge } = firstAstEdge;
+    expect(
+      StructureNeighborsSchema.safeParse({
+        ...rawGraph,
+        measuredSimilarity: [tamperedAstEdge],
       }).success,
     ).toBe(false);
 
@@ -4733,6 +4751,7 @@ describe("Open-Weight Architecture & Papers Atlas (/atlas/)", () => {
       toggles: {
         showVerifiedLineage: true,
         showExactShape: true,
+        showCodeAst: true,
         showTopologyDist: true,
         showMechLiterature: true,
       },
@@ -4743,6 +4762,23 @@ describe("Open-Weight Architecture & Papers Atlas (/atlas/)", () => {
     expect(sub1.edges.length).toBeLessThanOrEqual(80);
     expect(sub1.edges.some((e) => e.kind === "exact_shape")).toBe(true);
     expect(sub1.edges.some((e) => e.kind === "verified_lineage" && e.directed)).toBe(true);
+
+    const subAst = buildExploreSubgraph({
+      seedSlug: "qwen4-35b-a3b",
+      neighborsDoc: sg,
+      atlas,
+      indexes: idx,
+      allRows,
+      toggles: {
+        showVerifiedLineage: false,
+        showExactShape: false,
+        showCodeAst: true,
+        showTopologyDist: false,
+        showMechLiterature: false,
+      },
+      locale: "en",
+    });
+    expect(subAst.edges.some((e) => e.kind === "code_ast" && !e.directed && Boolean(e.codeEvidence))).toBe(true);
 
     const lay = computeExploreGraphLayout(sub1);
     expect(lay.nodes.length).toBe(sub1.nodes.length);

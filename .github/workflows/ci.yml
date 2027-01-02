@@ -45,6 +45,7 @@ jobs:
       - name: Typecheck & Core Regression Tests
         run: |
           pnpm xray:test
+          pnpm ast:test
           pnpm typecheck
           pnpm test
 

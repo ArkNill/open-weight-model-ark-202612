@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://arknill.com/ark/schemas/structure-neighbors.schema.json",
   "title": "Open-Weight Model Ark — Structure Similarity & Verified Lineage Graph (v1)",
-  "description": "Strict separation between curated directed Verified Lineage (official primary sources only) and undirected Measured Structural Similarity (offline static tensor-shape/topology analysis).",
+  "description": "Strict separation between curated directed Verified Lineage (official primary sources only) and undirected Measured Structural Similarity (offline static tensor-shape, modeling_*.py AST, and topology analysis).",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "algorithmVersion", "generatedAt", "inputDigests", "stats", "nodes", "verifiedLineage", "measuredSimilarity"],
@@ -17,12 +17,14 @@
     "stats": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["totalNodes", "exactEligibleNodes", "exactPairs", "topologyPairs", "verifiedLineageEdges"],
+      "required": ["totalNodes", "exactEligibleNodes", "exactPairs", "topologyPairs", "codeAnalyzedNodes", "codeAstPairs", "verifiedLineageEdges"],
       "properties": {
         "totalNodes": { "type": "integer", "minimum": 0 },
         "exactEligibleNodes": { "type": "integer", "minimum": 0 },
         "exactPairs": { "type": "integer", "minimum": 0 },
         "topologyPairs": { "type": "integer", "minimum": 0 },
+        "codeAnalyzedNodes": { "type": "integer", "minimum": 0 },
+        "codeAstPairs": { "type": "integer", "minimum": 0 },
         "verifiedLineageEdges": { "type": "integer", "minimum": 0 }
       }
     },
@@ -46,7 +48,19 @@
           "directPct": { "type": "number", "minimum": 0, "maximum": 100 },
           "exactEligible": { "type": "boolean" },
           "excludedReason": { "type": ["string", "null"] },
-          "mixers": { "type": "array", "items": { "type": "string" } }
+          "mixers": { "type": "array", "items": { "type": "string" } },
+          "codeMeta": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["provenance", "fileName", "commitSha", "sourceUrl", "components"],
+            "properties": {
+              "provenance": { "type": "string", "enum": ["custom_auto_map", "upstream_transformers"] },
+              "fileName": { "type": "string", "minLength": 1 },
+              "commitSha": { "type": "string", "minLength": 4 },
+              "sourceUrl": { "type": "string", "pattern": "^https://" },
+              "components": { "type": "integer", "minimum": 1 }
+            }
+          }
         }
       }
     },
@@ -96,7 +110,7 @@
           "bId": { "type": "string", "minLength": 1 },
           "aSlug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
           "bSlug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
-          "scope": { "type": "string", "enum": ["exact_shape", "topology_dist"] },
+          "scope": { "type": "string", "enum": ["exact_shape", "topology_dist", "code_ast"] },
           "score": { "type": "number", "minimum": 0, "maximum": 1 },
           "observedCoverage": {
             "type": "object",
@@ -113,6 +127,34 @@
           "differences": {
             "type": "array",
             "items": { "type": "string" }
+          },
+          "codeEvidence": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "codeBasis",
+              "astSubtreeScore",
+              "winnowingScore",
+              "residualNovelScore",
+              "commonAncestor",
+              "ancestorExplainedRatio",
+              "matchedRoles",
+              "divergedRoles",
+              "aCode",
+              "bCode"
+            ],
+            "properties": {
+              "codeBasis": { "type": "string", "enum": ["custom_vs_custom", "custom_vs_upstream", "upstream_vs_upstream"] },
+              "astSubtreeScore": { "type": "number", "minimum": 0, "maximum": 1 },
+              "winnowingScore": { "type": "number", "minimum": 0, "maximum": 1 },
+              "residualNovelScore": { "type": "number", "minimum": 0, "maximum": 1 },
+              "commonAncestor": { "type": ["string", "null"] },
+              "ancestorExplainedRatio": { "type": "number", "minimum": 0, "maximum": 1 },
+              "matchedRoles": { "type": "array", "items": { "type": "string" } },
+              "divergedRoles": { "type": "array", "items": { "type": "string" } },
+              "aCode": { "type": "string", "minLength": 1 },
+              "bCode": { "type": "string", "minLength": 1 }
+            }
           }
         }
       }

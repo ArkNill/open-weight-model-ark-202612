@@ -5,13 +5,16 @@ Strictly separates:
   1. verifiedLineage (directed edges): curated ONLY from verified official primary sources
      (never auto-promoted from similarity scores).
   2. measuredSimilarity (undirected edges): deterministic offline analysis of public static
-     X-Ray detail JSONs, split into:
+     X-Ray detail JSONs and source-free static AST metrics, split into:
      - exact_shape: unscaled weight dimension-ratio 3-layer multiset Jaccard on all_shards main models only
        (propagated representative_shards models are strictly excluded from exact_shape).
+     - code_ast: Tier 2 static Python AST subtree + Winnowing + 3-way boilerplate-adjusted similarity
+       over modeling_*.py files (from pipeline/ast-code-metrics.json; zero third-party code redistributed).
      - topology_dist: normalized mixer/FFN/config structural distribution cosine similarity with explicit
        observed coverage disclosures.
 
-Zero network calls, zero HF cache dependency (uses public/data/* only), 100% reproducible in CI.
+Zero network calls, zero HF cache dependency (uses public/data/* and pipeline/ast-code-metrics.json only),
+100% reproducible in CI.
 """
 from __future__ import annotations
 
@@ -28,8 +31,9 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parent.parent
 OUT_DATA = REPO_ROOT / "public" / "data"
 OUT_PATH = OUT_DATA / "structure-neighbors.v1.json"
+AST_METRICS_PATH = REPO_ROOT / "pipeline" / "ast-code-metrics.json"
 
-ALGORITHM_VERSION = "1.0.0"
+ALGORITHM_VERSION = "2.0.0"
 MAX_GZIP_BYTES = 50 * 1024
 TOP_K_PER_SCOPE = 5
 EXACT_MIN_SCORE = 0.05
@@ -619,6 +623,10 @@ def build_structure_neighbors_doc() -> dict[str, Any]:
 
     cat = json.loads(cat_path.read_text(encoding="utf-8"))
     xidx = json.loads(xidx_path.read_text(encoding="utf-8"))
+    ast_doc: dict[str, Any] = (
+        json.loads(AST_METRICS_PATH.read_text(encoding="utf-8")) if AST_METRICS_PATH.is_file() else {}
+    )
+    ast_models: dict[str, dict[str, Any]] = ast_doc.get("models") or {}
     cat_by_id: dict[str, dict[str, Any]] = {
         r["id"]: r for sh in cat.get("sheets") or [] for r in sh.get("rows") or []
     }
@@ -657,6 +665,18 @@ def build_structure_neighbors_doc() -> dict[str, Any]:
             excl = "no_backbone_layers"
 
         exact_ok = excl is None
+        am = ast_models.get(m["id"])
+        code_meta = (
+            {
+                "provenance": str(am["provenance"]),
+                "fileName": str(am["fileName"]),
+                "commitSha": str(am["commitSha"]),
+                "sourceUrl": str(am["sourceUrl"]),
+                "components": int(am["components"]),
+            }
+            if isinstance(am, dict)
+            else None
+        )
         nodes.append(
             {
                 "id": m["id"],
@@ -673,6 +693,7 @@ def build_structure_neighbors_doc() -> dict[str, Any]:
                 "exactEligible": exact_ok,
                 "excludedReason": excl,
                 "mixers": list(m.get("mixerKinds") or []),
+                "codeMeta": code_meta,
             }
         )
         if exact_ok:
@@ -750,6 +771,77 @@ def build_structure_neighbors_doc() -> dict[str, Any]:
                 }
             )
 
+    # Layer 2.5 (Tier 2): static modeling_*.py AST similarity (undirected, source-free metrics)
+    code_ast_count = 0
+    basis_labels = {
+        "custom_vs_custom": "custom vs custom",
+        "custom_vs_upstream": "custom vs transformers",
+        "upstream_vs_upstream": "transformers cross-impl",
+    }
+    for apair in ast_doc.get("pairs") or []:
+        id_a = str(apair.get("aId") or "")
+        id_b = str(apair.get("bId") or "")
+        if not id_a or not id_b or id_a == id_b:
+            continue
+        if id_a > id_b:
+            id_a, id_b = id_b, id_a
+        na = node_by_id.get(id_a)
+        nb = node_by_id.get(id_b)
+        da = details.get(id_a)
+        db = details.get(id_b)
+        if not na or not nb or not da or not db:
+            continue
+        if na["headerCoverage"] not in ("all_shards", "representative_shards") or nb["headerCoverage"] not in ("all_shards", "representative_shards"):
+            continue
+        matched_roles = list(apair.get("matchedRoles") or [])
+        diverged_roles = list(apair.get("divergedRoles") or [])
+        basis = str(apair.get("codeBasis") or "upstream_vs_upstream")
+        anc = apair.get("commonAncestor")
+        anc_ratio = float(apair.get("ancestorExplainedRatio") or 0.0)
+        roles_str = ", ".join(matched_roles) if matched_roles else "structural"
+        summary = f"modeling_*.py AST ({roles_str}; {basis_labels.get(basis, basis)})"
+        code_diffs: list[str] = []
+        if diverged_roles:
+            code_diffs.append(f"AST diverges: {', '.join(diverged_roles)}")
+        if anc and anc_ratio >= 0.15:
+            code_diffs.append(f"3-way template: {anc} ({int(round(anc_ratio * 100))}%)")
+        for d in _describe_differences(da, db):
+            if len(code_diffs) >= 5:
+                break
+            code_diffs.append(d)
+        measured_edges.append(
+            {
+                "edgeKind": "measured_similarity",
+                "aId": id_a,
+                "bId": id_b,
+                "aSlug": na["slug"],
+                "bSlug": nb["slug"],
+                "scope": "code_ast",
+                "score": float(apair["score"]),
+                "observedCoverage": {
+                    "aCoverage": na["headerCoverage"],
+                    "bCoverage": nb["headerCoverage"],
+                    "aDirectPct": na["directPct"],
+                    "bDirectPct": nb["directPct"],
+                },
+                "sharedSummary": summary,
+                "differences": code_diffs[:5],
+                "codeEvidence": {
+                    "codeBasis": basis,
+                    "astSubtreeScore": float(apair["astSubtreeScore"]),
+                    "winnowingScore": float(apair["winnowingScore"]),
+                    "residualNovelScore": float(apair["residualNovelScore"]),
+                    "commonAncestor": str(anc) if anc else None,
+                    "ancestorExplainedRatio": anc_ratio,
+                    "matchedRoles": matched_roles,
+                    "divergedRoles": diverged_roles,
+                    "aCode": str(apair["aCode"]),
+                    "bCode": str(apair["bCode"]),
+                },
+            }
+        )
+        code_ast_count += 1
+
     # Curated Verified Lineage (strictly official declarations; validated against live catalog IDs)
     verified_edges: list[dict[str, Any]] = []
     for raw_e in VERIFIED_LINEAGE_CURATED:
@@ -775,20 +867,27 @@ def build_structure_neighbors_doc() -> dict[str, Any]:
             }
         )
 
+    input_digests: dict[str, str] = {
+        "catalog.json": _sha12(cat_path),
+        "arch-atlas.json": _sha12(atlas_path),
+        "xray-index.json": _sha12(xidx_path),
+    }
+    if AST_METRICS_PATH.is_file():
+        input_digests["ast-code-metrics.json"] = _sha12(AST_METRICS_PATH)
+
+    code_analyzed_nodes = sum(1 for n in nodes if n.get("codeMeta") is not None)
     return {
         "schemaVersion": "1.0.0",
         "algorithmVersion": ALGORITHM_VERSION,
         "generatedAt": str(cat.get("generatedAt") or ""),
-        "inputDigests": {
-            "catalog.json": _sha12(cat_path),
-            "arch-atlas.json": _sha12(atlas_path),
-            "xray-index.json": _sha12(xidx_path),
-        },
+        "inputDigests": input_digests,
         "stats": {
             "totalNodes": len(nodes),
             "exactEligibleNodes": len(exact_ids),
             "exactPairs": len(exact_pairs),
             "topologyPairs": len(topo_pairs),
+            "codeAnalyzedNodes": code_analyzed_nodes,
+            "codeAstPairs": code_ast_count,
             "verifiedLineageEdges": len(verified_edges),
         },
         "nodes": nodes,
@@ -817,6 +916,10 @@ def validate_structure_neighbors(doc: dict[str, Any], catalog_by_id: dict[str, d
             continue
         if nid in node_by_id:
             errors.append(f"structure-neighbors: duplicate node id {nid!r}")
+        cm = n.get("codeMeta")
+        if cm is not None:
+            if not isinstance(cm, dict) or not str(cm.get("sourceUrl") or "").startswith("https://"):
+                errors.append(f"structure-neighbors: invalid codeMeta on node {nid!r}")
         node_by_id[nid] = n
 
     # Check Verified Lineage: directed, valid IDs, https sourceUrl, no self-loops, DAG (acyclic)
@@ -875,6 +978,19 @@ def validate_structure_neighbors(doc: dict[str, Any], catalog_by_id: dict[str, d
             cov = e.get("observedCoverage") or {}
             if cov.get("aCoverage") != "all_shards" or cov.get("bCoverage") != "all_shards":
                 errors.append(f"structure-neighbors: exact_shape edge includes non-all_shards model ({aid}, {bid})")
+        if scope == "code_ast":
+            ce = e.get("codeEvidence")
+            if not isinstance(ce, dict):
+                errors.append(f"structure-neighbors: code_ast edge missing codeEvidence ({aid}, {bid})")
+            else:
+                if ce.get("codeBasis") not in ("custom_vs_custom", "custom_vs_upstream", "upstream_vs_upstream"):
+                    errors.append(f"structure-neighbors: invalid codeBasis on ({aid}, {bid})")
+                for sc_k in ("astSubtreeScore", "winnowingScore", "residualNovelScore", "ancestorExplainedRatio"):
+                    sv = ce.get(sc_k)
+                    if not isinstance(sv, (int, float)) or not (0.0 <= float(sv) <= 1.0):
+                        errors.append(f"structure-neighbors: invalid {sc_k} on ({aid}, {bid})")
+        elif "codeEvidence" in e:
+            errors.append(f"structure-neighbors: unexpected codeEvidence on non-code_ast edge ({aid}, {bid})")
         mkey = (aid, bid, scope)
         if mkey in seen_m:
             errors.append(f"structure-neighbors: duplicate measuredSimilarity pair {mkey}")
@@ -892,8 +1008,9 @@ def build_and_write(out_path: Path = OUT_PATH) -> dict[str, Any]:
     out_path.write_bytes(raw)
     print(
         f"STRUCTURE GRAPH OK: {doc['stats']['totalNodes']} nodes "
-        f"(exactEligible={doc['stats']['exactEligibleNodes']}) · "
-        f"exact={doc['stats']['exactPairs']} · topology={doc['stats']['topologyPairs']} · "
+        f"(exactEligible={doc['stats']['exactEligibleNodes']}, codeAnalyzed={doc['stats']['codeAnalyzedNodes']}) · "
+        f"exact={doc['stats']['exactPairs']} · codeAst={doc['stats']['codeAstPairs']} · "
+        f"topology={doc['stats']['topologyPairs']} · "
         f"verifiedLineage={doc['stats']['verifiedLineageEdges']} · "
         f"raw={len(raw):,} B · gzip={gz_len:,} B (<= {MAX_GZIP_BYTES:,} B)"
     )
