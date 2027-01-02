@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://arknill.github.io/open-weight-model-ark-202612/schemas/structure-neighbors.schema.json",
+  "$id": "https://arknill.com/ark/schemas/structure-neighbors.schema.json",
   "title": "Open-Weight Model Ark — Structure Similarity & Verified Lineage Graph (v1)",
   "description": "Strict separation between curated directed Verified Lineage (official primary sources only) and undirected Measured Structural Similarity (offline static tensor-shape/topology analysis).",
   "type": "object",

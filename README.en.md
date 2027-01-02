@@ -8,10 +8,11 @@
 
 ## 🚀 Human Quick Start
 
-- **🌐 Live Web Viewer (English UI)**: [https://arknill.github.io/open-weight-model-ark-202612/?lang=en](https://arknill.github.io/open-weight-model-ark-202612/?lang=en)
-- **📐 Open-Weight Architecture & Papers Atlas (`/atlas/` · 42 families · 113 papers)**: [English (?lang=en)](https://arknill.github.io/open-weight-model-ark-202612/atlas/?lang=en) · [Korean Default](https://arknill.github.io/open-weight-model-ark-202612/atlas/)
-- **🧬 Model Anatomy X-Ray (`/xray/` · 129 real safetensors layer/expert dissections)**: [English (?lang=en)](https://arknill.github.io/open-weight-model-ark-202612/xray/?lang=en) · [Korean Default](https://arknill.github.io/open-weight-model-ark-202612/xray/)
-- **🇰🇷 Live Web Viewer (Korean Default)**: [https://arknill.github.io/open-weight-model-ark-202612/](https://arknill.github.io/open-weight-model-ark-202612/)
+- **🏛️ ArkNill Unified Portal (Canonical Hub)**: [https://arknill.com/](https://arknill.com/)
+- **🌐 Live Web Viewer (English UI)**: [https://arknill.com/ark/?lang=en](https://arknill.com/ark/?lang=en)
+- **📐 Open-Weight Architecture & Papers Atlas (`/atlas/` · 42 families · 113 papers)**: [English (?lang=en)](https://arknill.com/atlas/?lang=en) · [Korean Default](https://arknill.com/atlas/)
+- **🧬 Model Anatomy X-Ray (`/xray/` · 129 real safetensors layer/expert dissections)**: [English (?lang=en)](https://arknill.com/xray/?lang=en) · [Korean Default](https://arknill.com/xray/)
+- **🇰🇷 Live Web Viewer (Korean Default)**: [https://arknill.com/ark/](https://arknill.com/ark/)
 - **📥 Original Master Spreadsheet**: [OPEN-WEIGHT-MODEL-ARK-20270102.xlsx](./public/OPEN-WEIGHT-MODEL-ARK-20270102.xlsx)
 - **🤝 Community & Contributions**: [CONTRIBUTING.md](./CONTRIBUTING.md) · [CONTRIBUTORS.md](./CONTRIBUTORS.md) · [Open a GitHub Issue](../../issues/new/choose)
 
@@ -43,23 +44,27 @@
 Consume static JSON/JSONL files and JSON Schemas directly with zero browser rendering and filter locally for minimal token overhead.
 *(Automated tools and agents must review [MITNC-1.0](./LICENSE) Section 2 and `robots.txt` before accessing or ingesting data. Upstream model weights and datasets remain subject to their respective provider licenses.)*
 
-### Static Endpoints
+### Static Endpoints (Canonical: `https://arknill.com/ark/`)
 
-| Repository Path | GitHub Pages Public URL | Purpose & Size |
+| Repository Path | Canonical Portal Public URL | Purpose & Size |
 |---|---|---|
-| [`llms.txt`](./llms.txt) | `https://arknill.github.io/open-weight-model-ark-202612/llms.txt` | LLM & agent entry index (scope, endpoints, license notice) |
-| [`public/data/llms-catalog.jsonl`](./public/data/llms-catalog.jsonl) | `https://arknill.github.io/open-weight-model-ark-202612/data/llms-catalog.jsonl` | **526 lines (~180 KB)** line-delimited catalog JSONL for low-token local filtering |
-| [`public/data/catalog.json`](./public/data/catalog.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/catalog.json` | Complete 4-sheet catalog snapshot (notes, architecture refs, inference metadata) |
-| [`public/data/catalog-index.json`](./public/data/catalog-index.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/catalog-index.json` | Lightweight flattened index across all 526 items |
-| [`public/data/taxonomy.json`](./public/data/taxonomy.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/taxonomy.json` | 22 engines (incl. 7 AMD-native) · 9 spec decoders · 10 attention kernels · 42 blueprints · 5 roadmap tracks · 43 Roofline profiles |
-| [`public/data/arch-atlas.json`](./public/data/arch-atlas.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/arch-atlas.json` | Architecture & Papers Atlas (42 family 2D topologies · 24 mechanisms · 113 primary papers & reports) |
-| [`public/data/xray-index.json`](./public/data/xray-index.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/xray-index.json` | Model Anatomy X-Ray index (138 targets · 129 real safetensors dissections + `data/xray/<slug>.json`) |
-| [`public/data/xray-summary.jsonl`](./public/data/xray-summary.jsonl) | `https://arknill.github.io/open-weight-model-ark-202612/data/xray-summary.jsonl` | **129 lines** compact X-Ray summary JSONL for LLM/agent streaming |
-| [`public/data/community-benchmarks.json`](./public/data/community-benchmarks.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/community-benchmarks.json` | 20 pilot community benchmark references (ArcaLive AI Homelab ↗ link-out · corrections/opt-out supported) |
-| [`public/data/manifest.json`](./public/data/manifest.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/manifest.json` | Schema version, snapshot timestamp, summary counts, file byte sizes & SHA-256 digests |
-| [`public/schemas/*.schema.json`](./schemas/catalog.schema.json) | `https://arknill.github.io/open-weight-model-ark-202612/schemas/catalog.schema.json`<br>`https://arknill.github.io/open-weight-model-ark-202612/schemas/taxonomy.schema.json`<br>`https://arknill.github.io/open-weight-model-ark-202612/schemas/arch-atlas.schema.json`<br>`https://arknill.github.io/open-weight-model-ark-202612/schemas/xray.schema.json`<br>`https://arknill.github.io/open-weight-model-ark-202612/schemas/community-benchmarks.schema.json` | JSON Schema Draft 2020-12 public data contracts |
-| [`public/LICENSE.txt`](./LICENSE) | `https://arknill.github.io/open-weight-model-ark-202612/LICENSE.txt` | Verbatim repository `MITNC-1.0` license text |
+| [`llms.txt`](./llms.txt) | `https://arknill.com/ark/llms.txt` | LLM & agent entry index (scope, endpoints, license notice) |
+| [`public/data/llms-delta.json`](./public/data/llms-delta.json) | `https://arknill.com/ark/data/llms-delta.json` | Incremental polling summary (`datasetSha256_12` · latest releases) |
+| [`public/data/llms-lookup.json`](./public/data/llms-lookup.json) | `https://arknill.com/ark/data/llms-lookup.json` | O(1) slug/ID lookup map to JSONL line & X-Ray availability (526 items) |
+| [`public/data/llms-catalog.jsonl`](./public/data/llms-catalog.jsonl) | `https://arknill.com/ark/data/llms-catalog.jsonl` | **526 lines (~180 KB)** line-delimited catalog JSONL for low-token local filtering |
+| [`public/data/catalog.json`](./public/data/catalog.json) | `https://arknill.com/ark/data/catalog.json` | Complete 4-sheet catalog snapshot (notes, architecture refs, inference metadata) |
+| [`public/data/catalog-index.json`](./public/data/catalog-index.json) | `https://arknill.com/ark/data/catalog-index.json` | Lightweight flattened index across all 526 items |
+| [`public/data/taxonomy.json`](./public/data/taxonomy.json) | `https://arknill.com/ark/data/taxonomy.json` | 22 engines (incl. 7 AMD-native) · 9 spec decoders · 10 attention kernels · 42 blueprints · 5 roadmap tracks · 43 Roofline profiles |
+| [`public/data/arch-atlas.json`](./public/data/arch-atlas.json) | `https://arknill.com/ark/data/arch-atlas.json` | Architecture & Papers Atlas (42 family 2D topologies · 24 mechanisms · 113 primary papers & reports) |
+| [`public/data/structure-neighbors.v1.json`](./public/data/structure-neighbors.v1.json) | `https://arknill.com/ark/data/structure-neighbors.v1.json` | Structure similarity & verified lineage graph (47 lineages · gzip ≤ 50 KiB) |
+| [`public/data/xray-index.json`](./public/data/xray-index.json) | `https://arknill.com/ark/data/xray-index.json` | Model Anatomy X-Ray index (138 targets · 129 real safetensors dissections + `data/xray/<slug>.json`) |
+| [`public/data/xray-summary.jsonl`](./public/data/xray-summary.jsonl) | `https://arknill.com/ark/data/xray-summary.jsonl` | **129 lines** compact X-Ray summary JSONL for LLM/agent streaming |
+| [`public/data/community-benchmarks.json`](./public/data/community-benchmarks.json) | `https://arknill.com/ark/data/community-benchmarks.json` | 20 pilot community benchmark references (ArcaLive AI Homelab ↗ link-out · corrections/opt-out supported) |
+| [`public/data/manifest.json`](./public/data/manifest.json) | `https://arknill.com/ark/data/manifest.json` | Schema version, snapshot timestamp, summary counts, file byte sizes & SHA-256 digests |
+| [`public/schemas/*.schema.json`](./schemas/catalog.schema.json) | `https://arknill.com/ark/schemas/catalog.schema.json`<br>`https://arknill.com/ark/schemas/taxonomy.schema.json`<br>`https://arknill.com/ark/schemas/arch-atlas.schema.json`<br>`https://arknill.com/ark/schemas/xray.schema.json`<br>`https://arknill.com/ark/schemas/community-benchmarks.schema.json`<br>`https://arknill.com/ark/schemas/llms-db.schema.json`<br>`https://arknill.com/ark/schemas/structure-neighbors.schema.json` | JSON Schema Draft 2020-12 public data contracts |
+| [`public/LICENSE.txt`](./LICENSE) | `https://arknill.com/ark/LICENSE.txt` | Verbatim repository `MITNC-1.0` license text |
 
+- **Backward-compatible data mirror**: Legacy GitHub Pages static data URLs (`https://arknill.github.io/open-weight-model-ark-202612/data/*`, `schemas/*`) remain served for existing scripts.
 - **`llms-catalog.jsonl` row fields**: `id`, `slug`, `sheet`, `model`, `mod`, `orig_gb`, `prec`, `lic`, `link_url`, optional `released`, `inf` (including inference fields such as `inf.runnable` and `inf.role`).
 
 ### Copy-Paste `curl` + `jq` Example
@@ -67,7 +72,7 @@ Consume static JSON/JSONL files and JSON Schemas directly with zero browser rend
 Extract the first 10 runnable models (`inf.runnable == true`) with original weight size `<= 40 GB` as TSV:
 
 ```bash
-curl -sSL https://arknill.github.io/open-weight-model-ark-202612/data/llms-catalog.jsonl \
+curl -sSL https://arknill.com/ark/data/llms-catalog.jsonl \
   | jq -r 'select(.inf?.runnable? == true and .orig_gb <= 40) | [.id, .sheet, .mod, "\(.orig_gb)GB", .prec, .model, .lic, .link_url] | @tsv' \
   | head -n 10
 ```
@@ -76,7 +81,7 @@ curl -sSL https://arknill.github.io/open-weight-model-ark-202612/data/llms-catal
 
 ```python
 import json, urllib.request
-rows = [json.loads(l) for l in urllib.request.urlopen("https://arknill.github.io/open-weight-model-ark-202612/data/llms-catalog.jsonl") if l.strip()]
+rows = [json.loads(l) for l in urllib.request.urlopen("https://arknill.com/ark/data/llms-catalog.jsonl") if l.strip()]
 print([(r["id"], r["slug"], r["model"], r["orig_gb"], r["inf"]["role"], r["link_url"]) for r in rows if r.get("inf", {}).get("runnable") and r["orig_gb"] <= 40][:5])
 ```
 

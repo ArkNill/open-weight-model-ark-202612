@@ -46,12 +46,15 @@ jobs:
       - name: Typecheck & Core Regression Tests
         run: |
           pnpm xray:test
+          python3 -I -B -S pipeline/apply_portal_redirect.py --self-test
           pnpm typecheck
           pnpm test
 
       - name: Build static bundle for GitHub Pages
         env:
           VITE_BASE_PATH: "/open-weight-model-ark-202612/"
+          # Flip to "1" right after https://arknill.com/{ark,atlas,xray}/ serves this release
+          ARK_PORTAL_REDIRECT: "0"
         run: |
           pnpm exec vite build
           touch dist/.nojekyll
@@ -88,6 +91,9 @@ jobs:
           test -f dist/schemas/manifest.schema.json
           test -f dist/schemas/llms-db.schema.json
           test -f dist/schemas/structure-neighbors.schema.json
+          if [ "$ARK_PORTAL_REDIRECT" = "1" ]; then
+            python3 -I -B -S pipeline/apply_portal_redirect.py --dist dist
+          fi
           pnpm data:validate:dist
 
       - name: Upload Pages artifact

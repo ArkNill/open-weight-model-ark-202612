@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://arknill.github.io/open-weight-model-ark-202612/schemas/llms-catalog-record.schema.json",
+  "$id": "https://arknill.com/ark/schemas/llms-catalog-record.schema.json",
   "title": "Open-Weight Model Ark — LLMs Catalog JSONL Record",
   "description": "Strict schema for each NDJSON line in public/data/llms-catalog.jsonl.",
   "type": "object",

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://arknill.github.io/open-weight-model-ark-202612/schemas/xray-summary-record.schema.json",
+  "$id": "https://arknill.com/ark/schemas/xray-summary-record.schema.json",
   "title": "Open-Weight Model Ark — X-Ray Summary JSONL Record",
   "description": "Strict schema for each NDJSON line in public/data/xray-summary.jsonl.",
   "type": "object",

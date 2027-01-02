@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://arknill.github.io/open-weight-model-ark-202612/schemas/llms-db.schema.json",
+  "$id": "https://arknill.com/ark/schemas/llms-db.schema.json",
   "title": "Open-Weight Model Ark — LLM Online DB Delta & Lookup Indices",
   "description": "Token-efficient incremental change-detection feed (llms-delta.json) and compact single-record routing map (llms-lookup.json).",
   "oneOf": [

@@ -44,7 +44,7 @@ XRAY_DETAIL_DIR = PUBLIC_DATA / "xray"
 SCHEMA_SRC = REPO_ROOT / "schemas" / "xray.schema.json"
 SCHEMA_PUBLIC = REPO_ROOT / "public" / "schemas" / "xray.schema.json"
 
-USER_AGENT = "OpenWeightModelArk-XRay/1.1 (+https://arknill.github.io/open-weight-model-ark-202612/)"
+USER_AGENT = "OpenWeightModelArk-XRay/1.1 (+https://arknill.com/xray/)"
 MAX_FULL_SHARDS = 48
 MAX_REP_SHARDS = 28
 MAX_HEADER_BYTES = 64 * 1024 * 1024
@@ -2587,7 +2587,7 @@ def _build_jsonl_record(idx_entry: dict[str, Any]) -> dict[str, Any]:
         "coreNonExpertGb": core_gb,
         "prunableAuxGb": prunable_aux_gb,
         "headerCoverage": idx_entry["headerCoverage"],
-        "detailUrl": f"https://arknill.github.io/open-weight-model-ark-202612/data/xray/{slug}.json",
+        "detailUrl": f"https://arknill.com/ark/data/xray/{slug}.json",
     }
 
 

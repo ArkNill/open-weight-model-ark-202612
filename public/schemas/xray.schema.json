@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://arknill.github.io/open-weight-model-ark-202612/schemas/xray.schema.json",
+  "$id": "https://arknill.com/ark/schemas/xray.schema.json",
   "title": "Open-Weight Model Layer & Expert X-Ray Schema v1",
   "description": "Public static metadata dissected from Hugging Face config.json, safetensors index, and safetensors binary headers (metadata headers only; no weight payloads stored, zero private data).",
   "type": "object",

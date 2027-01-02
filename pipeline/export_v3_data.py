@@ -33,7 +33,10 @@ OUT_DATA = OUT_PUBLIC / "data"
 SCHEMAS_DIR = REPO_ROOT / "schemas"
 PUBLIC_SCHEMAS_DIR = OUT_PUBLIC / "schemas"
 
-PAGES_BASE = "https://arknill.github.io/open-weight-model-ark-202612"
+PORTAL_ORIGIN = "https://arknill.com"
+PAGES_BASE = f"{PORTAL_ORIGIN}/ark"
+ATLAS_URL = f"{PORTAL_ORIGIN}/atlas/"
+XRAY_URL = f"{PORTAL_ORIGIN}/xray/"
 REPO_URL = "https://github.com/ArkNill/open-weight-model-ark-202612"
 MAX_LLMS_TXT_BYTES = 2048
 
@@ -420,7 +423,7 @@ def render_llms_txt(
         f"License: MITNC-1.0 ({PAGES_BASE}/LICENSE.txt). Robots: {PAGES_BASE}/robots.txt (Anthropic disallowed).",
         "",
         "## Endpoints",
-        f"- Apps: {PAGES_BASE}/ · {PAGES_BASE}/atlas/ · {PAGES_BASE}/xray/ · Repo: {REPO_URL}",
+        f"- Apps: {PAGES_BASE}/ · {ATLAS_URL} · {XRAY_URL} · Portal: {PORTAL_ORIGIN}/ · Repo: {REPO_URL}",
         f"- LLM DB: {PAGES_BASE}/data/llms-delta.json · {PAGES_BASE}/data/llms-lookup.json",
         f"- JSONL({total_items}/{xray_n}): {PAGES_BASE}/data/llms-catalog.jsonl · {PAGES_BASE}/data/xray-summary.jsonl",
         f"- Graph/XRay: {PAGES_BASE}/data/structure-neighbors.v1.json · {PAGES_BASE}/data/xray-index.json",
@@ -2540,8 +2543,9 @@ def validate_existing() -> int:
         errors.extend(validate_leaks("llms.txt", llms_text))
         required_urls = [
             f"{PAGES_BASE}/",
-            f"{PAGES_BASE}/atlas/",
-            f"{PAGES_BASE}/xray/",
+            ATLAS_URL,
+            XRAY_URL,
+            f"{PORTAL_ORIGIN}/",
             REPO_URL,
             f"{PAGES_BASE}/LICENSE.txt",
             f"{PAGES_BASE}/robots.txt",

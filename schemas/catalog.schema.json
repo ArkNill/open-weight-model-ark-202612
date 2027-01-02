@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://arknill.github.io/open-weight-model-ark-202612/schemas/catalog.schema.json",
+  "$id": "https://arknill.com/ark/schemas/catalog.schema.json",
   "title": "Open-Weight Model Ark Public Catalog v3",
   "type": "object",
   "required": ["schemaVersion", "generatedAt", "xlsxName", "stats", "sheets"],

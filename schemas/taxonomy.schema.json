@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://arknill.github.io/open-weight-model-ark-202612/schemas/taxonomy.schema.json",
+  "$id": "https://arknill.com/ark/schemas/taxonomy.schema.json",
   "title": "Open-Weight Model Ark Taxonomy v3",
   "type": "object",
   "required": [

@@ -1577,6 +1577,9 @@ describe("Open-Weight Model Ark v3 Core Regression Suite", () => {
   it("verifies LLM Online DB incremental delta, compact lookup map, and 10 synced JSON Schemas", () => {
     const llmsTxt = fs.readFileSync(path.join(APP_ROOT, "llms.txt"), "utf-8");
     expect(Buffer.byteLength(llmsTxt, "utf-8")).toBeLessThan(2048);
+    expect(llmsTxt).toContain("https://arknill.com/ark/");
+    expect(llmsTxt).toContain("https://arknill.com/atlas/");
+    expect(llmsTxt).toContain("https://arknill.com/xray/");
     expect(llmsTxt).toContain("llms-delta.json");
     expect(llmsTxt).toContain("llms-lookup.json");
     expect(llmsTxt).toContain("structure-neighbors.v1.json");

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://arknill.github.io/open-weight-model-ark-202612/schemas/manifest.schema.json",
+  "$id": "https://arknill.com/ark/schemas/manifest.schema.json",
   "title": "Open-Weight Model Ark — Static Data Manifest",
   "description": "Integrity manifest (exact byte lengths, gzip sizes, and SHA-256 prefixes) for public static files.",
   "type": "object",

@@ -8,10 +8,11 @@
 
 ## 🚀 사람용 빠른 시작 (Human Quick Start)
 
-- **🌐 라이브 웹 뷰어 (한국어 기본)**: [https://arknill.github.io/open-weight-model-ark-202612/](https://arknill.github.io/open-weight-model-ark-202612/)
-- **📐 오픈웨이트 아키텍처·논문 도감 (`/atlas/` · 42 패밀리 · 113편 논문)**: [https://arknill.github.io/open-weight-model-ark-202612/atlas/](https://arknill.github.io/open-weight-model-ark-202612/atlas/)
-- **🧬 모델 내부 해부도 (`/xray/` · 129종 실물 safetensors 레이어·전문가 X-Ray)**: [https://arknill.github.io/open-weight-model-ark-202612/xray/](https://arknill.github.io/open-weight-model-ark-202612/xray/)
-- **🇺🇸 영문 UI 바로 열기**: [메인 방주 (?lang=en)](https://arknill.github.io/open-weight-model-ark-202612/?lang=en) · [아키텍처 도감 (?lang=en)](https://arknill.github.io/open-weight-model-ark-202612/atlas/?lang=en) · [모델 해부도 (?lang=en)](https://arknill.github.io/open-weight-model-ark-202612/xray/?lang=en)
+- **🏛️ ArkNill 통합 포털 (정본 허브)**: [https://arknill.com/](https://arknill.com/)
+- **🌐 라이브 웹 뷰어 (한국어 기본)**: [https://arknill.com/ark/](https://arknill.com/ark/)
+- **📐 오픈웨이트 아키텍처·논문 도감 (`/atlas/` · 42 패밀리 · 113편 논문)**: [https://arknill.com/atlas/](https://arknill.com/atlas/)
+- **🧬 모델 내부 해부도 (`/xray/` · 129종 실물 safetensors 레이어·전문가 X-Ray)**: [https://arknill.com/xray/](https://arknill.com/xray/)
+- **🇺🇸 영문 UI 바로 열기**: [메인 방주 (?lang=en)](https://arknill.com/ark/?lang=en) · [아키텍처 도감 (?lang=en)](https://arknill.com/atlas/?lang=en) · [모델 해부도 (?lang=en)](https://arknill.com/xray/?lang=en)
 - **📥 원본 엑셀 다운로드**: [OPEN-WEIGHT-MODEL-ARK-20270102.xlsx](./public/OPEN-WEIGHT-MODEL-ARK-20270102.xlsx)
 - **🤝 커뮤니티 참여 및 제보**: [CONTRIBUTING.md](./CONTRIBUTING.md) · [CONTRIBUTORS.md](./CONTRIBUTORS.md) · [GitHub Issues 제보하기](../../issues/new/choose)
 
@@ -43,23 +44,27 @@
 브라우저 렌더링 없이 정적 JSON/JSONL·스키마를 직접 읽고 로컬에서 필터링할 수 있습니다.
 *(자동화 도구·에이전트는 접근·수집 전 [MITNC-1.0](./LICENSE) 제2조 및 `robots.txt` 정책을 확인해 주세요. 개별 모델·데이터셋은 원제공자 약관을 따릅니다.)*
 
-### 정적 엔드포인트 목록
+### 정적 엔드포인트 목록 (정본: `https://arknill.com/ark/`)
 
-| 파일 / 저장소 경로 | GitHub Pages 공개 URL | 용도 및 규모 |
+| 파일 / 저장소 경로 | 포털 정본 공개 URL | 용도 및 규모 |
 |---|---|---|
-| [`llms.txt`](./llms.txt) | `https://arknill.github.io/open-weight-model-ark-202612/llms.txt` | LLM·에이전트 진입 인덱스 (범위·엔드포인트·권리 고지) |
-| [`public/data/llms-catalog.jsonl`](./public/data/llms-catalog.jsonl) | `https://arknill.github.io/open-weight-model-ark-202612/data/llms-catalog.jsonl` | **526행 (~180 KB)** 줄 단위 카탈로그 JSONL (로컬 필터링·저토큰 스트리밍) |
-| [`public/data/catalog.json`](./public/data/catalog.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/catalog.json` | 4개 시트 전체 원본 스냅샷 (비고·아키텍처·추론 메타 포함) |
-| [`public/data/catalog-index.json`](./public/data/catalog-index.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/catalog-index.json` | 경량 검색·필터용 평탄화 인덱스 (526행) |
-| [`public/data/taxonomy.json`](./public/data/taxonomy.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/taxonomy.json` | 엔진 22(AMD 네이티브 7 포함) · 투기 디코딩 9 · 어텐션 10 · 설계도 42 · 로드맵 5 · Roofline 43 |
-| [`public/data/arch-atlas.json`](./public/data/arch-atlas.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/arch-atlas.json` | 아키텍처·논문 도감 (42개 패밀리 2D 토폴로지 · 24개 메커니즘 · 113편 1차 논문/리포트) |
-| [`public/data/xray-index.json`](./public/data/xray-index.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/xray-index.json` | 모델 내부 해부도 인덱스 (138종 대상 · 129종 실물 safetensors 분해 요약 + `data/xray/<slug>.json`) |
-| [`public/data/xray-summary.jsonl`](./public/data/xray-summary.jsonl) | `https://arknill.github.io/open-weight-model-ark-202612/data/xray-summary.jsonl` | **129행** 실물 해부도 경량 JSONL 요약 (LLM·에이전트 스트리밍용) |
-| [`public/data/community-benchmarks.json`](./public/data/community-benchmarks.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/community-benchmarks.json` | 커뮤니티 실측 벤치마크 참조 파일럿 20건 (아카라이브 AI 홈랩 ↗ 원글 링크 아웃 · 정정/옵트아웃 상시 지원) |
-| [`public/data/manifest.json`](./public/data/manifest.json) | `https://arknill.github.io/open-weight-model-ark-202612/data/manifest.json` | 스키마 버전 · 스냅샷 시각 · 통계 · 파일 바이트/SHA-256 해시 |
-| [`public/schemas/*.schema.json`](./schemas/catalog.schema.json) | `https://arknill.github.io/open-weight-model-ark-202612/schemas/catalog.schema.json`<br>`https://arknill.github.io/open-weight-model-ark-202612/schemas/taxonomy.schema.json`<br>`https://arknill.github.io/open-weight-model-ark-202612/schemas/arch-atlas.schema.json`<br>`https://arknill.github.io/open-weight-model-ark-202612/schemas/xray.schema.json`<br>`https://arknill.github.io/open-weight-model-ark-202612/schemas/community-benchmarks.schema.json` | JSON Schema Draft 2020-12 공개 데이터 계약 |
-| [`public/LICENSE.txt`](./LICENSE) | `https://arknill.github.io/open-weight-model-ark-202612/LICENSE.txt` | 저장소 `MITNC-1.0` 라이선스 원문 사본 |
+| [`llms.txt`](./llms.txt) | `https://arknill.com/ark/llms.txt` | LLM·에이전트 진입 인덱스 (범위·엔드포인트·권리 고지) |
+| [`public/data/llms-delta.json`](./public/data/llms-delta.json) | `https://arknill.com/ark/data/llms-delta.json` | 증분 폴링용 경량 스냅샷 요약 (`datasetSha256_12` · 최신 릴리스) |
+| [`public/data/llms-lookup.json`](./public/data/llms-lookup.json) | `https://arknill.com/ark/data/llms-lookup.json` | 슬러그/ID → JSONL 행·X-Ray 유무 O(1) 라우팅 맵 (526행) |
+| [`public/data/llms-catalog.jsonl`](./public/data/llms-catalog.jsonl) | `https://arknill.com/ark/data/llms-catalog.jsonl` | **526행 (~180 KB)** 줄 단위 카탈로그 JSONL (로컬 필터링·저토큰 스트리밍) |
+| [`public/data/catalog.json`](./public/data/catalog.json) | `https://arknill.com/ark/data/catalog.json` | 4개 시트 전체 원본 스냅샷 (비고·아키텍처·추론 메타 포함) |
+| [`public/data/catalog-index.json`](./public/data/catalog-index.json) | `https://arknill.com/ark/data/catalog-index.json` | 경량 검색·필터용 평탄화 인덱스 (526행) |
+| [`public/data/taxonomy.json`](./public/data/taxonomy.json) | `https://arknill.com/ark/data/taxonomy.json` | 엔진 22(AMD 네이티브 7 포함) · 투기 디코딩 9 · 어텐션 10 · 설계도 42 · 로드맵 5 · Roofline 43 |
+| [`public/data/arch-atlas.json`](./public/data/arch-atlas.json) | `https://arknill.com/ark/data/arch-atlas.json` | 아키텍처·논문 도감 (42개 패밀리 2D 토폴로지 · 24개 메커니즘 · 113편 1차 논문/리포트) |
+| [`public/data/structure-neighbors.v1.json`](./public/data/structure-neighbors.v1.json) | `https://arknill.com/ark/data/structure-neighbors.v1.json` | 구조 유사도·공식 검증 계보 그래프 (47계보 · gzip ≤ 50 KiB) |
+| [`public/data/xray-index.json`](./public/data/xray-index.json) | `https://arknill.com/ark/data/xray-index.json` | 모델 내부 해부도 인덱스 (138종 대상 · 129종 실물 safetensors 분해 요약 + `data/xray/<slug>.json`) |
+| [`public/data/xray-summary.jsonl`](./public/data/xray-summary.jsonl) | `https://arknill.com/ark/data/xray-summary.jsonl` | **129행** 실물 해부도 경량 JSONL 요약 (LLM·에이전트 스트리밍용) |
+| [`public/data/community-benchmarks.json`](./public/data/community-benchmarks.json) | `https://arknill.com/ark/data/community-benchmarks.json` | 커뮤니티 실측 벤치마크 참조 파일럿 20건 (아카라이브 AI 홈랩 ↗ 원글 링크 아웃 · 정정/옵트아웃 상시 지원) |
+| [`public/data/manifest.json`](./public/data/manifest.json) | `https://arknill.com/ark/data/manifest.json` | 스키마 버전 · 스냅샷 시각 · 통계 · 파일 바이트/SHA-256 해시 |
+| [`public/schemas/*.schema.json`](./schemas/catalog.schema.json) | `https://arknill.com/ark/schemas/catalog.schema.json`<br>`https://arknill.com/ark/schemas/taxonomy.schema.json`<br>`https://arknill.com/ark/schemas/arch-atlas.schema.json`<br>`https://arknill.com/ark/schemas/xray.schema.json`<br>`https://arknill.com/ark/schemas/community-benchmarks.schema.json`<br>`https://arknill.com/ark/schemas/llms-db.schema.json`<br>`https://arknill.com/ark/schemas/structure-neighbors.schema.json` | JSON Schema Draft 2020-12 공개 데이터 계약 |
+| [`public/LICENSE.txt`](./LICENSE) | `https://arknill.com/ark/LICENSE.txt` | 저장소 `MITNC-1.0` 라이선스 원문 사본 |
 
+- **하위 호환 데이터 미러**: 기존 GitHub Pages 정적 데이터 경로(`https://arknill.github.io/open-weight-model-ark-202612/data/*`, `schemas/*`)도 계속 유지됩니다.
 - **`llms-catalog.jsonl` 행 필드**: `id`, `slug`, `sheet`, `model`, `mod`, `orig_gb`, `prec`, `lic`, `link_url`, 선택 `released`, `inf` (`inf.runnable`, `inf.role` 등 추론 메타 포함)
 
 ### 바로 실행하는 `curl` + `jq` 예제
@@ -67,7 +72,7 @@
 구동 가능(`inf.runnable == true`)하면서 원본 용량이 `40 GB` 이하인 상위 10개 항목을 TSV로 추출합니다:
 
 ```bash
-curl -sSL https://arknill.github.io/open-weight-model-ark-202612/data/llms-catalog.jsonl \
+curl -sSL https://arknill.com/ark/data/llms-catalog.jsonl \
   | jq -r 'select(.inf?.runnable? == true and .orig_gb <= 40) | [.id, .sheet, .mod, "\(.orig_gb)GB", .prec, .model, .lic, .link_url] | @tsv' \
   | head -n 10
 ```
@@ -76,7 +81,7 @@ curl -sSL https://arknill.github.io/open-weight-model-ark-202612/data/llms-catal
 
 ```python
 import json, urllib.request
-rows = [json.loads(l) for l in urllib.request.urlopen("https://arknill.github.io/open-weight-model-ark-202612/data/llms-catalog.jsonl") if l.strip()]
+rows = [json.loads(l) for l in urllib.request.urlopen("https://arknill.com/ark/data/llms-catalog.jsonl") if l.strip()]
 print([(r["id"], r["slug"], r["model"], r["orig_gb"], r["inf"]["role"], r["link_url"]) for r in rows if r.get("inf", {}).get("runnable") and r["orig_gb"] <= 40][:5])
 ```
 
